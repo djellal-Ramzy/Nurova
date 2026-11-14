@@ -1,0 +1,1941 @@
+// =====================================================================
+//  NUVORA — Schéma de base de données (PostgreSQL 16 + Prisma 6)
+// ---------------------------------------------------------------------
+//  Conventions
+//  - Tables et colonnes en snake_case via @@map / @map.
+//  - Clés primaires : UUID v7 (fonction SQL uuid_generate_v7(), voir
+//    migration 0000_init). Index temporellement ordonnés, 16 octets.
+//  - Montants : Decimal(12,2) en DZD. Aucun Float.
+//  - Statuts : String + validation applicative (union TypeScript), pas
+//    d'enum Postgres, sauf discriminateurs structurels.
+//  - Toute FK porte un @@index explicite.
+//  - createdAt / updatedAt partout ; deletedAt pour la suppression douce
+//    là où l'historique l'exige (catalogue, clients, comptes).
+//  - Ce qui n'est pas exprimable en Prisma (CHECK, index partiels, BRIN,
+//    extensions, séquence de facturation) vit dans les migrations SQL.
+// =====================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================================
+//  1. IDENTITÉ, RÔLES, AUDIT
+// =====================================================================
+
+model User {
+  id           String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  phone        String?
+  roleId       String    @map("role_id") @db.Uuid
+  role         Role      @relation(fields: [roleId], references: [id])
+  isActive     Boolean   @default(true) @map("is_active")
+  totpSecret   String?   @map("totp_secret") // chiffré applicativement
+  totpEnabled  Boolean   @default(false) @map("totp_enabled")
+  locale       String    @default("fr") // fr | ar
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  sessions             Session[]
+  auditLogs            AuditLog[]
+  orderStatusChanges   OrderStatusHistory[]
+  verificationAttempts VerificationAttempt[]
+  assignedOrders       Order[]               @relation("OrderAssignedAgent")
+  orderNotes           OrderNote[]
+  customerNotes        CustomerNote[]
+  stockMovements       StockMovement[]
+  watchlistEntries     WatchlistEntry[]
+  payoutsReconciled    Payout[]
+  reviewsModerated     Review[]
+  adminNotifications   AdminNotification[]
+  returnsProcessed     Return[]
+
+  @@index([roleId])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  key         String           @unique // owner | administrator | order_manager | inventory_manager | marketing_manager
+  name        String
+  isSystem    Boolean          @default(false) @map("is_system")
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model Permission {
+  id    String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  key   String           @unique // ex: orders.confirm, products.write, payouts.reconcile
+  group String // orders | products | inventory | ...
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model Session {
+  id               String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Journal d'audit immuable (append-only ; aucune mise à jour applicative).
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id") @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id])
+  actorType  String   @default("user") @map("actor_type") // user | system | customer | webhook
+  action     String // ex: order.status_changed, product.price_changed
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  before     Json?
+  after      Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt], type: Brin, map: "audit_logs_created_brin")
+  @@map("audit_logs")
+}
+
+// =====================================================================
+//  2. CONFIGURATION, INTÉGRATIONS (red éployable par configuration)
+// =====================================================================
+
+/// Paramètres de la boutique : identité de marque, mentions légales
+/// (RC, NIF, NIS, AI), thème, feature flags. Valeur JSON validée par
+/// un schéma applicatif par namespace.
+model StoreSetting {
+  namespace String // brand | legal | theme | checkout | features | seo
+  key       String
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([namespace, key])
+  @@map("store_settings")
+}
+
+/// Secrets d'intégration chiffrés au repos (AES-GCM, clé hors base).
+model IntegrationCredential {
+  id            String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  provider      String // yalidine | ecotrack | zr_express | noest | maystro | chargily | meta | tiktok | ga4 | sms_gateway | whatsapp | cloudinary | s3
+  label         String // ex: "Yalidine — dépôt Alger"
+  encryptedData String    @map("encrypted_data") // JSON chiffré
+  keyVersion    Int       @default(1) @map("key_version")
+  isActive      Boolean   @default(true) @map("is_active")
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  providerAccounts     DeliveryProviderAccount[]
+  trackingIntegrations TrackingIntegration[]
+
+  @@index([provider, isActive])
+  @@map("integration_credentials")
+}
+
+// =====================================================================
+//  3. RÉFÉRENTIEL GÉOGRAPHIQUE ALGÉRIEN
+// =====================================================================
+
+model Wilaya {
+  id       Int     @id // code officiel 1..58
+  code     String  @unique // "16"
+  nameFr   String  @map("name_fr")
+  nameAr   String  @map("name_ar")
+  zone     String? // nord | hauts_plateaux | sud — utile pour les grilles tarifaires
+  isActive Boolean @default(true) @map("is_active")
+
+  communes         Commune[]
+  addresses        CustomerAddress[]
+  orders           Order[]
+  shippingRates    ShippingRate[]
+  shippingRules    ShippingRule[]
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  discountWilayas  DiscountWilaya[]
+
+  @@map("wilayas")
+}
+
+model Commune {
+  id         Int     @id // code ONS
+  wilayaId   Int     @map("wilaya_id")
+  wilaya     Wilaya  @relation(fields: [wilayaId], references: [id])
+  nameFr     String  @map("name_fr")
+  nameAr     String  @map("name_ar")
+  postalCode String? @map("postal_code")
+  isActive   Boolean @default(true) @map("is_active")
+
+  addresses        CustomerAddress[]
+  orders           Order[]
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+
+  @@index([wilayaId])
+  @@map("communes")
+}
+
+/// Correspondance entre notre référentiel et les identifiants propres à
+/// chaque transporteur. Jamais de correspondance par nom.
+model ProviderLocationMapping {
+  id           String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId   String           @map("provider_id") @db.Uuid
+  provider     DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  wilayaId     Int?             @map("wilaya_id")
+  wilaya       Wilaya?          @relation(fields: [wilayaId], references: [id])
+  communeId    Int?             @map("commune_id")
+  commune      Commune?         @relation(fields: [communeId], references: [id])
+  externalCode String           @map("external_code")
+  externalName String?          @map("external_name")
+  syncedAt     DateTime         @default(now()) @map("synced_at")
+
+  /// NULLS NOT DISTINCT (migration 0002)
+  @@unique([providerId, wilayaId, communeId], map: "provider_location_mappings_scope_unique")
+  @@index([providerId, wilayaId])
+  @@index([communeId])
+  @@map("provider_location_mappings")
+}
+
+/// Bureaux stop desk d'un transporteur, synchronisés depuis son API.
+model StopDesk {
+  id         String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId String           @map("provider_id") @db.Uuid
+  provider   DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  externalId String           @map("external_id")
+  wilayaId   Int              @map("wilaya_id")
+  wilaya     Wilaya           @relation(fields: [wilayaId], references: [id])
+  communeId  Int?             @map("commune_id")
+  commune    Commune?         @relation(fields: [communeId], references: [id])
+  name       String
+  address    String?
+  isActive   Boolean          @default(true) @map("is_active")
+  syncedAt   DateTime         @default(now()) @map("synced_at")
+
+  orders    Order[]
+  shipments Shipment[]
+
+  @@unique([providerId, externalId])
+  @@index([providerId, wilayaId, isActive])
+  @@index([communeId])
+  @@map("stop_desks")
+}
+
+// =====================================================================
+//  4. CATALOGUE
+// =====================================================================
+
+model Product {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  status      String    @default("draft") // draft | active | archived
+  productType String    @default("standard") @map("product_type") // standard | bundle
+  brand       String?
+  hasVariants Boolean   @default(false) @map("has_variants")
+  /// Attributs libres par catégorie (matière, garantie, volume…).
+  /// Affichés tels quels en tableau de caractéristiques ; non filtrés.
+  attributes  Json      @default("{}")
+  weightGrams Int?      @map("weight_grams") // défaut hérité par les variantes
+  publishedAt DateTime? @map("published_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  translations   ProductTranslation[]
+  options        ProductOption[]
+  variants       ProductVariant[]
+  media          ProductMedia[]
+  categories     ProductCategory[]
+  collections    CollectionProduct[]
+  tags           ProductTag[]
+  quantityTiers  QuantityTier[]
+  relatedFrom    RelatedProduct[]     @relation("RelatedFrom")
+  relatedTo      RelatedProduct[]     @relation("RelatedTo")
+  reviews        Review[]
+  discountScopes DiscountProduct[]
+  landingPages   LandingPage[]
+  orderItems     OrderItem[]
+  cartItems      CartItem[]
+
+  @@index([status, publishedAt])
+  @@index([productType])
+  @@index([attributes], type: Gin)
+  @@map("products")
+}
+
+model ProductTranslation {
+  productId        String                   @map("product_id") @db.Uuid
+  product          Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  locale           String // ar | fr | en
+  title            String
+  slug             String // handle d'URL par langue → hreflang propre
+  description      String? // markdown
+  shortDescription String?                  @map("short_description")
+  seoTitle         String?                  @map("seo_title")
+  seoDescription   String?                  @map("seo_description")
+  searchVector     Unsupported("tsvector")? @map("search_vector") // maintenu par trigger (migration)
+
+  @@id([productId, locale])
+  @@unique([locale, slug])
+  @@index([searchVector], type: Gin, map: "product_translations_search_gin")
+  @@map("product_translations")
+}
+
+model ProductOption {
+  id        String               @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId String               @map("product_id") @db.Uuid
+  product   Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String // Size | Color — clé technique
+  nameAr    String?              @map("name_ar")
+  nameFr    String?              @map("name_fr")
+  position  Int                  @default(0)
+  values    ProductOptionValue[]
+
+  @@unique([productId, name])
+  @@map("product_options")
+}
+
+model ProductOptionValue {
+  id        String               @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  optionId  String               @map("option_id") @db.Uuid
+  option    ProductOption        @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  value     String // "M", "Black"
+  valueAr   String?              @map("value_ar")
+  valueFr   String?              @map("value_fr")
+  swatchHex String?              @map("swatch_hex")
+  position  Int                  @default(0)
+  variants  VariantOptionValue[]
+
+  @@unique([optionId, value])
+  @@map("product_option_values")
+}
+
+model ProductVariant {
+  id             String        @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId      String        @map("product_id") @db.Uuid
+  product        Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku            String        @unique
+  barcode        String?
+  title          String // "M / Black" — généré, stocké pour les snapshots et exports
+  price          Decimal       @db.Decimal(12, 2)
+  compareAtPrice Decimal?      @map("compare_at_price") @db.Decimal(12, 2)
+  costPrice      Decimal?      @map("cost_price") @db.Decimal(12, 2)
+  weightGrams    Int?          @map("weight_grams")
+  lengthCm       Decimal?      @map("length_cm") @db.Decimal(6, 1)
+  widthCm        Decimal?      @map("width_cm") @db.Decimal(6, 1)
+  heightCm       Decimal?      @map("height_cm") @db.Decimal(6, 1)
+  imageId        String?       @map("image_id") @db.Uuid
+  image          ProductMedia? @relation("VariantImage", fields: [imageId], references: [id], onDelete: SetNull)
+  trackInventory Boolean       @default(true) @map("track_inventory")
+  allowBackorder Boolean       @default(false) @map("allow_backorder")
+  isActive       Boolean       @default(true) @map("is_active")
+  position       Int           @default(0)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  deletedAt      DateTime?     @map("deleted_at") // jamais de suppression physique après une commande
+
+  optionValues   VariantOptionValue[]
+  inventoryItems InventoryItem[]
+  stockMovements StockMovement[]
+  reservations   StockReservation[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  bundleAsParent BundleItem[]         @relation("BundleParent")
+  bundleAsChild  BundleItem[]         @relation("BundleChild")
+  returnItems    ReturnItem[]
+
+  @@index([productId, isActive])
+  @@index([barcode])
+  @@index([imageId])
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "product_variants_sku_trgm")
+  @@map("product_variants")
+}
+
+model VariantOptionValue {
+  variantId     String             @map("variant_id") @db.Uuid
+  optionValueId String             @map("option_value_id") @db.Uuid
+  variant       ProductVariant     @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  optionValue   ProductOptionValue @relation(fields: [optionValueId], references: [id], onDelete: Cascade)
+
+  @@id([variantId, optionValueId])
+  @@index([optionValueId])
+  @@map("variant_option_values")
+}
+
+/// Composition d'un produit "bundle" : la variante parente est vendue,
+/// le stock est déduit sur chaque composant.
+model BundleItem {
+  parentVariantId String         @map("parent_variant_id") @db.Uuid
+  childVariantId  String         @map("child_variant_id") @db.Uuid
+  parent          ProductVariant @relation("BundleParent", fields: [parentVariantId], references: [id], onDelete: Cascade)
+  child           ProductVariant @relation("BundleChild", fields: [childVariantId], references: [id])
+  quantity        Int            @default(1)
+
+  @@id([parentVariantId, childVariantId])
+  @@index([childVariantId])
+  @@map("bundle_items")
+}
+
+model ProductMedia {
+  id         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind       String   @default("image") // image | video
+  storage    String   @default("local") // local | s3 | cloudinary
+  storageKey String   @map("storage_key") // chemin ou public_id
+  url        String
+  altAr      String?  @map("alt_ar")
+  altFr      String?  @map("alt_fr")
+  width      Int?
+  height     Int?
+  bytes      Int?
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  variantsUsing ProductVariant[] @relation("VariantImage")
+
+  @@index([productId, position])
+  @@map("product_media")
+}
+
+/// Paliers de quantité : "2 pièces à 4 300 DA". Le prix du palier est le
+/// prix unitaire appliqué quand la quantité atteint minQty.
+model QuantityTier {
+  id        String  @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  minQty    Int     @map("min_qty")
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  label     String? // "Offre duo"
+  isActive  Boolean @default(true) @map("is_active")
+
+  @@unique([productId, minQty])
+  @@map("quantity_tiers")
+}
+
+model Category {
+  id        String     @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  parentId  String?    @map("parent_id") @db.Uuid
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  path      String // "/vetements/homme" — matérialisé pour les requêtes de sous-arbre
+  imageUrl  String?    @map("image_url")
+  position  Int        @default(0)
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  translations CategoryTranslation[]
+  products     ProductCategory[]
+
+  @@index([parentId])
+  @@index([path])
+  @@map("categories")
+}
+
+model CategoryTranslation {
+  categoryId     String   @map("category_id") @db.Uuid
+  category       Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  locale         String
+  name           String
+  slug           String
+  description    String?
+  seoTitle       String?  @map("seo_title")
+  seoDescription String?  @map("seo_description")
+
+  @@id([categoryId, locale])
+  @@unique([locale, slug])
+  @@map("category_translations")
+}
+
+model ProductCategory {
+  productId  String   @map("product_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  isPrimary  Boolean  @default(false) @map("is_primary")
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
+  @@map("product_categories")
+}
+
+model Collection {
+  id        String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  kind      String   @default("manual") // manual | automatic
+  /// Conditions des collections automatiques (évaluées par un job).
+  rules     Json?
+  imageUrl  String?  @map("image_url")
+  position  Int      @default(0)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  translations   CollectionTranslation[]
+  products       CollectionProduct[]
+  discountScopes DiscountCollection[]
+
+  @@map("collections")
+}
+
+model CollectionTranslation {
+  collectionId   String     @map("collection_id") @db.Uuid
+  collection     Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  locale         String
+  name           String
+  slug           String
+  description    String?
+  seoTitle       String?    @map("seo_title")
+  seoDescription String?    @map("seo_description")
+
+  @@id([collectionId, locale])
+  @@unique([locale, slug])
+  @@map("collection_translations")
+}
+
+model CollectionProduct {
+  collectionId String     @map("collection_id") @db.Uuid
+  productId    String     @map("product_id") @db.Uuid
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position     Int        @default(0)
+
+  @@id([collectionId, productId])
+  @@index([productId])
+  @@map("collection_products")
+}
+
+model Tag {
+  id       String       @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  name     String       @unique
+  products ProductTag[]
+
+  @@map("tags")
+}
+
+model ProductTag {
+  productId String  @map("product_id") @db.Uuid
+  tagId     String  @map("tag_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([productId, tagId])
+  @@index([tagId])
+  @@map("product_tags")
+}
+
+model RelatedProduct {
+  productId        String  @map("product_id") @db.Uuid
+  relatedProductId String  @map("related_product_id") @db.Uuid
+  product          Product @relation("RelatedFrom", fields: [productId], references: [id], onDelete: Cascade)
+  related          Product @relation("RelatedTo", fields: [relatedProductId], references: [id], onDelete: Cascade)
+  kind             String  @default("related") // related | upsell | cross_sell
+  position         Int     @default(0)
+
+  @@id([productId, relatedProductId, kind])
+  @@index([relatedProductId])
+  @@map("related_products")
+}
+
+// =====================================================================
+//  5. INVENTAIRE
+// =====================================================================
+
+model InventoryLocation {
+  id        String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  code      String   @unique // MAIN | RETURNS_QC | DAMAGED
+  name      String
+  kind      String   @default("sellable") // sellable | returns_qc | damaged
+  isDefault Boolean  @default(false) @map("is_default")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  items     InventoryItem[]
+  movements StockMovement[]
+
+  @@map("inventory_locations")
+}
+
+/// Niveau de stock par variante et emplacement.
+/// available = onHand - reserved (calculé côté SQL par colonne générée).
+/// CHECK (on_hand >= 0 AND reserved >= 0 AND reserved <= on_hand) en migration.
+model InventoryItem {
+  variantId         String            @map("variant_id") @db.Uuid
+  locationId        String            @map("location_id") @db.Uuid
+  variant           ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  location          InventoryLocation @relation(fields: [locationId], references: [id])
+  onHand            Int               @default(0) @map("on_hand")
+  reserved          Int               @default(0)
+  lowStockThreshold Int?              @map("low_stock_threshold")
+  /// GENERATED ALWAYS AS (on_hand - reserved) STORED (migration 0002). Lecture seule : ne jamais écrire.
+  available         Int?              @default(dbgenerated("(on_hand - reserved)"))
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  @@id([variantId, locationId])
+  @@index([locationId])
+  @@map("inventory_items")
+}
+
+/// Livre des mouvements : la seule source de vérité historique du stock.
+model StockMovement {
+  id            BigInt            @id @default(autoincrement())
+  variantId     String            @map("variant_id") @db.Uuid
+  variant       ProductVariant    @relation(fields: [variantId], references: [id])
+  locationId    String            @map("location_id") @db.Uuid
+  location      InventoryLocation @relation(fields: [locationId], references: [id])
+  delta         Int // signé
+  reason        String // sale | return_restock | adjustment | damage | received | transfer | correction | bundle_component
+  referenceType String?           @map("reference_type") // order | return | adjustment
+  referenceId   String?           @map("reference_id") @db.Uuid
+  note          String?
+  actorId       String?           @map("actor_id") @db.Uuid
+  actor         User?             @relation(fields: [actorId], references: [id])
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  @@index([variantId, createdAt])
+  @@index([referenceType, referenceId])
+  @@index([locationId])
+  @@index([actorId])
+  @@index([createdAt], type: Brin, map: "stock_movements_created_brin")
+  @@map("stock_movements")
+}
+
+/// Réservation à durée de vie : posée à la commande, libérée par job si
+/// non confirmée, consommée à l'expédition.
+model StockReservation {
+  id        String         @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  variantId String         @map("variant_id") @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  orderId   String         @map("order_id") @db.Uuid
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  quantity  Int
+  status    String         @default("active") // active | consumed | released | expired
+  expiresAt DateTime?      @map("expires_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@index([orderId])
+  @@index([variantId, status])
+  @@index([status, expiresAt])
+  @@map("stock_reservations")
+}
+
+// =====================================================================
+//  6. CLIENTS ET RISQUE
+// =====================================================================
+
+/// Identité de fait : le numéro de téléphone normalisé en E.164.
+model Customer {
+  id               String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  phoneE164        String    @unique @map("phone_e164") // +213XXXXXXXXX
+  phoneRaw         String?   @map("phone_raw")
+  fullName         String    @map("full_name")
+  email            String?
+  locale           String    @default("ar")
+  marketingOptIn   Boolean   @default(false) @map("marketing_opt_in")
+  marketingOptInAt DateTime? @map("marketing_opt_in_at")
+  passwordHash     String?   @map("password_hash") // compte facultatif
+  firstOrderAt     DateTime? @map("first_order_at")
+  lastOrderAt      DateTime? @map("last_order_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at") // droit à l'effacement : anonymisation + deletedAt
+
+  addresses         CustomerAddress[]
+  orders            Order[]
+  carts             Cart[]
+  riskProfile       CustomerRiskProfile?
+  notes             CustomerNote[]
+  reviews           Review[]
+  consents          ConsentRecord[]
+  notifications     NotificationMessage[]
+  couponRedemptions CouponRedemption[]
+  dataRequests      DataSubjectRequest[]
+
+  @@index([lastOrderAt])
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerId  String    @map("customer_id") @db.Uuid
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  wilayaId    Int       @map("wilaya_id")
+  wilaya      Wilaya    @relation(fields: [wilayaId], references: [id])
+  communeId   Int?      @map("commune_id")
+  commune     Commune?  @relation(fields: [communeId], references: [id])
+  addressLine String?   @map("address_line")
+  landmark    String?
+  isDefault   Boolean   @default(false) @map("is_default")
+  lastUsedAt  DateTime? @map("last_used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([wilayaId])
+  @@index([communeId])
+  @@map("customer_addresses")
+}
+
+/// Agrégats dénormalisés, recalculés à chaque issue de commande.
+model CustomerRiskProfile {
+  customerId        String    @id @map("customer_id") @db.Uuid
+  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  totalOrders       Int       @default(0) @map("total_orders")
+  confirmedOrders   Int       @default(0) @map("confirmed_orders")
+  deliveredOrders   Int       @default(0) @map("delivered_orders")
+  cancelledOrders   Int       @default(0) @map("cancelled_orders")
+  refusedOrders     Int       @default(0) @map("refused_orders")
+  failedDeliveries  Int       @default(0) @map("failed_deliveries")
+  unreachableOrders Int       @default(0) @map("unreachable_orders")
+  deliveredAmount   Decimal   @default(0) @map("delivered_amount") @db.Decimal(14, 2)
+  riskLevel         String    @default("unknown") @map("risk_level") // unknown | low | medium | high
+  riskScore         Int       @default(0) @map("risk_score")
+  manualOverride    String?   @map("manual_override") // trusted | blocked — posé par un humain
+  overrideReason    String?   @map("override_reason")
+  lastAssessedAt    DateTime? @map("last_assessed_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([riskLevel])
+  @@map("customer_risk_profiles")
+}
+
+model CustomerNote {
+  id         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  authorId   String?  @map("author_id") @db.Uuid
+  author     User?    @relation(fields: [authorId], references: [id])
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([customerId, createdAt])
+  @@index([authorId])
+  @@map("customer_notes")
+}
+
+/// Règles de scoring configurables (poids modifiables sans déploiement).
+model RiskRule {
+  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  key         String   @unique // repeated_refusals | invalid_phone | burst_orders | watchlisted | no_history
+  name        String
+  description String?
+  weight      Int // points ajoutés au score
+  params      Json     @default("{}") // seuils (ex: {"window_minutes": 60, "max_orders": 3})
+  isActive    Boolean  @default(true) @map("is_active")
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("risk_rules")
+}
+
+/// Évaluation tracée d'une commande : critères déclenchés, poids, version.
+/// Aucune décision automatique de refus n'en découle (loi 25-11).
+model RiskAssessment {
+  id                 String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId            String   @map("order_id") @db.Uuid
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  score              Int
+  level              String // low | medium | high
+  triggeredRules     Json     @map("triggered_rules") // [{key, weight, version, evidence}]
+  rulesetVersion     String   @map("ruleset_version")
+  duplicateOfOrderId String?  @map("duplicate_of_order_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt])
+  @@index([level, createdAt])
+  @@map("risk_assessments")
+}
+
+/// Liste de surveillance : expiration obligatoire, motif, révisable.
+model WatchlistEntry {
+  id         String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  phoneE164  String    @map("phone_e164")
+  reason     String
+  source     String    @default("manual") // manual | refusals | fraud_pattern
+  severity   String    @default("watch") // watch | block_cod
+  addedById  String?   @map("added_by_id") @db.Uuid
+  addedBy    User?     @relation(fields: [addedById], references: [id])
+  expiresAt  DateTime  @map("expires_at")
+  liftedAt   DateTime? @map("lifted_at")
+  liftReason String?   @map("lift_reason")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([phoneE164, expiresAt])
+  @@index([addedById])
+  @@map("watchlist_entries")
+}
+
+/// Demandes des personnes concernées (accès, rectification, effacement, opposition).
+model DataSubjectRequest {
+  id         String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerId String?   @map("customer_id") @db.Uuid
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  phoneE164  String    @map("phone_e164")
+  kind       String // access | rectification | erasure | objection
+  status     String    @default("received") // received | in_progress | done | rejected
+  details    String?
+  resolution String?
+  receivedAt DateTime  @default(now()) @map("received_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  @@index([customerId])
+  @@index([status, receivedAt])
+  @@map("data_subject_requests")
+}
+
+// =====================================================================
+//  7. PANIER, COMMANDES
+// =====================================================================
+
+model Cart {
+  id               String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  token            String    @unique // cookie anonyme
+  customerId       String?   @map("customer_id") @db.Uuid
+  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  status           String    @default("active") // active | converted | abandoned
+  couponCode       String?   @map("coupon_code")
+  attribution      Json? // UTM, click ids capturés à la première visite
+  convertedOrderId String?   @map("converted_order_id") @db.Uuid
+  lastActivityAt   DateTime  @default(now()) @map("last_activity_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  items CartItem[]
+
+  @@index([customerId])
+  @@index([status, lastActivityAt])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String         @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  cartId    String         @map("cart_id") @db.Uuid
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String         @map("product_id") @db.Uuid
+  product   Product        @relation(fields: [productId], references: [id])
+  variantId String         @map("variant_id") @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  quantity  Int
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@unique([cartId, variantId])
+  @@index([productId])
+  @@index([variantId])
+  @@map("cart_items")
+}
+
+/// Commande : toutes les données produit, prix et adresse sont des
+/// snapshots. Le catalogue peut changer, la commande non.
+model Order {
+  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderNumber String   @unique @map("order_number") // NV-2026-000123 (séquence SQL)
+  customerId  String   @map("customer_id") @db.Uuid
+  customer    Customer @relation(fields: [customerId], references: [id])
+
+  // --- cycle de vie ---
+  status             String    @default("pending") // pending | awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | cancelled | returned | failed_delivery
+  confirmationStatus String    @default("awaiting") @map("confirmation_status") // awaiting | confirmed | no_answer | invalid_phone | customer_cancelled | suspicious | manual_review
+  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid | partially_paid | paid | refunded
+  fulfillmentStatus  String    @default("unfulfilled") @map("fulfillment_status") // unfulfilled | partial | fulfilled
+  cancelReason       String?   @map("cancel_reason") // too_expensive | delay | ordered_elsewhere | mistake | changed_mind | misunderstood | unreachable | fraud
+  cancelledAt        DateTime? @map("cancelled_at")
+  confirmedAt        DateTime? @map("confirmed_at")
+  deliveredAt        DateTime? @map("delivered_at")
+
+  // --- confirmation center ---
+  assignedAgentId String?   @map("assigned_agent_id") @db.Uuid
+  assignedAgent   User?     @relation("OrderAssignedAgent", fields: [assignedAgentId], references: [id])
+  lockedAt        DateTime? @map("locked_at")
+  callbackAt      DateTime? @map("callback_at")
+  attemptCount    Int       @default(0) @map("attempt_count")
+  riskLevel       String?   @map("risk_level") // copie du dernier RiskAssessment pour le tri de la file
+
+  // --- livraison (snapshot) ---
+  shippingFullName  String    @map("shipping_full_name")
+  shippingPhoneE164 String    @map("shipping_phone_e164")
+  shippingPhoneAlt  String?   @map("shipping_phone_alt")
+  wilayaId          Int       @map("wilaya_id")
+  wilaya            Wilaya    @relation(fields: [wilayaId], references: [id])
+  communeId         Int?      @map("commune_id")
+  commune           Commune?  @relation(fields: [communeId], references: [id])
+  wilayaName        String    @map("wilaya_name")
+  communeName       String?   @map("commune_name")
+  addressLine       String?   @map("address_line")
+  deliveryMode      String    @default("home") @map("delivery_mode") // home | stop_desk
+  stopDeskId        String?   @map("stop_desk_id") @db.Uuid
+  stopDesk          StopDesk? @relation(fields: [stopDeskId], references: [id])
+  customerNote      String?   @map("customer_note")
+
+  // --- montants ---
+  currency      String   @default("DZD")
+  subtotal      Decimal  @db.Decimal(12, 2)
+  discountTotal Decimal  @default(0) @map("discount_total") @db.Decimal(12, 2)
+  shippingFee   Decimal  @default(0) @map("shipping_fee") @db.Decimal(12, 2) // facturé au client
+  shippingCost  Decimal? @map("shipping_cost") @db.Decimal(12, 2) // payé au transporteur (réel)
+  returnCost    Decimal  @default(0) @map("return_cost") @db.Decimal(12, 2)
+  taxTotal      Decimal  @default(0) @map("tax_total") @db.Decimal(12, 2)
+  total         Decimal  @db.Decimal(12, 2)
+  codAmount     Decimal  @default(0) @map("cod_amount") @db.Decimal(12, 2) // à encaisser à la livraison
+  paymentMethod String   @default("cod") @map("payment_method") // cod | online | mixed
+
+  // --- origine ---
+  channel        String       @default("storefront") // storefront | landing | manual | whatsapp
+  landingPageId  String?      @map("landing_page_id") @db.Uuid
+  landingPage    LandingPage? @relation(fields: [landingPageId], references: [id])
+  locale         String       @default("ar")
+  ipAddress      String?      @map("ip_address")
+  userAgent      String?      @map("user_agent")
+  idempotencyKey String?      @unique @map("idempotency_key")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items             OrderItem[]
+  statusHistory     OrderStatusHistory[]
+  notes             OrderNote[]
+  reservations      StockReservation[]
+  riskAssessments   RiskAssessment[]
+  verifications     VerificationAttempt[]
+  shipments         Shipment[]
+  payments          Payment[]
+  returns           Return[]
+  attribution       OrderAttribution?
+  discounts         OrderDiscount[]
+  invoice           Invoice?
+  marketingEvents   MarketingEvent[]
+  notifications     NotificationMessage[]
+  reviews           Review[]
+  couponRedemptions CouponRedemption[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([confirmationStatus, callbackAt])
+  @@index([assignedAgentId, lockedAt])
+  @@index([wilayaId, status])
+  @@index([communeId])
+  @@index([stopDeskId])
+  @@index([landingPageId])
+  @@index([shippingPhoneE164, createdAt]) // détection de doublons
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId         String          @map("order_id") @db.Uuid
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String?         @map("product_id") @db.Uuid
+  product         Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variantId       String?         @map("variant_id") @db.Uuid
+  variant         ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  // --- snapshot ---
+  productTitle    String          @map("product_title")
+  variantTitle    String?         @map("variant_title")
+  sku             String
+  imageUrl        String?         @map("image_url")
+  optionsSnapshot Json?           @map("options_snapshot") // [{name, value}]
+  quantity        Int
+  unitPrice       Decimal         @map("unit_price") @db.Decimal(12, 2) // après palier de quantité
+  listPrice       Decimal         @map("list_price") @db.Decimal(12, 2)
+  unitCost        Decimal?        @map("unit_cost") @db.Decimal(12, 2) // coût au moment de la vente → P&L
+  discountAmount  Decimal         @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  lineTotal       Decimal         @map("line_total") @db.Decimal(12, 2)
+  weightGrams     Int?            @map("weight_grams")
+  fulfilledQty    Int             @default(0) @map("fulfilled_qty")
+  returnedQty     Int             @default(0) @map("returned_qty")
+
+  returnItems ReturnItem[]
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id        BigInt   @id @default(autoincrement())
+  orderId   String   @map("order_id") @db.Uuid
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  field     String   @default("status") // status | confirmation_status | payment_status | fulfillment_status
+  fromValue String?  @map("from_value")
+  toValue   String   @map("to_value")
+  actorId   String?  @map("actor_id") @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id])
+  source    String   @default("admin") // admin | system | carrier_webhook | customer | job
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt])
+  @@index([actorId])
+  @@map("order_status_history")
+}
+
+model OrderNote {
+  id        String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  authorId  String?  @map("author_id") @db.Uuid
+  author    User?    @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt])
+  @@index([authorId])
+  @@map("order_notes")
+}
+
+/// Tentatives de confirmation : chaque appel, SMS, WhatsApp est tracé.
+model VerificationAttempt {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  agentId     String?   @map("agent_id") @db.Uuid
+  agent       User?     @relation(fields: [agentId], references: [id])
+  channel     String // call | sms_otp | whatsapp | confirm_link | manual
+  outcome     String // confirmed | confirmed_modified | callback | no_answer | invalid_phone | cancelled | suspicious | link_sent | link_opened
+  attemptNo   Int       @map("attempt_no")
+  durationSec Int?      @map("duration_sec")
+  callbackAt  DateTime? @map("callback_at")
+  changes     Json? // modifications appliquées (adresse, variante, quantité)
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt])
+  @@index([agentId, createdAt])
+  @@map("verification_attempts")
+}
+
+/// Facture : numérotation séquentielle sans trou (séquence SQL par année),
+/// mentions légales du commerçant figées à l'émission.
+model Invoice {
+  id             String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId        String    @unique @map("order_id") @db.Uuid
+  order          Order     @relation(fields: [orderId], references: [id])
+  invoiceNumber  String    @unique @map("invoice_number") // FA-2026-000045
+  issuedAt       DateTime  @default(now()) @map("issued_at")
+  sellerSnapshot Json      @map("seller_snapshot") // raison sociale, RC, NIF, NIS, AI, adresse
+  buyerSnapshot  Json      @map("buyer_snapshot")
+  totalHt        Decimal   @map("total_ht") @db.Decimal(12, 2)
+  totalTva       Decimal   @map("total_tva") @db.Decimal(12, 2)
+  totalTtc       Decimal   @map("total_ttc") @db.Decimal(12, 2)
+  pdfStorageKey  String?   @map("pdf_storage_key")
+  voidedAt       DateTime? @map("voided_at")
+  voidReason     String?   @map("void_reason")
+
+  @@index([issuedAt])
+  @@map("invoices")
+}
+
+// =====================================================================
+//  8. LIVRAISON
+// =====================================================================
+
+model DeliveryProvider {
+  id                  String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  code                String   @unique // yalidine | guepex | zr_express | noest | maystro | dhd | manual
+  name                String
+  apiFamily           String   @map("api_family") // yalidine | ecotrack | procolis | zr_new | noest | maystro | manual
+  baseUrl             String?  @map("base_url") // tenant Ecotrack ou hôte réseau Yalidine
+  supportsStopDesk    Boolean  @default(true) @map("supports_stop_desk")
+  supportsExchange    Boolean  @default(false) @map("supports_exchange")
+  twoPhaseDispatch    Boolean  @default(false) @map("two_phase_dispatch") // créer puis valider
+  cancelWindowMinutes Int?     @map("cancel_window_minutes")
+  volumetricDivisor   Int?     @map("volumetric_divisor")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  accounts         DeliveryProviderAccount[]
+  rates            ShippingRate[]
+  rules            ShippingRule[]
+  shipments        Shipment[]
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  payouts          Payout[]
+  webhookEvents    WebhookEvent[]
+
+  @@map("delivery_providers")
+}
+
+/// Plusieurs comptes par transporteur (un par dépôt / point d'expédition).
+model DeliveryProviderAccount {
+  id           String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId   String                @map("provider_id") @db.Uuid
+  provider     DeliveryProvider      @relation(fields: [providerId], references: [id])
+  credentialId String                @map("credential_id") @db.Uuid
+  credential   IntegrationCredential @relation(fields: [credentialId], references: [id])
+  label        String
+  fromWilayaId Int?                  @map("from_wilaya_id")
+  isDefault    Boolean               @default(false) @map("is_default")
+  isActive     Boolean               @default(true) @map("is_active")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  shipments Shipment[]
+  rates     ShippingRate[]
+
+  @@index([providerId, isActive])
+  @@index([credentialId])
+  @@map("delivery_provider_accounts")
+}
+
+/// Grille : transporteur × wilaya × mode × tranche de poids.
+/// customerFee = affiché au client ; carrierCost = payé au transporteur.
+model ShippingRate {
+  id             String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId     String                   @map("provider_id") @db.Uuid
+  provider       DeliveryProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  accountId      String?                  @map("account_id") @db.Uuid
+  account        DeliveryProviderAccount? @relation(fields: [accountId], references: [id])
+  wilayaId       Int                      @map("wilaya_id")
+  wilaya         Wilaya                   @relation(fields: [wilayaId], references: [id])
+  deliveryMode   String                   @map("delivery_mode") // home | stop_desk
+  maxWeightGrams Int?                     @map("max_weight_grams") // null = tranche par défaut
+  carrierCost    Decimal                  @map("carrier_cost") @db.Decimal(10, 2)
+  customerFee    Decimal                  @map("customer_fee") @db.Decimal(10, 2)
+  extraPerKg     Decimal?                 @map("extra_per_kg") @db.Decimal(10, 2)
+  returnCost     Decimal?                 @map("return_cost") @db.Decimal(10, 2)
+  codFeePct      Decimal?                 @map("cod_fee_pct") @db.Decimal(5, 2)
+  source         String                   @default("manual") // manual | api_sync
+  syncedAt       DateTime?                @map("synced_at")
+  isActive       Boolean                  @default(true) @map("is_active")
+  updatedAt      DateTime                 @updatedAt @map("updated_at")
+
+  /// NULLS NOT DISTINCT (migration 0002)
+  @@unique([providerId, accountId, wilayaId, deliveryMode, maxWeightGrams], map: "shipping_rates_scope_unique")
+  @@index([wilayaId, deliveryMode, isActive])
+  @@index([accountId])
+  @@map("shipping_rates")
+}
+
+/// Routage : quel transporteur par défaut pour une wilaya / un mode,
+/// avec ordre de repli. Seuil de livraison offerte par wilaya.
+model ShippingRule {
+  id              String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  wilayaId        Int?             @map("wilaya_id") // null = règle globale
+  wilaya          Wilaya?          @relation(fields: [wilayaId], references: [id])
+  deliveryMode    String?          @map("delivery_mode")
+  minWeightGrams  Int?             @map("min_weight_grams")
+  maxWeightGrams  Int?             @map("max_weight_grams")
+  providerId      String           @map("provider_id") @db.Uuid
+  provider        DeliveryProvider @relation(fields: [providerId], references: [id])
+  priority        Int              @default(100) // plus petit = essayé d'abord
+  freeShippingMin Decimal?         @map("free_shipping_min") @db.Decimal(12, 2)
+  isActive        Boolean          @default(true) @map("is_active")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@index([wilayaId, deliveryMode, priority])
+  @@index([providerId])
+  @@map("shipping_rules")
+}
+
+model Shipment {
+  id                  String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId             String                   @map("order_id") @db.Uuid
+  order               Order                    @relation(fields: [orderId], references: [id])
+  providerId          String                   @map("provider_id") @db.Uuid
+  provider            DeliveryProvider         @relation(fields: [providerId], references: [id])
+  accountId           String?                  @map("account_id") @db.Uuid
+  account             DeliveryProviderAccount? @relation(fields: [accountId], references: [id])
+  kind                String                   @default("delivery") // delivery | exchange | reship
+  trackingNumber      String?                  @map("tracking_number")
+  externalId          String?                  @map("external_id")
+  status              String                   @default("draft") // draft | created | validated | picked_up | in_transit | at_hub | out_for_delivery | delivered | failed | returning | returned | cancelled
+  rawStatus           String?                  @map("raw_status") // statut brut du transporteur, pour l'audit
+  deliveryMode        String                   @map("delivery_mode")
+  stopDeskId          String?                  @map("stop_desk_id") @db.Uuid
+  stopDesk            StopDesk?                @relation(fields: [stopDeskId], references: [id])
+  codAmount           Decimal                  @default(0) @map("cod_amount") @db.Decimal(12, 2)
+  declaredWeightGrams Int?                     @map("declared_weight_grams")
+  billableWeightGrams Int?                     @map("billable_weight_grams")
+  carrierCost         Decimal?                 @map("carrier_cost") @db.Decimal(10, 2)
+  labelStorageKey     String?                  @map("label_storage_key")
+  labelUrl            String?                  @map("label_url")
+  idempotencyKey      String                   @unique @map("idempotency_key") // shipment:create:<orderId>:<n>
+  attemptCount        Int                      @default(0) @map("attempt_count")
+  lastError           String?                  @map("last_error")
+  createdAt           DateTime                 @default(now()) @map("created_at")
+  validatedAt         DateTime?                @map("validated_at")
+  pickedUpAt          DateTime?                @map("picked_up_at")
+  deliveredAt         DateTime?                @map("delivered_at")
+  returnedAt          DateTime?                @map("returned_at")
+  cancelledAt         DateTime?                @map("cancelled_at")
+  updatedAt           DateTime                 @updatedAt @map("updated_at")
+
+  events      ShipmentEvent[]
+  payoutLines PayoutLine[]
+  returns     Return[]
+
+  @@unique([providerId, trackingNumber])
+  @@index([orderId])
+  @@index([status, updatedAt])
+  @@index([accountId])
+  @@index([stopDeskId])
+  @@map("shipments")
+}
+
+model ShipmentEvent {
+  id          BigInt   @id @default(autoincrement())
+  shipmentId  String   @map("shipment_id") @db.Uuid
+  shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status      String // vocabulaire NUVORA
+  rawStatus   String?  @map("raw_status")
+  description String?
+  location    String?
+  occurredAt  DateTime @map("occurred_at")
+  source      String   @default("poll") // poll | webhook | manual
+  payload     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([shipmentId, status, occurredAt])
+  @@index([shipmentId, occurredAt])
+  @@index([createdAt], type: Brin, map: "shipment_events_created_brin")
+  @@map("shipment_events")
+}
+
+model Return {
+  id            String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  order         Order     @relation(fields: [orderId], references: [id])
+  shipmentId    String?   @map("shipment_id") @db.Uuid
+  shipment      Shipment? @relation(fields: [shipmentId], references: [id])
+  kind          String    @default("refusal") // refusal | customer_return | exchange | failed_delivery
+  reason        String? // refused_price | absent | wrong_item | damaged | changed_mind | other
+  status        String    @default("announced") // announced | in_transit | received | inspected | restocked | written_off
+  returnCost    Decimal   @default(0) @map("return_cost") @db.Decimal(10, 2)
+  refundAmount  Decimal   @default(0) @map("refund_amount") @db.Decimal(12, 2)
+  processedById String?   @map("processed_by_id") @db.Uuid
+  processedBy   User?     @relation(fields: [processedById], references: [id])
+  receivedAt    DateTime? @map("received_at")
+  inspectedAt   DateTime? @map("inspected_at")
+  note          String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  items ReturnItem[]
+
+  @@index([orderId])
+  @@index([shipmentId])
+  @@index([status, createdAt])
+  @@index([processedById])
+  @@map("returns")
+}
+
+model ReturnItem {
+  id          String         @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  returnId    String         @map("return_id") @db.Uuid
+  return      Return         @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItemId String         @map("order_item_id") @db.Uuid
+  orderItem   OrderItem      @relation(fields: [orderItemId], references: [id])
+  variantId   String         @map("variant_id") @db.Uuid
+  variant     ProductVariant @relation(fields: [variantId], references: [id])
+  quantity    Int
+  condition   String? // sellable | damaged | missing
+  disposition String? // restock | damaged_stock | write_off
+
+  @@index([returnId])
+  @@index([orderItemId])
+  @@index([variantId])
+  @@map("return_items")
+}
+
+// =====================================================================
+//  9. PAIEMENTS, VERSEMENTS COD, DÉPENSES PUB
+// =====================================================================
+
+/// Une commande peut porter plusieurs paiements (acompte en ligne + solde COD).
+model Payment {
+  id              String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId         String    @map("order_id") @db.Uuid
+  order           Order     @relation(fields: [orderId], references: [id])
+  method          String // cod | edahabia | cib | bank_transfer
+  provider        String? // chargily | satim | carrier
+  kind            String    @default("full") // full | deposit | balance | refund
+  status          String    @default("pending") // pending | authorized | collected | settled | failed | refunded | cancelled
+  amount          Decimal   @db.Decimal(12, 2) // attendu
+  collectedAmount Decimal?  @map("collected_amount") @db.Decimal(12, 2) // réellement encaissé
+  externalId      String?   @map("external_id") // checkout id de la passerelle
+  collectedAt     DateTime? @map("collected_at")
+  settledAt       DateTime? @map("settled_at") // date de versement effectif au marchand
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  transactions PaymentTransaction[]
+
+  @@index([orderId])
+  @@index([status, method])
+  @@index([externalId])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id          BigInt   @id @default(autoincrement())
+  paymentId   String   @map("payment_id") @db.Uuid
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  type        String // init | webhook | capture | refund | reconcile
+  status      String
+  amount      Decimal? @db.Decimal(12, 2)
+  externalRef String?  @map("external_ref")
+  payload     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([paymentId, createdAt])
+  @@map("payment_transactions")
+}
+
+/// Bordereau de versement d'un transporteur.
+model Payout {
+  id             String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId     String           @map("provider_id") @db.Uuid
+  provider       DeliveryProvider @relation(fields: [providerId], references: [id])
+  reference      String // numéro du bordereau
+  periodStart    DateTime?        @map("period_start") @db.Date
+  periodEnd      DateTime?        @map("period_end") @db.Date
+  grossCollected Decimal          @map("gross_collected") @db.Decimal(14, 2)
+  deliveryFees   Decimal          @default(0) @map("delivery_fees") @db.Decimal(14, 2)
+  returnFees     Decimal          @default(0) @map("return_fees") @db.Decimal(14, 2)
+  otherFees      Decimal          @default(0) @map("other_fees") @db.Decimal(14, 2)
+  netPaid        Decimal          @map("net_paid") @db.Decimal(14, 2)
+  paidAt         DateTime?        @map("paid_at") @db.Date
+  bankReference  String?          @map("bank_reference")
+  status         String           @default("imported") // imported | matching | discrepancies | closed
+  source         String           @default("csv") // csv | api | manual
+  sourceFileKey  String?          @map("source_file_key")
+  reconciledById String?          @map("reconciled_by_id") @db.Uuid
+  reconciledBy   User?            @relation(fields: [reconciledById], references: [id])
+  closedAt       DateTime?        @map("closed_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  lines PayoutLine[]
+
+  @@unique([providerId, reference])
+  @@index([status, createdAt])
+  @@index([reconciledById])
+  @@map("payouts")
+}
+
+model PayoutLine {
+  id             String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  payoutId       String    @map("payout_id") @db.Uuid
+  payout         Payout    @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  shipmentId     String?   @map("shipment_id") @db.Uuid
+  shipment       Shipment? @relation(fields: [shipmentId], references: [id])
+  trackingNumber String    @map("tracking_number")
+  collected      Decimal   @db.Decimal(12, 2)
+  fees           Decimal   @default(0) @db.Decimal(12, 2)
+  expected       Decimal?  @db.Decimal(12, 2) // cod_amount de l'expédition
+  variance       Decimal?  @db.Decimal(12, 2) // collected - expected
+  matchStatus    String    @default("unmatched") @map("match_status") // matched | unmatched | variance | resolved
+  resolution     String? // carrier_discount | data_error | written_off | ...
+  resolvedNote   String?   @map("resolved_note")
+  rawRow         Json?     @map("raw_row")
+
+  @@index([payoutId, matchStatus])
+  @@index([shipmentId])
+  @@index([trackingNumber])
+  @@map("payout_lines")
+}
+
+/// Dépense publicitaire par jour et campagne (saisie manuelle au MVP,
+/// import API ensuite). Base du ROAS livré et du CAC.
+model AdSpend {
+  id           String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  date         DateTime @db.Date
+  platform     String // meta | tiktok | google | other
+  campaignId   String?  @map("campaign_id")
+  campaignName String?  @map("campaign_name")
+  adsetName    String?  @map("adset_name")
+  amount       Decimal  @db.Decimal(12, 2)
+  currency     String   @default("DZD")
+  source       String   @default("manual") // manual | api
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([date, platform, campaignId, adsetName])
+  @@index([date])
+  @@map("ad_spend")
+}
+
+// =====================================================================
+//  10. PROMOTIONS ET COUPONS
+// =====================================================================
+
+/// Une promotion = une règle de remise. Elle est soit automatique
+/// (appliquée sans code), soit déclenchée par un ou plusieurs coupons.
+/// Toute validation se fait côté backend.
+model Discount {
+  id                    String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  name                  String // interne
+  titleAr               String?   @map("title_ar") // affiché au client
+  titleFr               String?   @map("title_fr")
+  method                String    @default("code") // code | automatic
+  valueType             String    @map("value_type") // percentage | fixed_amount | free_shipping | buy_x_get_y
+  value                 Decimal?  @db.Decimal(12, 2) // % ou montant selon valueType
+  maxDiscountAmount     Decimal?  @map("max_discount_amount") @db.Decimal(12, 2) // plafond pour les %
+  appliesTo             String    @default("order") @map("applies_to") // order | products | collections | shipping
+  // --- conditions ---
+  minSubtotal           Decimal?  @map("min_subtotal") @db.Decimal(12, 2)
+  minQuantity           Int?      @map("min_quantity")
+  customerScope         String    @default("all") @map("customer_scope") // all | first_order | returning
+  paymentMethods        String[]  @default([]) @map("payment_methods") // [] = tous ; ["online"] = remise paiement en ligne
+  deliveryModes         String[]  @default([]) @map("delivery_modes")
+  // --- buy X get Y ---
+  buyQuantity           Int?      @map("buy_quantity")
+  getQuantity           Int?      @map("get_quantity")
+  getDiscountPct        Decimal?  @map("get_discount_pct") @db.Decimal(5, 2) // 100 = offert
+  // --- limites ---
+  usageLimit            Int?      @map("usage_limit") // total
+  usageLimitPerCustomer Int?      @map("usage_limit_per_customer")
+  usageCount            Int       @default(0) @map("usage_count") // dénormalisé, incrémenté atomiquement
+  combinable            Boolean   @default(false)
+  priority              Int       @default(100)
+  startsAt              DateTime? @map("starts_at")
+  endsAt                DateTime? @map("ends_at")
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  deletedAt             DateTime? @map("deleted_at")
+
+  coupons        Coupon[]
+  products       DiscountProduct[] // portée "appliesTo = products" ou les X de buy_x_get_y
+  collections    DiscountCollection[]
+  wilayas        DiscountWilaya[] // portée géographique (livraison offerte par wilaya)
+  orderDiscounts OrderDiscount[]
+  redemptions    CouponRedemption[]
+
+  @@index([method, isActive, startsAt, endsAt])
+  @@map("discounts")
+}
+
+/// Codes rattachés à une promotion : un code unique partagé, ou des
+/// codes à usage unique générés en masse (influenceurs, relance).
+model Coupon {
+  id                String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  discountId        String    @map("discount_id") @db.Uuid
+  discount          Discount  @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  code              String    @unique // stocké en majuscules, index LOWER en migration inutile
+  kind              String    @default("shared") // shared | single_use
+  usageLimit        Int?      @map("usage_limit")
+  usageCount        Int       @default(0) @map("usage_count")
+  assignedPhoneE164 String?   @map("assigned_phone_e164") // code personnel
+  source            String? // influencer:xxx | abandoned_cart | manual
+  expiresAt         DateTime? @map("expires_at")
+  isActive          Boolean   @default(true) @map("is_active")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  redemptions CouponRedemption[]
+
+  @@index([discountId])
+  @@index([assignedPhoneE164])
+  @@map("coupons")
+}
+
+model DiscountProduct {
+  discountId String   @map("discount_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  discount   Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  role       String   @default("target") // target | buy (pour buy_x_get_y) | get
+
+  @@id([discountId, productId, role])
+  @@index([productId])
+  @@map("discount_products")
+}
+
+model DiscountCollection {
+  discountId   String     @map("discount_id") @db.Uuid
+  collectionId String     @map("collection_id") @db.Uuid
+  discount     Discount   @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  role         String     @default("target")
+
+  @@id([discountId, collectionId, role])
+  @@index([collectionId])
+  @@map("discount_collections")
+}
+
+model DiscountWilaya {
+  discountId String   @map("discount_id") @db.Uuid
+  wilayaId   Int      @map("wilaya_id")
+  discount   Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  wilaya     Wilaya   @relation(fields: [wilayaId], references: [id], onDelete: Cascade)
+
+  @@id([discountId, wilayaId])
+  @@index([wilayaId])
+  @@map("discount_wilayas")
+}
+
+/// Remises effectivement appliquées à une commande (snapshot).
+model OrderDiscount {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discountId  String?   @map("discount_id") @db.Uuid
+  discount    Discount? @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  couponCode  String?   @map("coupon_code")
+  label       String // snapshot du titre
+  valueType   String    @map("value_type")
+  amount      Decimal   @db.Decimal(12, 2) // montant réellement déduit
+  target      String    @default("order") // order | line | shipping
+  orderItemId String?   @map("order_item_id") @db.Uuid
+
+  @@index([orderId])
+  @@index([discountId])
+  @@map("order_discounts")
+}
+
+/// Utilisation d'un coupon par un client : porte la limite par client.
+model CouponRedemption {
+  id         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  couponId   String?  @map("coupon_id") @db.Uuid
+  coupon     Coupon?  @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  discountId String   @map("discount_id") @db.Uuid
+  discount   Discount @relation(fields: [discountId], references: [id])
+  customerId String   @map("customer_id") @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id])
+  orderId    String   @map("order_id") @db.Uuid
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status     String   @default("applied") // applied | reversed (commande annulée)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([orderId, discountId])
+  @@index([couponId])
+  @@index([discountId, customerId])
+  @@index([customerId])
+  @@map("coupon_redemptions")
+}
+
+// =====================================================================
+//  11. MARKETING, ATTRIBUTION, CONSENTEMENT
+// =====================================================================
+
+model TrackingIntegration {
+  id              String                 @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  platform        String                 @unique // meta | tiktok | ga4 | google_ads
+  pixelId         String?                @map("pixel_id")
+  credentialId    String?                @map("credential_id") @db.Uuid
+  credential      IntegrationCredential? @relation(fields: [credentialId], references: [id])
+  testEventCode   String?                @map("test_event_code")
+  browserEnabled  Boolean                @default(true) @map("browser_enabled")
+  serverEnabled   Boolean                @default(true) @map("server_enabled")
+  purchaseTrigger String                 @default("delivered") @map("purchase_trigger") // placed | confirmed | delivered
+  isActive        Boolean                @default(false) @map("is_active")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@index([credentialId])
+  @@map("tracking_integrations")
+}
+
+/// Premier et dernier point de contact d'une commande.
+model OrderAttribution {
+  orderId    String   @id @map("order_id") @db.Uuid
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  firstTouch Json     @map("first_touch") // {utm_source, utm_medium, utm_campaign, utm_content, utm_term, landing, referrer, fbclid, ttclid, gclid, at}
+  lastTouch  Json     @map("last_touch")
+  // colonnes extraites du last touch pour les agrégations
+  source     String?
+  medium     String?
+  campaign   String?
+  content    String?
+  fbclid     String?
+  ttclid     String?
+  gclid      String?
+  fbp        String?
+  fbc        String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([source, campaign, createdAt])
+  @@map("order_attributions")
+}
+
+/// Outbox des événements marketing côté serveur. eventId partagé avec le
+/// navigateur pour la déduplication chez Meta / TikTok.
+model MarketingEvent {
+  id            String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  eventId       String    @map("event_id") // identique côté navigateur
+  platform      String // meta | tiktok | ga4
+  eventName     String    @map("event_name") // PageView | ViewContent | AddToCart | InitiateCheckout | Purchase | OrderConfirmed | OrderDelivered…
+  orderId       String?   @map("order_id") @db.Uuid
+  order         Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  value         Decimal?  @db.Decimal(12, 2)
+  currency      String?   @default("DZD")
+  payload       Json // payload minimisé et haché, tel qu'envoyé
+  consentOk     Boolean   @map("consent_ok")
+  status        String    @default("queued") // queued | sent | failed | skipped_no_consent | dead
+  attemptCount  Int       @default(0) @map("attempt_count")
+  nextAttemptAt DateTime? @map("next_attempt_at")
+  lastError     String?   @map("last_error")
+  sentAt        DateTime? @map("sent_at")
+  occurredAt    DateTime  @map("occurred_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([platform, eventId])
+  @@index([status, nextAttemptAt])
+  @@index([orderId])
+  @@index([eventName, occurredAt])
+  @@map("marketing_events")
+}
+
+/// Preuve de consentement (bannière cookies + opt-in marketing).
+model ConsentRecord {
+  id            String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  visitorId     String    @map("visitor_id") // cookie anonyme
+  customerId    String?   @map("customer_id") @db.Uuid
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  purposes      Json // {analytics: true, ads: false, marketing_messages: false}
+  policyVersion String    @map("policy_version")
+  source        String // banner | checkout | account
+  ipHash        String?   @map("ip_hash")
+  userAgent     String?   @map("user_agent")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([visitorId, createdAt])
+  @@index([customerId])
+  @@map("consent_records")
+}
+
+// =====================================================================
+//  12. NOTIFICATIONS
+//  Deux flux distincts : messages sortants vers les clients (SMS,
+//  WhatsApp, e-mail) et alertes internes pour l'équipe.
+// =====================================================================
+
+/// Modèles de messages, par clé d'événement, canal et langue.
+/// Les modèles WhatsApp doivent correspondre à un modèle approuvé par Meta.
+model NotificationTemplate {
+  id                   String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  eventKey             String   @map("event_key") // order.placed | order.confirmed | shipment.shipped | shipment.out_for_delivery | shipment.failed | order.confirm_link | cart.abandoned
+  channel              String // sms | whatsapp | email
+  locale               String // ar | fr
+  subject              String? // e-mail
+  body                 String // variables {{order_number}}, {{total}}, {{tracking_url}}
+  providerTemplateName String?  @map("provider_template_name") // nom du modèle WhatsApp approuvé
+  category             String   @default("transactional") // transactional | marketing
+  isActive             Boolean  @default(true) @map("is_active")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  messages NotificationMessage[]
+
+  @@unique([eventKey, channel, locale])
+  @@map("notification_templates")
+}
+
+/// Règles d'envoi : quel événement déclenche quel canal, avec repli
+/// (ex : WhatsApp, puis SMS si non délivré sous 10 min).
+model NotificationRule {
+  id                   String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  eventKey             String   @map("event_key")
+  channel              String
+  priority             Int      @default(1) // 1 = canal principal, 2 = repli
+  fallbackAfterMinutes Int?     @map("fallback_after_minutes")
+  delayMinutes         Int      @default(0) @map("delay_minutes")
+  conditions           Json? // {delivery_mode: "home", min_total: 5000}
+  isActive             Boolean  @default(true) @map("is_active")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@unique([eventKey, channel])
+  @@map("notification_rules")
+}
+
+/// File et journal des messages sortants. Une ligne par tentative de
+/// canal ; la déduplication se fait sur (orderId, eventKey, channel).
+model NotificationMessage {
+  id                String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  templateId        String?               @map("template_id") @db.Uuid
+  template          NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  eventKey          String                @map("event_key")
+  channel           String
+  category          String                @default("transactional")
+  customerId        String?               @map("customer_id") @db.Uuid
+  customer          Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  orderId           String?               @map("order_id") @db.Uuid
+  order             Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  recipient         String // E.164 ou e-mail
+  locale            String
+  renderedBody      String                @map("rendered_body")
+  renderedSubject   String?               @map("rendered_subject")
+  status            String                @default("queued") // queued | sending | sent | delivered | read | failed | skipped_opt_out | dead
+  provider          String? // sms gateway | whatsapp_cloud | smtp
+  providerMessageId String?               @map("provider_message_id")
+  cost              Decimal?              @db.Decimal(8, 3)
+  attemptCount      Int                   @default(0) @map("attempt_count")
+  nextAttemptAt     DateTime?             @map("next_attempt_at")
+  lastError         String?               @map("last_error")
+  scheduledAt       DateTime              @default(now()) @map("scheduled_at")
+  sentAt            DateTime?             @map("sent_at")
+  deliveredAt       DateTime?             @map("delivered_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  @@unique([orderId, eventKey, channel])
+  @@index([status, nextAttemptAt])
+  @@index([customerId, createdAt])
+  @@index([providerMessageId])
+  @@index([templateId])
+  @@map("notification_messages")
+}
+
+/// Alertes internes (back-office, e-mail de l'équipe, push plus tard).
+model AdminNotification {
+  id         String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  type       String // new_order | suspicious_order | low_stock | out_of_stock | delivery_api_failure | marketing_event_failure | delayed_shipment | returned_shipment | payout_variance | no_orders_alert
+  severity   String    @default("info") // info | warning | critical
+  title      String
+  body       String?
+  entityType String?   @map("entity_type")
+  entityId   String?   @map("entity_id")
+  userId     String?   @map("user_id") @db.Uuid // null = tous les admins
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt     DateTime? @map("read_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, readAt, createdAt])
+  @@index([type, createdAt])
+  @@map("admin_notifications")
+}
+
+/// Abonnements de l'équipe aux types d'alertes et canaux.
+model AdminNotificationPreference {
+  userId   String  @map("user_id") @db.Uuid
+  type     String
+  inApp    Boolean @default(true) @map("in_app")
+  email    Boolean @default(false)
+  whatsapp Boolean @default(false)
+
+  @@id([userId, type])
+  @@map("admin_notification_preferences")
+}
+
+// =====================================================================
+//  13. CONTENU, LANDING PAGES, AVIS
+// =====================================================================
+
+model Page {
+  id        String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  key       String   @unique // about | contact | faq | shipping_policy | return_policy | privacy | terms | custom:xxx
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  translations PageTranslation[]
+
+  @@map("pages")
+}
+
+model PageTranslation {
+  pageId         String  @map("page_id") @db.Uuid
+  page           Page    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  locale         String
+  title          String
+  slug           String
+  body           String // markdown
+  seoTitle       String? @map("seo_title")
+  seoDescription String? @map("seo_description")
+
+  @@id([pageId, locale])
+  @@unique([locale, slug])
+  @@map("page_translations")
+}
+
+/// Sections de la page d'accueil, ordonnables et activables.
+model HomepageSection {
+  id        String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  kind      String // hero | banners | featured_collection | best_sellers | new_arrivals | reviews | brand_story | newsletter | custom_html
+  config    Json      @default("{}") // structure propre à chaque kind
+  position  Int       @default(0)
+  isActive  Boolean   @default(true) @map("is_active")
+  startsAt  DateTime? @map("starts_at") // programmation
+  endsAt    DateTime? @map("ends_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([isActive, position])
+  @@map("homepage_sections")
+}
+
+/// Landing de campagne : page autonome composée de blocs, avec formulaire
+/// de commande inline et sa propre mesure.
+model LandingPage {
+  id                String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  slug              String    @unique
+  productId         String    @map("product_id") @db.Uuid
+  product           Product   @relation(fields: [productId], references: [id])
+  locale            String    @default("ar")
+  title             String
+  blocks            Json // [{type: "hero", ...}, {type: "benefits", ...}, {type: "order_form", ...}]
+  seoTitle          String?   @map("seo_title")
+  seoDescription    String?   @map("seo_description")
+  showQuantityTiers Boolean   @default(true) @map("show_quantity_tiers")
+  status            String    @default("draft") // draft | published | archived
+  publishedAt       DateTime? @map("published_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  orders Order[]
+
+  @@index([productId, status])
+  @@map("landing_pages")
+}
+
+/// Avis vérifiés : liés à une commande livrée.
+model Review {
+  id            String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId     String    @map("product_id") @db.Uuid
+  product       Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customerId    String    @map("customer_id") @db.Uuid
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  orderId       String    @map("order_id") @db.Uuid
+  order         Order     @relation(fields: [orderId], references: [id])
+  rating        Int // 1..5 (CHECK en migration)
+  title         String?
+  body          String?
+  locale        String    @default("ar")
+  mediaUrls     String[]  @default([]) @map("media_urls")
+  status        String    @default("pending") // pending | approved | rejected
+  moderatedById String?   @map("moderated_by_id") @db.Uuid
+  moderatedBy   User?     @relation(fields: [moderatedById], references: [id])
+  moderatedAt   DateTime? @map("moderated_at")
+  reply         String? // réponse du commerçant
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([orderId, productId])
+  @@index([productId, status, createdAt])
+  @@index([customerId])
+  @@index([moderatedById])
+  @@map("reviews")
+}
+
+// =====================================================================
+//  14. FIABILITÉ : OUTBOX, IDEMPOTENCE, WEBHOOKS, JOURNAL D'INTÉGRATION
+// =====================================================================
+
+/// Outbox transactionnel : écrit dans la même transaction que l'effet
+/// métier, consommé par un worker avec reprises exponentielles.
+model OutboxMessage {
+  id            BigInt    @id @default(autoincrement())
+  topic         String // shipment.create | shipment.cancel | notification.send | marketing.event | risk.assess | inventory.release
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  payload       Json
+  dedupKey      String?   @unique @map("dedup_key")
+  status        String    @default("pending") // pending | processing | done | failed | dead
+  attemptCount  Int       @default(0) @map("attempt_count")
+  maxAttempts   Int       @default(8) @map("max_attempts")
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lockedUntil   DateTime? @map("locked_until")
+  lastError     String?   @map("last_error")
+  processedAt   DateTime? @map("processed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([status, nextAttemptAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_messages")
+}
+
+/// Clés d'idempotence pour les requêtes entrantes (checkout) et les
+/// appels sortants ; la réponse est rejouée telle quelle.
+model IdempotencyKey {
+  key          String    @id
+  scope        String // checkout | shipment | payment
+  requestHash  String    @map("request_hash")
+  responseCode Int?      @map("response_code")
+  responseBody Json?     @map("response_body")
+  lockedAt     DateTime? @map("locked_at")
+  expiresAt    DateTime  @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+/// Webhooks entrants (transporteurs, passerelle de paiement, WhatsApp).
+model WebhookEvent {
+  id          BigInt            @id @default(autoincrement())
+  source      String // yalidine | chargily | whatsapp | ...
+  providerId  String?           @map("provider_id") @db.Uuid
+  provider    DeliveryProvider? @relation(fields: [providerId], references: [id])
+  externalId  String?           @map("external_id")
+  signatureOk Boolean           @map("signature_ok")
+  headers     Json?
+  payload     Json
+  status      String            @default("received") // received | processed | ignored | failed
+  error       String?
+  receivedAt  DateTime          @default(now()) @map("received_at")
+  processedAt DateTime?         @map("processed_at")
+
+  @@unique([source, externalId])
+  @@index([status, receivedAt])
+  @@index([providerId])
+  @@index([receivedAt], type: Brin, map: "webhook_events_received_brin")
+  @@map("webhook_events")
+}
+
+/// Journal des appels sortants vers les API externes.
+model IntegrationLog {
+  id            BigInt   @id @default(autoincrement())
+  provider      String
+  operation     String // create_parcel | get_status | send_event | send_sms
+  direction     String   @default("out") // out | in
+  referenceType String?  @map("reference_type")
+  referenceId   String?  @map("reference_id") @db.Uuid
+  request       Json?
+  response      Json?
+  httpStatus    Int?     @map("http_status")
+  durationMs    Int?     @map("duration_ms")
+  success       Boolean
+  error         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([provider, createdAt])
+  @@index([referenceType, referenceId])
+  @@index([createdAt], type: Brin, map: "integration_logs_created_brin")
+  @@map("integration_logs")
+}
+
+/// Compteur de numérotation des factures sans trou (migration 0002).
+/// Accès uniquement via SELECT next_invoice_number() ; ignoré par le client.
+model InvoiceCounter {
+  year       Int @id
+  lastNumber Int @default(0) @map("last_number")
+
+  @@map("invoice_counters")
+  @@ignore
+}

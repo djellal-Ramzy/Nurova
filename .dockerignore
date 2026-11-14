@@ -1,0 +1,17 @@
+node_modules
+.pnpm
+.next
+.git
+.gitignore
+.env
+.env.local
+.env.*
+Dockerfile
+docker-compose.yml
+npm-debug.log*
+pnpm-debug.log*
+coverage
+.turbo
+**/.next
+**/dist
+**/coverage

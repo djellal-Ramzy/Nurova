@@ -1,0 +1,24 @@
+FROM node:20-alpine AS base
+WORKDIR /workspace
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+FROM base AS deps
+COPY package.json pnpm-workspace.yaml ./
+COPY apps/api/package.json ./apps/api/package.json
+COPY packages/database/package.json ./packages/database/package.json
+COPY packages/contracts/package.json ./packages/contracts/package.json
+COPY packages/types/package.json ./packages/types/package.json
+COPY packages/validation/package.json ./packages/validation/package.json
+RUN pnpm install --frozen-lockfile
+
+FROM base AS build
+COPY . .
+COPY --from=deps /workspace/node_modules ./node_modules
+RUN pnpm --filter @nuvora/api build
+
+FROM node:20-alpine AS runtime
+WORKDIR /workspace
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+COPY --from=build /workspace .
+EXPOSE 3001
+CMD ["pnpm", "--filter", "@nuvora/api", "start:prod"]

@@ -1,0 +1,19 @@
+export type ApiHealthResponse = {
+  ok: boolean;
+  name: string;
+  timestamp: string;
+};
+
+export type CreateProductRequest = {
+  name: string;
+  slug: string;
+  description?: string;
+};
+
+export type ProductResponse = {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  createdAt: string;
+};

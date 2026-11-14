@@ -1,0 +1,39 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: nuvora-web
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    depends_on:
+      - api
+    command: pnpm --filter @nuvora/web dev
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: nuvora-api
+    ports:
+      - '3001:3001'
+    environment:
+      NODE_ENV: development
+      API_PORT: 3001
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      DATABASE_URL: postgresql://USERNAME@host.docker.internal:5432/nuvora?schema=public
+      JWT_ACCESS_SECRET: dev-access-secret
+      JWT_REFRESH_SECRET: dev-refresh-secret
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    command: pnpm --filter @nuvora/api start:dev
+
+  redis:
+    image: redis:7-alpine
+    container_name: nuvora-redis
+    ports:
+      - '6379:6379'
+    command: ['redis-server', '--appendonly', 'no']
