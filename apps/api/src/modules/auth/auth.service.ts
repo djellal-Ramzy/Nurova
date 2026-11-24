@@ -220,7 +220,9 @@ export class AuthService {
     actor: AuthenticatedUser,
     meta: RequestMetadata,
   ): Promise<number> {
-    const revokedCount = await this.sessions.revokeAllForUser(actor.id);
+    const revokedCount = await this.sessions.revokeAllForUser(actor.id, {
+      reason: 'logout_all',
+    });
     await this.audit.recordSafely({
       actorId: actor.id,
       action: 'auth.logout_all',
@@ -279,7 +281,7 @@ export class AuthService {
       });
       const revokedSessions = await this.sessions.revokeAllForUser(
         actor.id,
-        { exceptSessionId: actor.sessionId },
+        { exceptSessionId: actor.sessionId, reason: 'password_changed' },
         tx,
       );
       await this.audit.record(

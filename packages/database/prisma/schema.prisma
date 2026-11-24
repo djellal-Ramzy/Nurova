@@ -107,10 +107,13 @@ model Session {
   ipAddress        String?   @map("ip_address")
   expiresAt        DateTime  @map("expires_at")
   revokedAt        DateTime? @map("revoked_at")
+  revokedReason    String?   @map("revoked_reason") // logout | logout_all | reuse_detected | expired | user_revoked | password_changed | password_reset | deactivated | deleted | email_changed | admin_revoked
+  lastUsedAt       DateTime? @map("last_used_at") // dernier refresh
   createdAt        DateTime  @default(now()) @map("created_at")
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([revokedAt])
   @@map("sessions")
 }
 

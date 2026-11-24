@@ -11,6 +11,7 @@ import { PrismaModule } from './database/prisma.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -35,6 +36,7 @@ import { UsersModule } from './modules/users/users.module.js';
     UsersModule,
     RolesModule,
     HealthModule,
+    MaintenanceModule,
     ProductsModule,
   ],
   controllers: [AppController],

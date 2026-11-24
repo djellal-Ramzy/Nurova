@@ -15,3 +15,5 @@ process.env.AUTH_COOKIE_SECURE = 'false';
 process.env.AUTH_RATE_LIMIT_PER_MINUTE = String(TEST_RATE_LIMIT);
 process.env.API_RATE_LIMIT_PER_MINUTE = String(TEST_RATE_LIMIT);
 process.env.TRUST_PROXY = 'loopback';
+// Tests call the purge directly; no background timer.
+process.env.MAINTENANCE_INTERVAL_MINUTES = '0';

@@ -34,6 +34,10 @@ const DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE = 10;
 /** Backstop across all addresses; far above what a person mistyping a password reaches. */
 const DEFAULT_LOGIN_MAX_FAILURES_PER_IDENTITY = 100;
 const DEFAULT_API_RATE_LIMIT_PER_MINUTE = 300;
+const DEFAULT_SESSION_RETENTION_DAYS = 30;
+/** Must cover the 90-day "known client" window of the sign-in lockout. */
+const MIN_AUTH_ATTEMPT_RETENTION_DAYS = 90;
+const DEFAULT_MAINTENANCE_INTERVAL_MINUTES = 60;
 
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -125,6 +129,24 @@ class EnvironmentVariables {
   @Min(1)
   @Type(() => Number)
   API_RATE_LIMIT_PER_MINUTE: number = DEFAULT_API_RATE_LIMIT_PER_MINUTE;
+
+  /** Days a revoked or expired session is kept before the purge deletes it. */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  SESSION_RETENTION_DAYS: number = DEFAULT_SESSION_RETENTION_DAYS;
+
+  /** Days sign-in attempts are kept. */
+  @IsInt()
+  @Min(MIN_AUTH_ATTEMPT_RETENTION_DAYS)
+  @Type(() => Number)
+  AUTH_ATTEMPT_RETENTION_DAYS: number = MIN_AUTH_ATTEMPT_RETENTION_DAYS;
+
+  /** Minutes between maintenance purges; 0 disables the schedule. */
+  @IsInt()
+  @Min(0)
+  @Type(() => Number)
+  MAINTENANCE_INTERVAL_MINUTES: number = DEFAULT_MAINTENANCE_INTERVAL_MINUTES;
 
   /** Serve Swagger UI at /docs. Defaults to off in production, on elsewhere. */
   @IsOptional()

@@ -224,7 +224,9 @@ export class UsersService {
         const revokedSessions = emailChanged
           ? await this.sessions.revokeAllForUser(
               userId,
-              actor.id === userId ? { exceptSessionId: actor.sessionId } : {},
+              actor.id === userId
+                ? { exceptSessionId: actor.sessionId, reason: 'email_changed' }
+                : { reason: 'email_changed' },
               tx,
             )
           : 0;
@@ -273,7 +275,11 @@ export class UsersService {
       });
       const revokedSessions = isActive
         ? 0
-        : await this.sessions.revokeAllForUser(userId, {}, tx);
+        : await this.sessions.revokeAllForUser(
+            userId,
+            { reason: 'deactivated' },
+            tx,
+          );
       await this.audit.record(
         {
           actorId: actor.id,
@@ -349,7 +355,7 @@ export class UsersService {
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       const revokedSessions = await this.sessions.revokeAllForUser(
         userId,
-        {},
+        { reason: 'password_reset' },
         tx,
       );
       await this.audit.record(
@@ -388,7 +394,7 @@ export class UsersService {
       });
       const revokedSessions = await this.sessions.revokeAllForUser(
         userId,
-        {},
+        { reason: 'deleted' },
         tx,
       );
       await this.audit.record(
@@ -417,7 +423,9 @@ export class UsersService {
   ): Promise<number> {
     const target = await this.findManagedUser(userId);
     if (actor.id !== target.id) this.assertCanManage(actor, target);
-    const revokedSessions = await this.sessions.revokeAllForUser(userId);
+    const revokedSessions = await this.sessions.revokeAllForUser(userId, {
+      reason: 'admin_revoked',
+    });
     await this.audit.recordSafely({
       actorId: actor.id,
       action: 'user.sessions_revoked',

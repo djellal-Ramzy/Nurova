@@ -23,6 +23,20 @@ export type RotationResult =
 
 export type RevocationContext = { userId: string; sessionId: string };
 
+/** Why a session ended, stored in sessions.revoked_reason. */
+export type RevocationReason =
+  | 'logout'
+  | 'logout_all'
+  | 'reuse_detected'
+  | 'expired'
+  | 'user_revoked'
+  | 'password_changed'
+  | 'password_reset'
+  | 'deactivated'
+  | 'deleted'
+  | 'email_changed'
+  | 'admin_revoked';
+
 /**
  * One `sessions` row per signed-in device. The row holds only the HMAC of
  * the current refresh secret; each refresh replaces it (rotation). Presenting
@@ -87,7 +101,7 @@ export class SessionsService {
 
     if (!this.codec.matches(token.secret, session.refreshTokenHash)) {
       if (session.revokedAt) return { status: 'invalid' };
-      await this.revokeById(session.id);
+      await this.revokeById(session.id, 'reuse_detected');
       return {
         status: 'reuse_detected',
         userId: session.userId,
@@ -105,7 +119,7 @@ export class SessionsService {
       !session.user.isActive ||
       session.user.deletedAt !== null;
     if (unusable) {
-      await this.revokeById(session.id);
+      await this.revokeById(session.id, unusableReason(session));
       return { status: 'invalid' };
     }
 
@@ -124,10 +138,10 @@ export class SessionsService {
         refreshTokenHash: session.refreshTokenHash,
         revokedAt: null,
       },
-      data: { refreshTokenHash: this.codec.hash(secret), expiresAt },
+      data: { refreshTokenHash: this.codec.hash(secret), expiresAt, lastUsedAt: now },
     });
     if (!count) {
-      await this.revokeById(session.id);
+      await this.revokeById(session.id, 'reuse_detected');
       return {
         status: 'reuse_detected',
         userId: session.userId,
@@ -164,21 +178,21 @@ export class SessionsService {
     ) {
       return null;
     }
-    await this.revokeById(session.id);
+    await this.revokeById(session.id, 'logout');
     return { userId: session.userId, sessionId: session.id };
   }
 
   async revokeOwn(userId: string, sessionId: string): Promise<void> {
     const { count } = await this.prisma.session.updateMany({
       where: { id: sessionId, userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: new Date(), revokedReason: 'user_revoked' },
     });
     if (!count) throw new NotFoundException('Session not found');
   }
 
   async revokeAllForUser(
     userId: string,
-    options: { exceptSessionId?: string } = {},
+    options: { exceptSessionId?: string; reason: RevocationReason },
     writer: SessionWriter = this.prisma,
   ): Promise<number> {
     const { count } = await writer.session.updateMany({
@@ -189,7 +203,7 @@ export class SessionsService {
           ? { id: { not: options.exceptSessionId } }
           : {}),
       },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: new Date(), revokedReason: options.reason },
     });
     return count;
   }
@@ -217,10 +231,19 @@ export class SessionsService {
     }));
   }
 
-  private async revokeById(sessionId: string): Promise<void> {
+  private async revokeById(sessionId: string, reason: RevocationReason): Promise<void> {
     await this.prisma.session.updateMany({
       where: { id: sessionId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: new Date(), revokedReason: reason },
     });
   }
 }
+
+/** A session refused at refresh time for a reason other than token reuse. */
+const unusableReason = (session: {
+  user: { isActive: boolean; deletedAt: Date | null };
+}): RevocationReason => {
+  if (session.user.deletedAt) return 'deleted';
+  if (!session.user.isActive) return 'deactivated';
+  return 'expired';
+};
