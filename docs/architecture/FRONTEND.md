@@ -1,0 +1,124 @@
+# Frontend (apps/web)
+
+Next.js 16 App Router (Cache Components on), React 19, TypeScript strict,
+Tailwind v4, shadcn/ui on Base UI, TanStack Query + Table, React Hook Form +
+Zod, Sonner, Motion. One app, two experiences: the storefront and the back office.
+
+## Layout
+
+```
+src/
+  app/[lang]/                 every page is under a locale segment (ar | fr | en)
+    (store)/                  storefront: home, shop, cart, checkout, track-order,
+                              about, contact, faq, privacy, terms, delivery-returns
+    (auth)/login/             staff sign-in
+    admin/                    back office: overview, users, roles, account,
+                              modules, modules/[module]
+  proxy.ts                    locale redirect + optimistic admin gate
+  config/capabilities.ts      what the API implements today (the one switch)
+  config/site.ts              public config (API URL, site URL, support channels)
+  i18n/                       locales, dictionaries (en is the type source), Intl formatting
+  services/api/               fetch transport + ApiError (status, code, violations)
+  features/<area>/            api.ts (typed endpoints), components, hooks, rules
+  components/ui/              shadcn components (generated; edit through the CLI)
+```
+
+## Design system
+
+The UI follows the Nuvora design system
+(https://claude.ai/artifact/EnW7yQS4X4NRZ7Qz6yG1uD). Values are copied, not approximated.
+
+| Concern | Where |
+| --- | --- |
+| Colour tokens, light and dark | `src/app/globals.css` (`--surface`, `--ink`, `--primary`, `--dawn`, …); shadcn's names (`--background`, `--card`, `--muted`, …) are aliases onto them |
+| Theme | `next-themes`, class on `<html>`; light, dark or the device's setting (`components/theme`) |
+| Type | Bricolage Grotesque (display), Instrument Sans (text), JetBrains Mono (code); `type-display-xl` … `type-label` utilities. IBM Plex Sans Arabic is the Arabic fallback in every stack: the system's faces have no Arabic glyphs |
+| Logo | `components/brand/logo.tsx`, a port of the system's Logo component (same geometry). `ThemedLogo` picks the colour or reversed tone by theme; brand grounds (spruce footer, login panel) always use `reversed` |
+| Logo files | `public/brand/*.svg` (from the Logos asset group); favicon `src/app/icon.svg`; `apple-icon.png` and `opengraph-image.png` exported from the app icon and social banner SVGs |
+| Components | shadcn components restyled to the system's specs: buttons 32/40/48px with label type, 40px inputs on `surface-raised`, 6px badges; `StatusBadge` and `SparkBadge` for status and "new" |
+
+Rules kept from the system: `primary` is the only action and selection colour; dawn
+appears only in the logo, the "new"/"opening soon" badge and marketing art; the brand
+colours are used for marketing grounds, never for UI chrome; the name is written
+"Nuvora" in text, never in capitals.
+
+## Localization
+
+- `/` redirects to the remembered language (`nv_locale` cookie), then
+  `Accept-Language`, then Arabic.
+- `<html lang dir>` comes from the locale: `ar-DZ`/`rtl`, `fr-DZ`/`ltr`, `en-GB`/`ltr`.
+  Layout uses logical properties (`ms-`, `pe-`, `start-`), so RTL needs no mirrored CSS.
+  Emails, phones, IPs and codes are wrapped in `dir="ltr"`.
+- `fr.ts` and `ar.ts` are checked against `en.ts` with `satisfies Dictionary`:
+  a missing key is a compile error. A test rejects invisible bidi control characters.
+- Prices: `formatPrice` (Intl, DZD, no centimes) → `2 500 DA`, `‏2.500 د.ج.‏`.
+
+## Back-office auth
+
+Implements the frontend requirements of [AUTH.md](AUTH.md):
+
+| Concern | Implementation |
+| --- | --- |
+| Access token | memory only (`features/auth/session/session-store.ts`); never in storage or readable cookies |
+| Restore on reload | `POST /auth/refresh` with the HttpOnly cookie + `x-csrf-token` from `nv_csrf` |
+| Refresh serialization | one in-flight promise per tab + Web Locks across tabs (`serialize.ts`), required by reuse detection |
+| Expired token | one refresh and replay on 401; failure ends the session and returns to sign-in with `?next=` |
+| Sign-out | `POST /auth/logout`; local session cleared whatever the outcome; query cache dropped |
+| Route protection | proxy redirects when no CSRF cookie exists (UX only); `AuthGate` re-checks; the API enforces |
+| Permissions | `hasPermission` / `<RequirePermission>` / `<Can>` hide what the user cannot do; `features/users/access.ts` mirrors the privilege rules (owner, self, role dominance) only to avoid offering refused actions |
+
+Cookies are shared by host, not port, so `localhost:3000` reads the API's
+`nv_csrf` cookie in development. On separate subdomains in production, set
+`AUTH_COOKIE_DOMAIN` on the API (see AUTH.md).
+
+## Integration map
+
+| Screen | Endpoints | Status |
+| --- | --- | --- |
+| Login | `POST /auth/login` | connected |
+| Session restore / sign-out | `POST /auth/refresh`, `POST /auth/logout` | connected |
+| Overview | `GET /users` (count), `GET /roles`, `GET /sessions`, `GET /health` | connected, each card gated by permission |
+| Users | `GET/POST /users`, `PATCH /users/:id`, `/status`, `/role`, `/password`, `DELETE /users/:id/sessions`, `DELETE /users/:id` | connected: server pagination, search, role and status filters (in the URL) |
+| Roles | `GET /roles`, `GET /permissions`, `PATCH /roles/:id/permissions` | connected: grant/revoke diff, read-only where the API would refuse |
+| My account | `GET /auth/me`, `PATCH /auth/change-password`, `GET/DELETE /sessions`, `POST /auth/logout-all` | connected |
+| Modules | none | static status of every planned module (`config/capabilities.ts`) |
+| Storefront content pages | none needed | static, prerendered per locale |
+| Shop, search, cart, checkout, order tracking | none exist | routes exist, show an honest "opening soon" state, `noindex` |
+
+## Backend gaps
+
+Nothing below is simulated in the UI. Each needs an API module first.
+
+1. **Public catalogue.** `GET /api/products` requires a staff token and answers
+   500: `ProductsService` selects `name`, `slug`, `description` on `Product`,
+   which the schema keeps on `ProductTranslation` (per locale). A public,
+   localized catalogue endpoint (list, filters, product by slug, variants,
+   media, stock availability) is needed for shop, category, search and product pages.
+2. **Guest cart.** `carts` / `cart_items` exist; no endpoints, and no defined
+   guest ownership mechanism (cart token).
+3. **Guest checkout.** No endpoint to create an order, list delivery options
+   for a wilaya/commune, or list payment methods.
+4. **Order tracking.** No lookup endpoint or verification rule (for example
+   order reference + phone).
+5. **Back-office modules.** Products, categories, inventory, orders,
+   customers, delivery, payments, discounts, marketing, reviews, content,
+   reports, notifications, settings and the audit log have tables and
+   reserved permissions but no controllers.
+
+## Turning a module on
+
+1. Ship its NestJS controller and contracts in `@nuvora/contracts`.
+2. Add `features/<module>/api.ts` against those contracts, then the screen.
+3. Replace `app/[lang]/admin/modules/[module]` for that key with the real
+   route, move the key from `PLANNED_ADMIN_MODULES` to the live navigation, or
+   flip the `STOREFRONT_FEATURES` flag and replace the `UnavailableScreen`.
+
+## Commands
+
+```bash
+pnpm --filter @nuvora/web dev          # http://localhost:3000 (API on :3001)
+pnpm --filter @nuvora/web test         # unit tests (Vitest)
+pnpm --filter @nuvora/web lint
+pnpm --filter @nuvora/web check-types  # run `next typegen` first on a fresh clone
+pnpm --filter @nuvora/web build
+```

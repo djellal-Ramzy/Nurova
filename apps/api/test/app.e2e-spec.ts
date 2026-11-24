@@ -1,29 +1,32 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
+import { createTestApp, type TestContext } from './support/harness.js';
 
-describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+const STRICT_LIMIT = 2;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
-  });
-
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
-  });
+describe('Application (e2e)', () => {
+  let ctx: TestContext;
 
   afterEach(async () => {
-    await app.close();
+    await ctx.app.close();
+  });
+
+  it('GET /api returns application metadata without authentication', async () => {
+    ctx = await createTestApp();
+    await request(ctx.app.getHttpServer())
+      .get('/api')
+      .expect(HttpStatus.OK)
+      .expect({ name: 'NUVORA API', version: '0.1.0' });
+  });
+
+  it('rate-limits the login endpoint per client', async () => {
+    ctx = await createTestApp({ authRateLimitPerMinute: STRICT_LIMIT });
+    const attempt = () =>
+      request(ctx.app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'nobody@nuvora.test', password: 'Whatever-123!' });
+    await attempt().expect(HttpStatus.UNAUTHORIZED);
+    await attempt().expect(HttpStatus.UNAUTHORIZED);
+    await attempt().expect(HttpStatus.TOO_MANY_REQUESTS);
   });
 });

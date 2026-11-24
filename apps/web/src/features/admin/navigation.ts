@@ -1,0 +1,92 @@
+import type { PermissionKey } from '@nuvora/contracts';
+import {
+  BarChart3Icon,
+  BellIcon,
+  BoxesIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  FolderTreeIcon,
+  LayoutDashboardIcon,
+  MegaphoneIcon,
+  PackageIcon,
+  PuzzleIcon,
+  ScrollTextIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  ShoppingCartIcon,
+  StarIcon,
+  TicketPercentIcon,
+  TruckIcon,
+  UserRoundIcon,
+  UsersIcon,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  PLANNED_ADMIN_MODULES,
+  PLANNED_MODULE_KEYS,
+  type PlannedModuleKey,
+} from '@/config/capabilities';
+import type { Dictionary } from '@/i18n/dictionaries';
+
+type AdminCopy = Dictionary['admin'];
+
+export type AdminNavItem = {
+  key: string;
+  /** Path below /{lang}/admin ('' is the overview). */
+  path: string;
+  icon: LucideIcon;
+  label: (copy: AdminCopy) => string;
+  /** Every listed permission is needed to see the item. The API enforces the same keys. */
+  permissions: readonly PermissionKey[];
+};
+
+export const LIVE_NAV: readonly AdminNavItem[] = [
+  { key: 'overview', path: '', icon: LayoutDashboardIcon, label: (c) => c.nav.overview, permissions: [] },
+  { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
+  { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
+];
+
+export const ACCOUNT_NAV: AdminNavItem = {
+  key: 'account',
+  path: '/account',
+  icon: UserRoundIcon,
+  label: (c) => c.nav.account,
+  permissions: [],
+};
+
+export const MODULES_NAV: AdminNavItem = {
+  key: 'modules',
+  path: '/modules',
+  icon: PuzzleIcon,
+  label: (c) => c.nav.modules,
+  permissions: [],
+};
+
+export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
+  products: PackageIcon,
+  categories: FolderTreeIcon,
+  inventory: BoxesIcon,
+  orders: ShoppingCartIcon,
+  customers: UsersIcon,
+  shipping: TruckIcon,
+  payments: CreditCardIcon,
+  discounts: TicketPercentIcon,
+  marketing: MegaphoneIcon,
+  reviews: StarIcon,
+  content: FileTextIcon,
+  reports: BarChart3Icon,
+  notifications: BellIcon,
+  settings: SettingsIcon,
+  audit: ScrollTextIcon,
+};
+
+/**
+ * Planned modules appear in the sidebar so staff can see what is coming, each
+ * clearly marked as awaiting its backend. A module is shown to people who hold
+ * at least one of its reserved permissions (or to everyone when it reserves none).
+ */
+export const plannedNavFor = (permissions: readonly PermissionKey[]): readonly PlannedModuleKey[] =>
+  PLANNED_MODULE_KEYS.filter((key) => {
+    const reserved: readonly PermissionKey[] = PLANNED_ADMIN_MODULES[key].permissions;
+    return !reserved.length || reserved.some((permission) => permissions.includes(permission));
+  });

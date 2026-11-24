@@ -1,0 +1,234 @@
+# Authentication, sessions and RBAC
+
+Back-office identity for the NUVORA API (`apps/api`). There is no public
+registration: accounts are created by authorized staff, and the first owner by
+the seed.
+
+## Building blocks
+
+| Concern | Where |
+| --- | --- |
+| Permission catalog, system roles, API contracts | `packages/contracts/src/access-control.ts`, `auth.ts` |
+| Password policy, e-mail normalisation | `packages/validation/src/password-policy.ts` |
+| Argon2id parameters, RBAC seed, owner bootstrap | `packages/database/src/` |
+| Settings, hashing, refresh-token codec | `apps/api/src/common/security/` |
+| `@Public`, `@RequirePermissions`, `@CurrentUser`, `@RequestMeta`, privilege rules | `apps/api/src/common/auth/` |
+| Login, refresh, logout, guards, cookies | `apps/api/src/modules/auth/` |
+| Sessions, users, roles, audit | `apps/api/src/modules/{sessions,users,roles,audit}/` |
+
+The database schema was **not** changed. Everything uses the existing `users`,
+`roles`, `permissions`, `role_permissions`, `sessions` and `audit_logs` tables.
+
+## Token lifecycle
+
+```
+login ──► Session row (refresh_token_hash = HMAC(secret))
+      ├─► access token  (JWT HS256, 15 min, claims: sub, sid, typ=access) → response body
+      └─► refresh token "<sessionId>.<secret>" → HttpOnly cookie, path /api/auth
+
+request ──► Authorization: Bearer <access>
+            AccessTokenGuard: verify JWT → load session+user+role+permissions (1 query)
+            reject if session revoked/expired or user inactive/deleted
+
+refresh ──► cookie + CSRF header
+            look up session by id → compare HMAC(secret) in constant time
+            match      → compare-and-swap new hash, new cookie, new access token
+            mismatch   → token was already rotated = reuse → revoke the session (401)
+```
+
+- **Access token**: short-lived, never stored. It is bound to its session
+  (`sid`), so logout, revocation, deactivation or a password change kill it
+  immediately, because the guard checks the session on every request.
+- **Refresh token**: 256-bit random secret. Only `HMAC-SHA256(JWT_REFRESH_SECRET, secret)`
+  is stored. Rotated on every use. Idle lifetime 7 days, sliding; absolute
+  lifetime 30 days from login.
+- **Reuse detection**: because the session id travels inside the token, an old
+  secret still finds its session. Presenting it revokes that session, logging
+  out both the attacker and the legitimate holder, and writes
+  `auth.refresh_reuse_detected`. Concurrent refreshes with the same token are
+  resolved by a compare-and-swap, so exactly one can win.
+  **Frontend requirement:** serialise refresh calls (a single in-flight
+  promise shared across tabs/requests). Two parallel refreshes look like reuse.
+
+## Cookies and CSRF
+
+| Cookie | Flags | Purpose |
+| --- | --- | --- |
+| `nv_rt` (`__Secure-nv_rt` when Secure) | HttpOnly, SameSite=Strict, Path=/api/auth | refresh token |
+| `nv_csrf` (`__Secure-nv_csrf` when Secure) | readable by JS, SameSite=Strict, Path=/ | CSRF token |
+
+The only endpoints authenticated by cookie are `POST /auth/refresh` and
+`POST /auth/logout`. They require the `x-csrf-token` header to equal the
+`nv_csrf` cookie (double submit), on top of SameSite=Strict. Every other route
+authenticates with a Bearer header, which browsers never attach automatically,
+so it is not CSRF-exposed.
+
+`Secure` defaults to on when `NODE_ENV=production` (`AUTH_COOKIE_SECURE` to
+override). If the admin UI and the API live on different subdomains, set
+`AUTH_COOKIE_DOMAIN` (e.g. `.myshop.dz`) so the UI can read the CSRF cookie,
+and list the UI origin in `WEB_ORIGIN` (CORS with credentials).
+
+## Brute-force protection
+
+1. **Per IP**: `@nestjs/throttler`, `AUTH_RATE_LIMIT_PER_MINUTE` (default 10)
+   on login, refresh, logout and change-password. Set `TRUST_PROXY` behind a
+   reverse proxy, or every client shares the proxy's IP.
+2. **Per account**: after `LOGIN_MAX_FAILURES` failures within
+   `LOGIN_FAILURE_WINDOW_MINUTES`, login answers 429 until the window passes.
+   Failures are audit rows keyed by SHA-256 of the normalised e-mail, so unknown
+   and existing e-mails behave identically and no non-user e-mail is stored.
+3. **No enumeration**: one generic 401 message for unknown e-mail, wrong
+   password, inactive or deleted account. A full Argon2 verification always
+   runs, against a dummy hash if the e-mail is unknown.
+
+## Passwords
+
+Argon2id, 19 MiB memory, 2 iterations, 1 lane (OWASP baseline;
+`ARGON2ID_PARAMS`). Stored hashes with other parameters are upgraded
+transparently on the next successful login.
+
+Policy (`PASSWORD_MIN_LENGTH`, default 12; `PASSWORD_MIN_CHAR_CLASSES`,
+default 3 of lower/upper/digit/symbol; max 128). Passwords containing the
+e-mail local part or a part of the name are refused, as are a few common
+passwords. The API returns every violation at once (`code: "password_policy"`).
+
+## RBAC
+
+```ts
+@Controller('orders')
+@RequirePermissions('orders.read')          // class level
+export class OrdersController {
+  @Post(':id/cancel')
+  @RequirePermissions('orders.cancel')       // + method level: both required
+  cancel(@CurrentUser() user: AuthenticatedUser) { … }
+}
+```
+
+- Two global guards, in order: `AccessTokenGuard` (everything requires a
+  token unless `@Public()`), then `PermissionsGuard` (every listed permission
+  must be held). A route without `@RequirePermissions` needs authentication
+  only, so **add a permission to every new back-office route**.
+- Permissions are reloaded from the database on every request. Granting or
+  revoking takes effect on the caller's next request, without a new login.
+- Permission keys are a typed union (`PermissionKey`); a typo fails
+  compilation.
+
+### Privilege rules (enforced in services, not only by guards)
+
+`actorDominatesRole(actor, role)`: an actor may act on a role only if the
+role's permissions are a subset of the actor's own. The owner role can only be
+handled by an owner.
+
+| Operation | Additional rules |
+| --- | --- |
+| Create user / assign role | target role must be dominated by the actor |
+| Update / status / reset password / delete / revoke sessions | target's current role must be dominated |
+| Own account | cannot change own role, status, delete self, or admin-reset own password |
+| Edit role permissions | not the owner role, not your own role, role must be dominated, can only grant permissions you hold |
+| Last owner | deactivating, deleting or demoting an active owner fails with 409 if no other active owner remains (serialised by an advisory lock) |
+
+### System roles and default permissions
+
+| Role | Defaults |
+| --- | --- |
+| `owner` | everything, always (re-synchronised by every seed run, not editable) |
+| `administrator` | everything except `roles.manage`, `integrations.manage` |
+| `order_manager` | orders.\*, customers.read/write, shipping.read/manage, products.read, inventory.read, reports.read |
+| `inventory_manager` | products.read/write, inventory.read/adjust, orders.read, shipping.read, reports.read |
+| `marketing_manager` | discounts.\*, marketing.\*, content.\*, reviews.moderate, products.read, customers.read, reports.read |
+
+The full list of permissions with descriptions is `PERMISSION_CATALOG` in
+`packages/contracts/src/access-control.ts`, and is served by `GET /api/permissions`.
+
+## API
+
+All paths are prefixed with `/api`. Swagger: `/docs`.
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | public, throttled | body `{email, password}` → `{accessToken, tokenType, expiresIn, user}` + cookies |
+| POST | `/auth/refresh` | refresh cookie + `x-csrf-token` | rotates; 401 clears cookies |
+| POST | `/auth/logout` | refresh cookie + `x-csrf-token` | 204, idempotent |
+| POST | `/auth/logout-all` | Bearer | revokes every session of the caller |
+| GET | `/auth/me` | Bearer | profile + `permissions` + `sessionId` |
+| PATCH | `/auth/change-password` | Bearer | `{currentPassword, newPassword}`; keeps this session, revokes the others |
+| GET | `/sessions` | Bearer | caller's active sessions |
+| DELETE | `/sessions/:id` | Bearer | revoke one of the caller's sessions |
+| POST | `/users` | `users.write` | `{email, fullName, roleId, password, phone?, locale?}` |
+| GET | `/users` | `users.read` | `?page&pageSize(≤100)&search&roleId&isActive` → `{items, meta}` |
+| GET | `/users/:id` | `users.read` | |
+| PATCH | `/users/:id` | `users.write` | e-mail change revokes the user's sessions |
+| PATCH | `/users/:id/status` | `users.manage_status` | `{isActive}`; deactivation revokes sessions |
+| PATCH | `/users/:id/role` | `users.assign_role` | `{roleId}` |
+| PATCH | `/users/:id/password` | `users.reset_password` | `{newPassword}`; revokes target's sessions |
+| DELETE | `/users/:id/sessions` | `sessions.manage` | sign a user out everywhere |
+| DELETE | `/users/:id` | `users.delete` | soft delete (`deleted_at`), revokes sessions |
+| GET | `/roles`, `/roles/:id` | `roles.read` | permissions + active user count |
+| PATCH | `/roles/:id/permissions` | `roles.manage` | `{grant?: [], revoke?: []}` |
+| GET | `/permissions` | `roles.read` | catalog with descriptions |
+
+Errors use Nest's standard shape; business errors add a `code`
+(`password_policy`, `email_taken`, `last_active_owner`, `unknown_role`,
+`invalid_current_password`, `password_unchanged`, `mfa_unsupported`).
+
+## Audit trail
+
+Written to `audit_logs`, in the same transaction as the change wherever
+possible. Actions: `auth.login_succeeded`, `auth.login_failed`,
+`auth.login_blocked`, `auth.logout`, `auth.logout_all`,
+`auth.refresh_reuse_detected`, `auth.password_changed`, `session.revoked`,
+`user.created`, `user.updated`, `user.activated`, `user.deactivated`,
+`user.role_changed`, `user.password_reset`, `user.deleted`,
+`user.sessions_revoked`, `role.permissions_changed`, `user.owner_bootstrapped`.
+
+No password, token, hash or secret is ever passed. As a second line of
+defence, any key matching password/token/secret/hash/csrf/cookie/authorization
+is replaced with `[redacted]` before insert. The table rejects UPDATE/DELETE
+by trigger (migration 0002); the service only inserts.
+
+## Seed and bootstrap
+
+```bash
+pnpm --filter @nuvora/contracts build && pnpm --filter @nuvora/validation build
+OWNER_EMAIL=owner@myshop.dz OWNER_FULL_NAME="Store Owner" OWNER_PASSWORD='…' pnpm prisma:seed
+```
+
+- Idempotent. Creates missing permissions and system roles. New roles get
+  their default permissions; existing roles keep their configuration and only
+  receive permissions introduced by that run. Nothing is ever revoked.
+- The owner is created only if no owner exists, and never overwrites an
+  existing account (a taken e-mail is reported, not promoted). The password
+  must satisfy the policy. In production, a missing owner with no `OWNER_*`
+  variables fails the seed.
+- Remove `OWNER_PASSWORD` from the environment after the first sign-in, then
+  change the password through `/auth/change-password`.
+
+## Tests
+
+```bash
+pnpm --filter @nuvora/api test        # unit: policy, guard, codec, hasher, redaction
+pnpm --filter @nuvora/api test:e2e    # HTTP + real PostgreSQL
+```
+
+e2e tests use `DATABASE_URL_TEST`, or `DATABASE_URL` with `_test` appended,
+refuse any database whose name does not end in `_test`, apply migrations, and
+truncate the identity tables between tests.
+
+## Known limits and future work
+
+- **TOTP / MFA**: `users.totp_secret` / `totp_enabled` exist but no enrolment
+  or verification flow does. Sign-in **fails closed** (403 `mfa_unsupported`)
+  for accounts with `totp_enabled = true`.
+- **Password reset by e-mail, e-mail verification, forced password change**
+  after an admin reset: each needs storage that the schema does not have
+  (one-time token table, `must_change_password` flag). Today an admin sets a
+  password and communicates it out of band.
+- **Re-using a deleted user's e-mail**: `users.email` is globally unique, so a
+  soft-deleted account keeps its address. A restore endpoint or a partial
+  unique index (`WHERE deleted_at IS NULL`) would be needed.
+- **Session cleanup**: expired/revoked rows accumulate; a scheduled purge job
+  is needed.
+- **Throttler storage** is in memory: per instance. Use a Redis store when the
+  API runs on several instances.
+- **Custom roles** (create/delete) are not exposed; only the five system roles
+  are seeded and their permissions are editable.

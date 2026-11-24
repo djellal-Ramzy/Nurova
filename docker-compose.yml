@@ -25,8 +25,10 @@ services:
       API_PORT: 3001
       NEXT_PUBLIC_API_URL: http://localhost:3000
       DATABASE_URL: postgresql://USERNAME@host.docker.internal:5432/nuvora?schema=public
-      JWT_ACCESS_SECRET: dev-access-secret
-      JWT_REFRESH_SECRET: dev-refresh-secret
+      # Dev-only values (min 32 chars, enforced at startup). Never reuse in production.
+      JWT_ACCESS_SECRET: dev-access-secret-not-for-production-0001
+      JWT_REFRESH_SECRET: dev-refresh-pepper-not-for-production-0001
+      WEB_ORIGIN: http://localhost:3000
     extra_hosts:
       - host.docker.internal:host-gateway
     command: pnpm --filter @nuvora/api start:dev

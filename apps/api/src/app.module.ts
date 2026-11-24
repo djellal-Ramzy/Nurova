@@ -1,28 +1,41 @@
+import { resolve } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
+import { SecurityModule } from './common/security/security.module.js';
 import { appConfiguration, validateEnvironment } from './config/env.config.js';
 import { PrismaModule } from './database/prisma.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
+import { RolesModule } from './modules/roles/roles.module.js';
+import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // pnpm runs the API with apps/api as cwd; the monorepo keeps one .env at the root.
+      // A local apps/api/.env, if present, wins. Real environment variables always win.
+      envFilePath: ['.env', resolve(import.meta.dirname, '../../../.env')],
       load: [appConfiguration],
       validate: validateEnvironment,
     }),
     PrismaModule,
+    SecurityModule,
+    AuditModule,
+    // Registers the global AccessTokenGuard + PermissionsGuard.
+    AuthModule,
+    SessionsModule,
+    UsersModule,
+    RolesModule,
     HealthModule,
     ProductsModule,
-    UsersModule,
-    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],

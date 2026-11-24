@@ -1,0 +1,123 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@nuvora/database';
+import { PrismaService } from '../../database/prisma.service.js';
+
+export const AUDIT_ACTIONS = [
+  'auth.login_succeeded',
+  'auth.login_failed',
+  'auth.login_blocked',
+  'auth.logout',
+  'auth.logout_all',
+  'auth.refresh_reuse_detected',
+  'auth.password_changed',
+  'session.revoked',
+  'user.created',
+  'user.updated',
+  'user.activated',
+  'user.deactivated',
+  'user.role_changed',
+  'user.password_reset',
+  'user.deleted',
+  'user.sessions_revoked',
+  'role.permissions_changed',
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
+export type AuditEntityType = 'user' | 'role' | 'session' | 'auth_identity';
+
+export type AuditActor = {
+  actorId: string | null;
+  actorType?: AuditActorType;
+  ipAddress?: string | null;
+};
+
+export type AuditEntry = AuditActor & {
+  action: AuditAction;
+  entityType: AuditEntityType;
+  entityId: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+};
+
+type AuditWriter = Pick<Prisma.TransactionClient, 'auditLog'>;
+
+const REDACTED = '[redacted]';
+
+// Keys that could carry a credential, whatever their casing or position.
+// Matches "password", "passwordHash", "refreshToken", "totpSecret", "csrf";
+// rejects "fullName", "email", "roleKey".
+// https://regex101.com/?flavor=javascript&flags=i&regex=password%7Ctoken%7Csecret%7Chash%7Ccsrf%7Ccookie%7Cauthorization&testString=password%0ApasswordHash%0ArefreshToken%0AtotpSecret%0Acsrf%0AfullName%0Aemail%0AroleKey
+const SENSITIVE_KEY = /password|token|secret|hash|csrf|cookie|authorization/i;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !(value instanceof Date);
+
+/** Defence in depth: callers must not pass secrets, but if one slips in it never reaches the table. */
+export const redactSensitive = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(redactSensitive);
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, nested]) => [
+      key,
+      SENSITIVE_KEY.test(key) ? REDACTED : redactSensitive(nested),
+    ]),
+  );
+};
+
+const toJson = (
+  value: Record<string, unknown> | undefined,
+): Prisma.InputJsonValue | undefined =>
+  value === undefined
+    ? undefined
+    : (JSON.parse(
+        JSON.stringify(redactSensitive(value)),
+      ) as Prisma.InputJsonValue); // JSON round-trip yields a JSON-safe value (dates → ISO strings)
+
+/**
+ * Append-only audit trail. The table rejects UPDATE/DELETE by trigger
+ * (migration 0002); this service only ever inserts.
+ */
+@Injectable()
+export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Writes inside the caller's transaction when one is given, so the audit row commits with the change. */
+  async record(
+    entry: AuditEntry,
+    writer: AuditWriter = this.prisma,
+  ): Promise<void> {
+    await writer.auditLog.create({
+      data: {
+        actorId: entry.actorId,
+        actorType: entry.actorType ?? (entry.actorId ? 'user' : 'system'),
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        before: toJson(entry.before),
+        after: toJson(entry.after),
+        ipAddress: entry.ipAddress ?? null,
+      },
+    });
+  }
+
+  /**
+   * For events that must not fail the request (e.g. a failed login): the
+   * caller's outcome stands even if the audit insert fails, but it is logged.
+   */
+  async recordSafely(entry: AuditEntry): Promise<void> {
+    try {
+      await this.record(entry);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Audit write failed for ${entry.action}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+}

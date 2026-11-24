@@ -1,5 +1,17 @@
-import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsNumber, IsString, validateSync } from 'class-validator';
+import { plainToInstance, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+import { DEFAULT_PASSWORD_POLICY } from '@nuvora/validation';
 
 export enum NodeEnv {
   Development = 'development',
@@ -7,12 +19,26 @@ export enum NodeEnv {
   Test = 'test',
 }
 
+/** HS256 keys shorter than the hash output weaken the MAC. */
+const MIN_SECRET_LENGTH = 32;
+const MAX_CHARACTER_CLASSES = 4;
+
+const DEFAULT_API_PORT = 3001;
+const SECONDS_PER_MINUTE = 60;
+const DEFAULT_ACCESS_TOKEN_TTL_MINUTES = 15;
+const DEFAULT_REFRESH_IDLE_TTL_DAYS = 7;
+const DEFAULT_REFRESH_ABSOLUTE_TTL_DAYS = 30;
+const DEFAULT_LOGIN_MAX_FAILURES = 10;
+const DEFAULT_LOGIN_FAILURE_WINDOW_MINUTES = 15;
+const DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE = 10;
+
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
   NODE_ENV: NodeEnv = NodeEnv.Development;
 
   @IsNumber()
-  API_PORT = 3001;
+  @Type(() => Number)
+  API_PORT: number = DEFAULT_API_PORT;
 
   @IsString()
   DATABASE_URL!: string;
@@ -20,27 +46,117 @@ class EnvironmentVariables {
   @IsString()
   NEXT_PUBLIC_API_URL = 'http://localhost:3001';
 
+  /** Browser origin(s) of the back-office, comma-separated. Used for CORS. */
   @IsString()
-  JWT_ACCESS_SECRET!: string;
+  WEB_ORIGIN = 'http://localhost:3000';
 
   @IsString()
+  @MinLength(MIN_SECRET_LENGTH)
+  JWT_ACCESS_SECRET!: string;
+
+  /** Pepper for refresh-token hashes (HMAC-SHA256). */
+  @IsString()
+  @MinLength(MIN_SECRET_LENGTH)
   JWT_REFRESH_SECRET!: string;
 
   @IsString()
   REDIS_URL = 'redis://localhost:6379';
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  ACCESS_TOKEN_TTL_SECONDS: number =
+    DEFAULT_ACCESS_TOKEN_TTL_MINUTES * SECONDS_PER_MINUTE;
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  REFRESH_TOKEN_IDLE_TTL_DAYS: number = DEFAULT_REFRESH_IDLE_TTL_DAYS;
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  REFRESH_TOKEN_ABSOLUTE_TTL_DAYS: number = DEFAULT_REFRESH_ABSOLUTE_TTL_DAYS;
+
+  @IsString()
+  JWT_ISSUER = 'nuvora-api';
+
+  @IsString()
+  JWT_AUDIENCE = 'nuvora-backoffice';
+
+  /** Defaults to true in production, false elsewhere (plain-HTTP localhost). */
+  @IsOptional()
+  @IsBoolean()
+  AUTH_COOKIE_SECURE?: boolean;
+
+  @IsOptional()
+  @IsString()
+  AUTH_COOKIE_DOMAIN?: string;
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  PASSWORD_MIN_LENGTH: number = DEFAULT_PASSWORD_POLICY.minLength;
+
+  @IsInt()
+  @Min(0)
+  @Max(MAX_CHARACTER_CLASSES)
+  @Type(() => Number)
+  PASSWORD_MIN_CHAR_CLASSES: number =
+    DEFAULT_PASSWORD_POLICY.minCharacterClasses;
+
+  /** Failed logins tolerated per e-mail within the window before refusing. */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  LOGIN_MAX_FAILURES: number = DEFAULT_LOGIN_MAX_FAILURES;
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  LOGIN_FAILURE_WINDOW_MINUTES: number = DEFAULT_LOGIN_FAILURE_WINDOW_MINUTES;
+
+  /** Requests per minute per IP on /auth/login, /auth/refresh, /auth/logout. */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  AUTH_RATE_LIMIT_PER_MINUTE: number = DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE;
+
+  /** Express "trust proxy" value (e.g. "loopback", "1", "10.0.0.0/8"). Unset = no proxy trusted. */
+  @IsOptional()
+  @IsString()
+  TRUST_PROXY?: string;
 }
 
-export const validateEnvironment = (config: Record<string, unknown>) => {
-  const validatedConfig = plainToInstance(EnvironmentVariables, config, {
-    enableImplicitConversion: true,
-  });
+export type ValidatedEnvironment = EnvironmentVariables;
+
+const parseBoolean = (value: unknown): unknown =>
+  typeof value === 'string'
+    ? ['true', '1', 'yes'].includes(value.toLowerCase())
+    : value;
+
+export const validateEnvironment = (
+  config: Record<string, unknown>,
+): ValidatedEnvironment => {
+  const validatedConfig = plainToInstance(
+    EnvironmentVariables,
+    {
+      ...config,
+      ...(config.AUTH_COOKIE_SECURE === undefined
+        ? {}
+        : { AUTH_COOKIE_SECURE: parseBoolean(config.AUTH_COOKIE_SECURE) }),
+    },
+    { enableImplicitConversion: true },
+  );
 
   const errors = validateSync(validatedConfig, {
     skipMissingProperties: false,
   });
 
-  if (errors.length > 0) {
-    throw new Error(`Invalid environment configuration: ${errors.map((error) => error.toString()).join(', ')}`);
+  if (errors.length) {
+    throw new Error(
+      `Invalid environment configuration: ${errors.map((error) => error.toString()).join(', ')}`,
+    );
   }
 
   return validatedConfig;
@@ -48,10 +164,8 @@ export const validateEnvironment = (config: Record<string, unknown>) => {
 
 export const appConfiguration = () => ({
   nodeEnv: process.env.NODE_ENV ?? NodeEnv.Development,
-  port: Number(process.env.API_PORT ?? 3001),
+  port: Number(process.env.API_PORT ?? DEFAULT_API_PORT),
   databaseUrl: process.env.DATABASE_URL,
   frontendUrl: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000',
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
-  jwtAccessSecret: process.env.JWT_ACCESS_SECRET,
-  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
 });

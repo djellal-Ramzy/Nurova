@@ -17,3 +17,6 @@ export type ProductResponse = {
   description?: string | null;
   createdAt: string;
 };
+
+export * from './access-control.js';
+export * from './auth.js';

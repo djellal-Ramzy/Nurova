@@ -1,31 +1,17 @@
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
-import cookieParser from 'cookie-parser';
-import helmet from 'helmet';
 import { AppModule } from './app.module.js';
+import { configureApp } from './app.setup.js';
 import { swaggerConfig } from './config/swagger.config.js';
 
+const DEFAULT_API_PORT = 3001;
+
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
-  const port = Number(process.env.API_PORT ?? 3001);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const port = Number(process.env.API_PORT ?? DEFAULT_API_PORT);
 
-  app.setGlobalPrefix('api');
-  app.enableVersioning();
-  app.enableCors({
-    origin: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000',
-    credentials: true,
-  });
-
-  app.use(cookieParser());
-  app.use(helmet());
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  configureApp(app);
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('docs', app, document);
