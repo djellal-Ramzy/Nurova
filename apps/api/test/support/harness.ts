@@ -8,7 +8,7 @@ import {
   type AccessTokenResponse,
   type SystemRoleKey,
 } from '@nuvora/contracts';
-import { ARGON2ID_PARAMS, seedAccessControl } from '@nuvora/database';
+import { ARGON2ID_PARAMS, PrismaClient, seedAccessControl } from '@nuvora/database';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -16,8 +16,21 @@ import { configureApp, type AppSetupOptions } from '../../src/app.setup.js';
 import { AuthSettings } from '../../src/common/security/auth-settings.js';
 import type { ValidatedEnvironment } from '../../src/config/env.config.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
+import { resolveTestDatabaseUrl } from './test-database-url.js';
 
 export const DEFAULT_PASSWORD = 'Sturdy-Lantern-2026!';
+
+let ownerClient: PrismaClient | undefined;
+
+/**
+ * Connection as the table owner, for test housekeeping only (resetting data,
+ * proving what even the owner cannot do). The API under test never uses it.
+ */
+export const ownerPrisma = (): PrismaClient => {
+  const url = process.env.TEST_OWNER_DATABASE_URL ?? resolveTestDatabaseUrl();
+  ownerClient ??= new PrismaClient({ datasources: { db: { url } } });
+  return ownerClient;
+};
 
 export type TestContext = {
   app: INestApplication<App>;
@@ -47,15 +60,29 @@ export const createTestApp = async (
 };
 
 /**
- * Wipes identity tables and re-seeds RBAC. TRUNCATE (unlike DELETE) does not
- * fire the row-level append-only trigger on audit_logs.
+ * Wipes identity tables and re-seeds RBAC. audit_logs refuses TRUNCATE by
+ * trigger (migration 0003); only the table owner may suspend that trigger,
+ * which is why this runs on the owner connection and never in the app.
  */
-export const resetDatabase = async (prisma: PrismaService): Promise<void> => {
-  await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions RESTART IDENTITY CASCADE',
-  );
+export const resetDatabase = async (_appClient?: PrismaService): Promise<void> => {
+  const prisma = ownerPrisma();
+  const toggle = (action: 'DISABLE' | 'ENABLE') =>
+    APPEND_ONLY_TABLES.map((table) =>
+      prisma.$executeRawUnsafe(`ALTER TABLE ${table} ${action} TRIGGER ${table}_no_truncate`),
+    );
+  await prisma.$transaction([
+    ...toggle('DISABLE'),
+    // CASCADE also empties tables that reference users (stock_movements, order_status_history).
+    prisma.$executeRawUnsafe(
+      'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions RESTART IDENTITY CASCADE',
+    ),
+    ...toggle('ENABLE'),
+  ]);
   await seedAccessControl(prisma);
 };
+
+/** Tables guarded against TRUNCATE by migration 0003. */
+const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history'] as const;
 
 const passwordHashCache = new Map<string, Promise<string>>();
 const hashOnce = async (password: string): Promise<string> => {

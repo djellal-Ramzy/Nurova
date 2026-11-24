@@ -16,11 +16,12 @@
     "prisma:migrate": "prisma migrate dev --schema prisma/schema.prisma --name init",
     "prisma:seed": "tsx prisma/seed.ts",
     "lint": "eslint src --ext .ts",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "db:deploy": "tsx prisma/deploy.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.7.0",
-    "@nuvora/contracts": "workspace:^"
+    "@nuvora/contracts": "workspace:^",
+    "@prisma/client": "^6.7.0"
   },
   "devDependencies": {
     "@node-rs/argon2": "^2.2.2",

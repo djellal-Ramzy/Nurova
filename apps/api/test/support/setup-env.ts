@@ -1,9 +1,13 @@
-import { resolveTestDatabaseUrl } from './test-database-url.js';
+import { appRoleUrl, resolveTestDatabaseUrl } from './test-database-url.js';
 
 /** Generous limit so suites are not throttled; the throttling test sets its own. */
 const TEST_RATE_LIMIT = 1000;
 
-process.env.DATABASE_URL = resolveTestDatabaseUrl();
+// The API under test connects as the least-privileged role, like production;
+// the harness keeps the owner connection for housekeeping only.
+const ownerUrl = resolveTestDatabaseUrl();
+process.env.TEST_OWNER_DATABASE_URL = ownerUrl;
+process.env.DATABASE_URL = appRoleUrl(ownerUrl);
 process.env.NODE_ENV = 'test';
 process.env.JWT_ACCESS_SECRET = 'test-access-secret-0123456789abcdef0123';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-pepper-0123456789abcdef012';

@@ -125,6 +125,9 @@ model AuditLog {
   before     Json?
   after      Json?
   ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  requestId  String?  @map("request_id") // corrèle les lignes d'une même requête HTTP
+  outcome    String? // success | failure | denied (null : lignes antérieures)
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([entityType, entityId, createdAt])

@@ -14,7 +14,8 @@
     "prisma:migrate": "pnpm --filter @nuvora/database prisma:migrate",
     "prisma:seed": "pnpm --filter @nuvora/database prisma:seed",
     "docker:up": "docker compose up --build",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "db:deploy": "pnpm --filter @nuvora/database db:deploy"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
