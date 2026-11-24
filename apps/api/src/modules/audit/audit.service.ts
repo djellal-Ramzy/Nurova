@@ -9,6 +9,7 @@ export const AUDIT_ACTIONS = [
   'auth.logout',
   'auth.logout_all',
   'auth.refresh_reuse_detected',
+  'auth.access_denied',
   'auth.password_changed',
   'session.revoked',
   'user.created',
@@ -24,7 +25,12 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
-export type AuditEntityType = 'user' | 'role' | 'session' | 'auth_identity';
+export type AuditEntityType =
+  | 'user'
+  | 'role'
+  | 'session'
+  | 'auth_identity'
+  | 'route';
 
 export type AuditActor = {
   actorId: string | null;

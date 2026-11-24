@@ -71,7 +71,13 @@ export class AuthService {
       },
     });
 
-    if (await this.loginAttempts.isBlocked(identityKey, user?.id ?? null)) {
+    if (
+      await this.loginAttempts.isBlocked(
+        identityKey,
+        user?.id ?? null,
+        meta.ipAddress,
+      )
+    ) {
       await this.audit.recordSafely({
         actorId: user?.id ?? null,
         actorType: 'user',

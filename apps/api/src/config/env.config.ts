@@ -31,6 +31,9 @@ const DEFAULT_REFRESH_ABSOLUTE_TTL_DAYS = 30;
 const DEFAULT_LOGIN_MAX_FAILURES = 10;
 const DEFAULT_LOGIN_FAILURE_WINDOW_MINUTES = 15;
 const DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE = 10;
+/** Backstop across all addresses; far above what a person mistyping a password reaches. */
+const DEFAULT_LOGIN_MAX_FAILURES_PER_IDENTITY = 100;
+const DEFAULT_API_RATE_LIMIT_PER_MINUTE = 300;
 
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -105,11 +108,28 @@ class EnvironmentVariables {
   PASSWORD_MIN_CHAR_CLASSES: number =
     DEFAULT_PASSWORD_POLICY.minCharacterClasses;
 
-  /** Failed logins tolerated per e-mail within the window before refusing. */
+  /** Failed logins tolerated per e-mail *and client address* within the window before refusing. */
   @IsInt()
   @Min(1)
   @Type(() => Number)
   LOGIN_MAX_FAILURES: number = DEFAULT_LOGIN_MAX_FAILURES;
+
+  /** Failed logins tolerated per e-mail from all addresses together (distributed attacks). */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  LOGIN_MAX_FAILURES_PER_IDENTITY: number = DEFAULT_LOGIN_MAX_FAILURES_PER_IDENTITY;
+
+  /** Requests per minute per client IP on every route. */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  API_RATE_LIMIT_PER_MINUTE: number = DEFAULT_API_RATE_LIMIT_PER_MINUTE;
+
+  /** Serve Swagger UI at /docs. Defaults to off in production, on elsewhere. */
+  @IsOptional()
+  @IsBoolean()
+  API_DOCS_ENABLED?: boolean;
 
   @IsInt()
   @Min(1)
@@ -135,17 +155,28 @@ const parseBoolean = (value: unknown): unknown =>
     ? ['true', '1', 'yes'].includes(value.toLowerCase())
     : value;
 
+/**
+ * Optional boolean flags. Parsed explicitly: implicit conversion would turn
+ * the string "false" into true (any non-empty string is truthy).
+ */
+const BOOLEAN_FLAGS = ['AUTH_COOKIE_SECURE', 'API_DOCS_ENABLED'] as const;
+
+const parseBooleanFlags = (
+  config: Record<string, unknown>,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    BOOLEAN_FLAGS.filter((key) => config[key] !== undefined).map((key) => [
+      key,
+      parseBoolean(config[key]),
+    ]),
+  );
+
 export const validateEnvironment = (
   config: Record<string, unknown>,
 ): ValidatedEnvironment => {
   const validatedConfig = plainToInstance(
     EnvironmentVariables,
-    {
-      ...config,
-      ...(config.AUTH_COOKIE_SECURE === undefined
-        ? {}
-        : { AUTH_COOKIE_SECURE: parseBoolean(config.AUTH_COOKIE_SECURE) }),
-    },
+    { ...config, ...parseBooleanFlags(config) },
     { enableImplicitConversion: true },
   );
 

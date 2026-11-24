@@ -20,7 +20,6 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   AUTH_CSRF_HEADER,
   type AccessTokenResponse,
@@ -29,6 +28,8 @@ import {
 import type { Request, Response } from 'express';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user.js';
 import {
+  Authenticated,
+  AuthRateLimited,
   CurrentUser,
   Public,
   RequestMeta,
@@ -49,7 +50,7 @@ export class AuthController {
 
   @Post('login')
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimited()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in with e-mail and password' })
   @ApiOkResponse({
@@ -76,7 +77,8 @@ export class AuthController {
 
   @Post('refresh')
   @Public()
-  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @AuthRateLimited()
+  @UseGuards(CsrfGuard)
   @HttpCode(HttpStatus.OK)
   @ApiHeader({ name: AUTH_CSRF_HEADER, required: true })
   @ApiOperation({
@@ -106,7 +108,8 @@ export class AuthController {
 
   @Post('logout')
   @Public()
-  @UseGuards(ThrottlerGuard, CsrfGuard)
+  @AuthRateLimited()
+  @UseGuards(CsrfGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiHeader({ name: AUTH_CSRF_HEADER, required: true })
   @ApiOperation({
@@ -123,6 +126,7 @@ export class AuthController {
   }
 
   @Post('logout-all')
+  @Authenticated()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @ApiOperation({
@@ -139,6 +143,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @Authenticated()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Current user, role and effective permissions' })
   async me(
@@ -148,7 +153,8 @@ export class AuthController {
   }
 
   @Patch('change-password')
-  @UseGuards(ThrottlerGuard)
+  @Authenticated()
+  @AuthRateLimited()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Change own password; other sessions are revoked' })

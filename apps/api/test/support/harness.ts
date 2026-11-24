@@ -12,7 +12,7 @@ import { ARGON2ID_PARAMS, seedAccessControl } from '@nuvora/database';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
-import { configureApp } from '../../src/app.setup.js';
+import { configureApp, type AppSetupOptions } from '../../src/app.setup.js';
 import { AuthSettings } from '../../src/common/security/auth-settings.js';
 import type { ValidatedEnvironment } from '../../src/config/env.config.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
@@ -27,6 +27,7 @@ export type TestContext = {
 /** Settings are read once at bootstrap, so per-test tweaks go through a provider override. */
 export const createTestApp = async (
   settingsOverrides: Partial<AuthSettings> = {},
+  appOptions: AppSetupOptions = {},
 ): Promise<TestContext> => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthSettings)
@@ -37,7 +38,7 @@ export const createTestApp = async (
     })
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
-  configureApp(app);
+  configureApp(app, appOptions);
   await app.init();
   return {
     app: app as unknown as INestApplication<App>,

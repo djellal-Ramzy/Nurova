@@ -30,9 +30,18 @@ export class LoginAttemptsService {
     return createHash('sha256').update(normalizedEmail).digest('hex');
   }
 
+  /**
+   * Two thresholds, so the lock cannot be turned against the account owner:
+   * - per (identity, client address): LOGIN_MAX_FAILURES. One attacker
+   *   hammering an e-mail blocks only themselves; the owner, from another
+   *   address, can still sign in.
+   * - per identity, all addresses together: LOGIN_MAX_FAILURES_PER_IDENTITY,
+   *   much higher, as a backstop against attacks spread over many addresses.
+   */
   async isBlocked(
     identityKey: string,
     userId: string | null,
+    ipAddress: string | null,
   ): Promise<boolean> {
     const windowStart = new Date(
       Date.now() - this.settings.loginFailureWindowMs,
@@ -53,15 +62,20 @@ export class LoginAttemptsService {
         ? lastSuccess.createdAt
         : windowStart;
 
-    const failures = await this.prisma.auditLog.count({
-      where: {
-        entityType: 'auth_identity',
-        entityId: identityKey,
-        action: FAILED_ACTION,
-        createdAt: { gt: since },
-      },
-    });
-    return failures >= this.settings.loginMaxFailures;
+    const failuresSince = {
+      entityType: 'auth_identity',
+      entityId: identityKey,
+      action: FAILED_ACTION,
+      createdAt: { gt: since },
+    };
+    const [fromThisAddress, fromEverywhere] = await Promise.all([
+      this.prisma.auditLog.count({ where: { ...failuresSince, ipAddress } }),
+      this.prisma.auditLog.count({ where: failuresSince }),
+    ]);
+    return (
+      fromThisAddress >= this.settings.loginMaxFailures ||
+      fromEverywhere >= this.settings.loginMaxFailuresPerIdentity
+    );
   }
 
   async recordFailure(input: {

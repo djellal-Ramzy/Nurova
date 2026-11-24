@@ -3,15 +3,30 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import type { ValidatedEnvironment } from './config/env.config.js';
+import { NodeEnv, type ValidatedEnvironment } from './config/env.config.js';
+import { setupApiDocs } from './config/swagger.config.js';
+
+export type AppSetupOptions = {
+  /** Overrides API_DOCS_ENABLED (tests). */
+  apiDocsEnabled?: boolean;
+};
 
 /**
  * HTTP pipeline shared by main.ts and the e2e tests, so tests exercise the
  * exact production configuration (prefix, cookies, validation, proxy trust).
  */
-export const configureApp = (app: NestExpressApplication): void => {
+export const configureApp = (
+  app: NestExpressApplication,
+  options: AppSetupOptions = {},
+): void => {
   const config =
     app.get<ConfigService<ValidatedEnvironment, true>>(ConfigService);
+  const isProduction =
+    config.get('NODE_ENV', { infer: true }) === NodeEnv.Production;
+  const apiDocsEnabled =
+    options.apiDocsEnabled ??
+    config.get('API_DOCS_ENABLED', { infer: true }) ??
+    !isProduction;
 
   const trustProxy = config.get('TRUST_PROXY', { infer: true });
   if (trustProxy) app.set('trust proxy', trustProxy);
@@ -35,4 +50,6 @@ export const configureApp = (app: NestExpressApplication): void => {
       transform: true,
     }),
   );
+
+  if (apiDocsEnabled) setupApiDocs(app);
 };

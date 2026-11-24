@@ -8,6 +8,7 @@ import { Reflector } from '@nestjs/core';
 import type { PermissionKey } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-user.js';
 import { Public, RequirePermissions } from '../../../common/auth/decorators.js';
+import type { AuditService } from '../../audit/audit.service.js';
 import { PermissionsGuard } from './permissions.guard.js';
 
 @Controller('fixtures')
@@ -43,6 +44,7 @@ const userWith = (
   permissions: new Set(permissions),
 });
 
+
 const contextFor = (
   controller: new () => object,
   handler: string,
@@ -50,56 +52,94 @@ const contextFor = (
 ): ExecutionContext => {
   const prototype: unknown = controller.prototype;
   const method = (prototype as Record<string, () => void>)[handler]; // test fixture lookup by name
+  const request = {
+    user,
+    method: 'GET',
+    path: `/api/fixtures/${handler}`,
+    ip: '203.0.113.7',
+    route: { path: `/api/fixtures/${handler}` },
+  };
   return {
     getHandler: () => method,
     getClass: () => controller,
-    switchToHttp: () => ({ getRequest: () => ({ user }) }),
+    switchToHttp: () => ({ getRequest: () => request }),
   } as unknown as ExecutionContext; // minimal ExecutionContext for a unit test
 };
 
 describe('PermissionsGuard', () => {
-  const guard = new PermissionsGuard(new Reflector());
+  const recordSafely = vi.fn(async () => undefined);
+  // Only recordSafely is used by the guard.
+  const audit = { recordSafely } as unknown as AuditService;
+  const guard = new PermissionsGuard(new Reflector(), audit);
 
-  it('allows when the class-level permission is held', () => {
-    expect(
+  beforeEach(() => {
+    recordSafely.mockClear();
+  });
+
+  it('allows when the class-level permission is held', async () => {
+    await expect(
       guard.canActivate(
         contextFor(FixtureController, 'read', userWith(['users.read'])),
       ),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 
-  it('combines class and method requirements (both needed)', () => {
+  it('combines class and method requirements (both needed)', async () => {
     const onlyWrite = contextFor(
       FixtureController,
       'write',
       userWith(['users.write']),
     );
-    expect(() => guard.canActivate(onlyWrite)).toThrow(ForbiddenException);
+    await expect(guard.canActivate(onlyWrite)).rejects.toThrow(
+      ForbiddenException,
+    );
 
     const both = contextFor(
       FixtureController,
       'write',
       userWith(['users.read', 'users.write']),
     );
-    expect(guard.canActivate(both)).toBe(true);
+    await expect(guard.canActivate(both)).resolves.toBe(true);
   });
 
-  it('names the missing permission in the error', () => {
+  it('names the missing permission in the error', async () => {
     const context = contextFor(FixtureController, 'read', userWith([]));
-    expect(() => guard.canActivate(context)).toThrow(
+    await expect(guard.canActivate(context)).rejects.toThrow(
       'Missing permission(s): users.read',
     );
   });
 
-  it('skips public routes', () => {
-    expect(
-      guard.canActivate(contextFor(FixtureController, 'open', undefined)),
-    ).toBe(true);
+  it('audits a refusal with the route pattern and the missing permissions', async () => {
+    const context = contextFor(FixtureController, 'read', userWith([]));
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(recordSafely).toHaveBeenCalledWith({
+      actorId: 'u',
+      action: 'auth.access_denied',
+      entityType: 'route',
+      entityId: 'GET /api/fixtures/read',
+      after: { missing: ['users.read'], sessionId: 's' },
+      ipAddress: '203.0.113.7',
+    });
   });
 
-  it('lets any authenticated user through routes without requirements', () => {
-    expect(
+  it('does not audit allowed requests', async () => {
+    await guard.canActivate(
+      contextFor(FixtureController, 'read', userWith(['users.read'])),
+    );
+    expect(recordSafely).not.toHaveBeenCalled();
+  });
+
+  it('skips public routes', async () => {
+    await expect(
+      guard.canActivate(contextFor(FixtureController, 'open', undefined)),
+    ).resolves.toBe(true);
+  });
+
+  it('lets any authenticated user through routes without requirements', async () => {
+    await expect(
       guard.canActivate(contextFor(PlainController, 'any', userWith([]))),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 });

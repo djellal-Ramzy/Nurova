@@ -70,14 +70,23 @@ and list the UI origin in `WEB_ORIGIN` (CORS with credentials).
 
 ## Brute-force protection
 
-1. **Per IP**: `@nestjs/throttler`, `AUTH_RATE_LIMIT_PER_MINUTE` (default 10)
-   on login, refresh, logout and change-password. Set `TRUST_PROXY` behind a
-   reverse proxy, or every client shares the proxy's IP.
-2. **Per account**: after `LOGIN_MAX_FAILURES` failures within
-   `LOGIN_FAILURE_WINDOW_MINUTES`, login answers 429 until the window passes.
+1. **Per IP, every route**: `@nestjs/throttler` as a global guard,
+   `API_RATE_LIMIT_PER_MINUTE` (default 300). Routes marked
+   `@AuthRateLimited()` (login, refresh, logout, change-password) also get the
+   strict `AUTH_RATE_LIMIT_PER_MINUTE` (default 10). Set `TRUST_PROXY` behind a
+   reverse proxy, or every client shares the proxy's IP. Counters are kept in
+   memory, per instance: use a shared store (Redis) with several instances.
+2. **Per account and client address**: after `LOGIN_MAX_FAILURES` failures
+   (default 10) for one e-mail **from one IP** within
+   `LOGIN_FAILURE_WINDOW_MINUTES`, that client gets 429 until the window passes.
+   An attacker who knows an e-mail therefore locks only themselves out, not
+   the account owner signing in from elsewhere.
+3. **Per account, all addresses**: `LOGIN_MAX_FAILURES_PER_IDENTITY` (default
+   100) failures from every IP together block the e-mail, as a backstop against
+   attacks spread over many addresses.
    Failures are audit rows keyed by SHA-256 of the normalised e-mail, so unknown
    and existing e-mails behave identically and no non-user e-mail is stored.
-3. **No enumeration**: one generic 401 message for unknown e-mail, wrong
+4. **No enumeration**: one generic 401 message for unknown e-mail, wrong
    password, inactive or deleted account. A full Argon2 verification always
    runs, against a dummy hash if the e-mail is unknown.
 
@@ -106,8 +115,14 @@ export class OrdersController {
 
 - Two global guards, in order: `AccessTokenGuard` (everything requires a
   token unless `@Public()`), then `PermissionsGuard` (every listed permission
-  must be held). A route without `@RequirePermissions` needs authentication
-  only, so **add a permission to every new back-office route**.
+  must be held). Every route must declare its access with exactly one of
+  `@Public()`, `@RequirePermissions(...)` or `@Authenticated()` (any signed-in
+  user; reserved for the caller's own account: profile, password, sessions).
+  `src/common/auth/route-access.spec.ts` walks every controller of `AppModule`
+  and fails the build on a route with none.
+- Every 403 from `PermissionsGuard` is audited as `auth.access_denied`
+  (entity `route`, id = method + route pattern, `after.missing` = the missing
+  permissions).
 - Permissions are reloaded from the database on every request. Granting or
   revoking takes effect on the caller's next request, without a new login.
 - Permission keys are a typed union (`PermissionKey`); a typo fails
@@ -142,7 +157,7 @@ The full list of permissions with descriptions is `PERMISSION_CATALOG` in
 
 ## API
 
-All paths are prefixed with `/api`. Swagger: `/docs`.
+All paths are prefixed with `/api`. Swagger UI: `/docs`, served only when `API_DOCS_ENABLED` (default: off in production, on elsewhere).
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
@@ -175,7 +190,7 @@ Errors use Nest's standard shape; business errors add a `code`
 
 Written to `audit_logs`, in the same transaction as the change wherever
 possible. Actions: `auth.login_succeeded`, `auth.login_failed`,
-`auth.login_blocked`, `auth.logout`, `auth.logout_all`,
+`auth.login_blocked`, `auth.access_denied`, `auth.logout`, `auth.logout_all`,
 `auth.refresh_reuse_detected`, `auth.password_changed`, `session.revoked`,
 `user.created`, `user.updated`, `user.activated`, `user.deactivated`,
 `user.role_changed`, `user.password_reset`, `user.deleted`,

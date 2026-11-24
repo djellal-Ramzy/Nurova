@@ -1,7 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Module, type ExecutionContext } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AUTH_RATE_LIMITED_KEY } from '../../common/auth/decorators.js';
 import {
   AuthSettings,
   MS_PER_MINUTE,
@@ -21,15 +22,24 @@ import { LoginAttemptsService } from './login-attempts.service.js';
   imports: [
     // Secrets and lifetimes are passed per call by AccessTokenService.
     JwtModule.register({}),
-    // Only applied where @UseGuards(ThrottlerGuard) is declared (auth endpoints).
+    // Per client IP (Express "trust proxy" decides what the IP is).
+    // "api" applies to every route; "auth" only to @AuthRateLimited() routes.
+    // Storage is in memory, i.e. per instance: use a shared store with several instances.
     ThrottlerModule.forRootAsync({
       inject: [AuthSettings],
       useFactory: (settings: AuthSettings) => ({
         throttlers: [
           {
+            name: 'api',
+            ttl: MS_PER_MINUTE,
+            limit: settings.apiRateLimitPerMinute,
+          },
+          {
             name: 'auth',
             ttl: MS_PER_MINUTE,
             limit: settings.authRateLimitPerMinute,
+            skipIf: (context: ExecutionContext) =>
+              !Reflect.getMetadata(AUTH_RATE_LIMITED_KEY, context.getHandler()),
           },
         ],
       }),
@@ -44,7 +54,9 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     AuthCookies,
     CsrfGuard,
     LoginAttemptsService,
-    // Order matters: authentication first, then authorization.
+    // Order matters: rate limiting first (cheap, stops floods before any
+    // database work), then authentication, then authorization.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessTokenGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],

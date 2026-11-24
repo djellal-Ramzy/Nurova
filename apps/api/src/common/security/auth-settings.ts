@@ -24,8 +24,10 @@ export class AuthSettings {
   readonly cookieDomain: string | undefined;
   readonly passwordPolicy: PasswordPolicy;
   readonly loginMaxFailures: number;
+  readonly loginMaxFailuresPerIdentity: number;
   readonly loginFailureWindowMs: number;
   readonly authRateLimitPerMinute: number;
+  readonly apiRateLimitPerMinute: number;
 
   constructor(config: ConfigService<ValidatedEnvironment, true>) {
     const isProduction =
@@ -53,6 +55,13 @@ export class AuthSettings {
       }),
     };
     this.loginMaxFailures = config.get('LOGIN_MAX_FAILURES', { infer: true });
+    this.loginMaxFailuresPerIdentity = config.get(
+      'LOGIN_MAX_FAILURES_PER_IDENTITY',
+      { infer: true },
+    );
+    this.apiRateLimitPerMinute = config.get('API_RATE_LIMIT_PER_MINUTE', {
+      infer: true,
+    });
     this.loginFailureWindowMs =
       config.get('LOGIN_FAILURE_WINDOW_MINUTES', { infer: true }) *
       MS_PER_MINUTE;

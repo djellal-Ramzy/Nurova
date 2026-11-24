@@ -16,6 +16,7 @@ import {
 import type { SessionResponse } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user.js';
 import {
+  Authenticated,
   CurrentUser,
   RequestMeta,
   type RequestMetadata,
@@ -27,6 +28,7 @@ import { SessionsService } from './sessions.service.js';
 @ApiTags('sessions')
 @ApiBearerAuth()
 @Controller('sessions')
+@Authenticated()
 export class SessionsController {
   constructor(
     private readonly sessions: SessionsService,
