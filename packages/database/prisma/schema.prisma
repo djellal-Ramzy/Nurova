@@ -47,6 +47,7 @@ model User {
   deletedAt    DateTime? @map("deleted_at")
 
   sessions             Session[]
+  authAttempts         AuthAttempt[]
   auditLogs            AuditLog[]
   orderStatusChanges   OrderStatusHistory[]
   verificationAttempts VerificationAttempt[]
@@ -111,6 +112,28 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+/// Tentatives de connexion du back-office : état du verrouillage anti-force-brute.
+/// Séparé du journal d'audit (qui garde les événements) : purgeable, compté
+/// avec réservation préalable (outcome "pending") pour borner les requêtes
+/// concurrentes. Jamais d'e-mail en clair : identity_key = SHA-256 de l'e-mail normalisé.
+model AuthAttempt {
+  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  identityKey String   @map("identity_key")
+  clientKey   String   @map("client_key") // IPv4, ou préfixe IPv6 /64
+  userId      String?  @map("user_id") @db.Uuid
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  outcome     String   @default("pending") // pending | failure | success | blocked
+  reason      String? // unknown_email | bad_password | inactive | deleted
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([identityKey, clientKey, createdAt])
+  @@index([identityKey, createdAt])
+  @@index([userId, clientKey, createdAt])
+  @@map("auth_attempts")
 }
 
 /// Journal d'audit immuable (append-only ; aucune mise à jour applicative).

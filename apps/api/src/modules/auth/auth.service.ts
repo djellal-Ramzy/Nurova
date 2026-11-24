@@ -73,9 +73,14 @@ export class AuthService {
       },
     });
 
-    if (
-      await this.loginAttempts.isBlocked(identityKey, user?.id ?? null, client)
-    ) {
+    const attempt = await this.loginAttempts.reserve({
+      identityKey,
+      client,
+      userId: user?.id ?? null,
+      ipAddress: meta.ipAddress,
+    });
+    if (attempt.blocked) {
+      await this.loginAttempts.settle(attempt.attemptId, 'blocked');
       await this.audit.recordSafely({
         actorId: user?.id ?? null,
         actorType: 'user',
@@ -92,10 +97,12 @@ export class AuthService {
 
     const failure = await this.checkCredentials(user, credentials.password);
     if (failure || !user) {
-      await this.loginAttempts.recordFailure({
+      const reason = failure ?? 'unknown_email';
+      await this.loginAttempts.settle(attempt.attemptId, 'failure', reason);
+      await this.loginAttempts.auditFailure({
         identityKey,
         userId: user?.id ?? null,
-        reason: failure ?? 'unknown_email',
+        reason,
         client,
         ipAddress: meta.ipAddress,
       });
@@ -106,6 +113,9 @@ export class AuthService {
     // exists yet, so an account that enabled it must not sign in with a
     // password alone. Reached only after a correct password: no enumeration.
     if (user.totpEnabled) {
+      // Counted as a failure: a right password alone must not reset the
+      // lockout of an account that requires a second factor.
+      await this.loginAttempts.settle(attempt.attemptId, 'failure', 'mfa_required');
       throw new ForbiddenException({
         message:
           'Two-factor authentication is enabled on this account but not supported yet.',
@@ -150,6 +160,7 @@ export class AuthService {
       );
       return session;
     });
+    await this.loginAttempts.settle(attempt.attemptId, 'success');
 
     return this.grant(
       user.id,
