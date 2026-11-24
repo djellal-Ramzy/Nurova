@@ -7,7 +7,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { PermissionKey } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-user.js';
-import { Public, RequirePermissions } from '../../../common/auth/decorators.js';
+import {
+  Authenticated,
+  Public,
+  RequirePermissions,
+} from '../../../common/auth/decorators.js';
 import type { AuditService } from '../../audit/audit.service.js';
 import { PermissionsGuard } from './permissions.guard.js';
 
@@ -20,10 +24,20 @@ class FixtureController {
   @Get('write')
   @RequirePermissions('users.write')
   write(): void {}
+}
 
-  @Get('open')
+@Controller('open')
+class OpenController {
+  @Get()
   @Public()
   open(): void {}
+}
+
+@Controller('account')
+class AccountController {
+  @Get()
+  @Authenticated()
+  mine(): void {}
 }
 
 @Controller('plain')
@@ -43,7 +57,6 @@ const userWith = (
   isOwner: false,
   permissions: new Set(permissions),
 });
-
 
 const contextFor = (
   controller: new () => object,
@@ -133,13 +146,19 @@ describe('PermissionsGuard', () => {
 
   it('skips public routes', async () => {
     await expect(
-      guard.canActivate(contextFor(FixtureController, 'open', undefined)),
+      guard.canActivate(contextFor(OpenController, 'open', undefined)),
     ).resolves.toBe(true);
   });
 
-  it('lets any authenticated user through routes without requirements', async () => {
+  it('lets any signed-in user through @Authenticated() routes', async () => {
+    await expect(
+      guard.canActivate(contextFor(AccountController, 'mine', userWith([]))),
+    ).resolves.toBe(true);
+  });
+
+  it('fails closed on a route that declares no access at all', async () => {
     await expect(
       guard.canActivate(contextFor(PlainController, 'any', userWith([]))),
-    ).resolves.toBe(true);
+    ).rejects.toThrow(ForbiddenException);
   });
 });

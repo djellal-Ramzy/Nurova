@@ -25,6 +25,7 @@ import { AccessTokenService } from './access-token.service.js';
 import { AuthenticatedUserLoader } from './authenticated-user.loader.js';
 import type { ChangePasswordDto, LoginDto } from './dto/auth.dto.js';
 import {
+  clientKeyOf,
   LoginAttemptsService,
   type LoginFailureReason,
 } from './login-attempts.service.js';
@@ -60,6 +61,7 @@ export class AuthService {
   ): Promise<SessionGrant> {
     const email = normalizeEmail(credentials.email);
     const identityKey = this.loginAttempts.identityKey(email);
+    const client = { clientKey: clientKeyOf(meta.ipAddress) };
     const user = await this.prisma.user.findUnique({
       where: { email },
       select: {
@@ -72,11 +74,7 @@ export class AuthService {
     });
 
     if (
-      await this.loginAttempts.isBlocked(
-        identityKey,
-        user?.id ?? null,
-        meta.ipAddress,
-      )
+      await this.loginAttempts.isBlocked(identityKey, user?.id ?? null, client)
     ) {
       await this.audit.recordSafely({
         actorId: user?.id ?? null,
@@ -98,6 +96,7 @@ export class AuthService {
         identityKey,
         userId: user?.id ?? null,
         reason: failure ?? 'unknown_email',
+        client,
         ipAddress: meta.ipAddress,
       });
       throw new UnauthorizedException(INVALID_CREDENTIALS);
@@ -140,7 +139,11 @@ export class AuthService {
           action: 'auth.login_succeeded',
           entityType: 'user',
           entityId: user.id,
-          after: { sessionId: session.sessionId, userAgent: meta.userAgent },
+          after: {
+            sessionId: session.sessionId,
+            userAgent: meta.userAgent,
+            clientKey: client.clientKey,
+          },
           ipAddress: meta.ipAddress,
         },
         tx,

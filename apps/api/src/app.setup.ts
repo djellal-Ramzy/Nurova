@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -30,6 +30,13 @@ export const configureApp = (
 
   const trustProxy = config.get('TRUST_PROXY', { infer: true });
   if (trustProxy) app.set('trust proxy', trustProxy);
+  else if (isProduction) {
+    // Behind a reverse proxy every client would share the proxy's IP: one
+    // rate-limit budget and one lockout counter for all staff and visitors.
+    new Logger('Bootstrap').warn(
+      'TRUST_PROXY is not set: client IPs come from the TCP connection. Set it when running behind a reverse proxy or load balancer.',
+    );
+  }
 
   app.setGlobalPrefix('api');
   app.enableVersioning();

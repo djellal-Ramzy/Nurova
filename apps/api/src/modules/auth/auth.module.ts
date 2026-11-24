@@ -22,8 +22,10 @@ import { LoginAttemptsService } from './login-attempts.service.js';
   imports: [
     // Secrets and lifetimes are passed per call by AccessTokenService.
     JwtModule.register({}),
-    // Per client IP (Express "trust proxy" decides what the IP is).
-    // "api" applies to every route; "auth" only to @AuthRateLimited() routes.
+    // Per client IP (Express "trust proxy" decides what the IP; IPv6 grouped by /64).
+    // - "api": ONE budget per client across all routes. The library's default
+    //   key includes the route, which would make it a per-route limit.
+    // - "auth": only on @AuthRateLimited() routes, counted per route.
     // Storage is in memory, i.e. per instance: use a shared store with several instances.
     ThrottlerModule.forRootAsync({
       inject: [AuthSettings],
@@ -33,13 +35,17 @@ import { LoginAttemptsService } from './login-attempts.service.js';
             name: 'api',
             ttl: MS_PER_MINUTE,
             limit: settings.apiRateLimitPerMinute,
+            generateKey: (_context: ExecutionContext, tracker: string, name: string) =>
+              `${name}:${tracker}`,
           },
           {
             name: 'auth',
             ttl: MS_PER_MINUTE,
             limit: settings.authRateLimitPerMinute,
             skipIf: (context: ExecutionContext) =>
-              !Reflect.getMetadata(AUTH_RATE_LIMITED_KEY, context.getHandler()),
+              ![context.getHandler(), context.getClass()].some((target) =>
+                Reflect.getMetadata(AUTH_RATE_LIMITED_KEY, target),
+              ),
           },
         ],
       }),

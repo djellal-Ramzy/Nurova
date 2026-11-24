@@ -7,68 +7,92 @@ import {
   login,
   resetDatabase,
   type TestContext,
+  type TestUser,
 } from './support/harness.js';
 
 /** Production default (LOGIN_MAX_FAILURES). */
 const LOGIN_MAX_FAILURES = 10;
 const IDENTITY_CEILING = 3;
-const GLOBAL_LIMIT = 2;
+const STRICT_LIMIT = 2;
 const ATTACKER_IP = '203.0.113.10';
 const OWNER_IP = '198.51.100.20';
+const NEVER_SEEN_IP = '192.0.2.77';
 const WRONG_PASSWORD = 'Wrong-Pass-000';
+/** One IPv6 /64 hands out as many addresses as an attacker wants. */
+const ATTACKER_IPV6_PREFIX = '2001:db8:aaaa:1::';
+const HEX_RADIX = 16;
 
 /** Phase 0 security hardening: one describe per fix, each pinned by a test written before the fix. */
 describe('Security hardening (e2e)', () => {
-  let ctx: TestContext;
-  const http = () => request(ctx.app.getHttpServer());
+  let ctx: TestContext | undefined;
+  const http = () => {
+    if (!ctx) throw new Error('test app not started');
+    return request(ctx.app.getHttpServer());
+  };
 
   afterEach(async () => {
-    await ctx.app.close();
+    await ctx?.app.close();
+    ctx = undefined;
   });
 
-  const failLogin = (email: string, ip: string) =>
-    http()
-      .post('/api/auth/login')
-      .set('X-Forwarded-For', ip)
-      .send({ email, password: WRONG_PASSWORD });
+  const startWithOwner = async (
+    overrides: Parameters<typeof createTestApp>[0] = {},
+  ): Promise<TestUser> => {
+    ctx = await createTestApp(overrides);
+    await resetDatabase(ctx.prisma);
+    return createUser(ctx.prisma, { roleKey: 'owner', email: 'owner@nuvora.test' });
+  };
 
-  const failRepeatedly = async (email: string, ip: string, times: number): Promise<void> => {
-    await Array.from({ length: times }).reduce<Promise<void>>(async (previous) => {
+  const loginFrom = (ip: string, email: string, password: string) =>
+    http().post('/api/auth/login').set('X-Forwarded-For', ip).send({ email, password });
+
+  const failRepeatedly = async (email: string, ips: readonly string[]): Promise<void> => {
+    await ips.reduce<Promise<void>>(async (previous, ip) => {
       await previous;
-      await failLogin(email, ip).expect(HttpStatus.UNAUTHORIZED);
+      await loginFrom(ip, email, WRONG_PASSWORD).expect(HttpStatus.UNAUTHORIZED);
     }, Promise.resolve());
   };
 
+  const sameAddress = (ip: string, times: number): string[] => Array.from({ length: times }, () => ip);
+
   describe('sign-in lockout cannot be used to lock someone else out', () => {
     it('blocks the attacking client but still lets the owner sign in from another address', async () => {
-      ctx = await createTestApp();
-      await resetDatabase(ctx.prisma);
-      const owner = await createUser(ctx.prisma, { roleKey: 'owner', email: 'owner@nuvora.test' });
+      const owner = await startWithOwner();
+      await failRepeatedly(owner.email, sameAddress(ATTACKER_IP, LOGIN_MAX_FAILURES));
 
-      await failRepeatedly(owner.email, ATTACKER_IP, LOGIN_MAX_FAILURES);
-
-      await failLogin(owner.email, ATTACKER_IP).expect(HttpStatus.TOO_MANY_REQUESTS);
-      await http()
-        .post('/api/auth/login')
-        .set('X-Forwarded-For', OWNER_IP)
-        .send({ email: owner.email, password: owner.password })
-        .expect(HttpStatus.OK);
+      await loginFrom(ATTACKER_IP, owner.email, WRONG_PASSWORD).expect(HttpStatus.TOO_MANY_REQUESTS);
+      await loginFrom(OWNER_IP, owner.email, owner.password).expect(HttpStatus.OK);
     });
 
-    it('still blocks an account attacked from many addresses once the per-account ceiling is reached', async () => {
-      ctx = await createTestApp({ loginMaxFailuresPerIdentity: IDENTITY_CEILING });
-      await resetDatabase(ctx.prisma);
-      const owner = await createUser(ctx.prisma, { roleKey: 'owner', email: 'owner@nuvora.test' });
+    it('treats addresses of one IPv6 /64 as a single client', async () => {
+      const owner = await startWithOwner();
+      const rotating = Array.from(
+        { length: LOGIN_MAX_FAILURES },
+        (_, index) => `${ATTACKER_IPV6_PREFIX}${(index + 1).toString(HEX_RADIX)}`,
+      );
+      await failRepeatedly(owner.email, rotating);
 
-      await failLogin(owner.email, '203.0.113.1').expect(HttpStatus.UNAUTHORIZED);
-      await failLogin(owner.email, '203.0.113.2').expect(HttpStatus.UNAUTHORIZED);
-      await failLogin(owner.email, '203.0.113.3').expect(HttpStatus.UNAUTHORIZED);
+      await loginFrom(`${ATTACKER_IPV6_PREFIX}ffff`, owner.email, owner.password).expect(
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    });
 
-      await http()
-        .post('/api/auth/login')
-        .set('X-Forwarded-For', OWNER_IP)
-        .send({ email: owner.email, password: owner.password })
-        .expect(HttpStatus.TOO_MANY_REQUESTS);
+    it('keeps an address blocked when the owner signs in from elsewhere', async () => {
+      const owner = await startWithOwner();
+      await failRepeatedly(owner.email, sameAddress(ATTACKER_IP, LOGIN_MAX_FAILURES));
+
+      await loginFrom(OWNER_IP, owner.email, owner.password).expect(HttpStatus.OK);
+      await loginFrom(ATTACKER_IP, owner.email, WRONG_PASSWORD).expect(HttpStatus.TOO_MANY_REQUESTS);
+    });
+
+    it('stops a distributed attack at the per-account ceiling, except from addresses the owner already used', async () => {
+      const owner = await startWithOwner({ loginMaxFailuresPerIdentity: IDENTITY_CEILING });
+      await loginFrom(OWNER_IP, owner.email, owner.password).expect(HttpStatus.OK);
+
+      await failRepeatedly(owner.email, ['203.0.113.1', '203.0.113.2', '203.0.113.3']);
+
+      await loginFrom(NEVER_SEEN_IP, owner.email, owner.password).expect(HttpStatus.TOO_MANY_REQUESTS);
+      await loginFrom(OWNER_IP, owner.email, owner.password).expect(HttpStatus.OK);
     });
   });
 
@@ -107,18 +131,25 @@ describe('Security hardening (e2e)', () => {
   });
 
   describe('global rate limit', () => {
-    it('limits every route per client, not only the sign-in endpoints', async () => {
-      ctx = await createTestApp({ apiRateLimitPerMinute: GLOBAL_LIMIT });
+    it('limits a client across all routes together, not per route', async () => {
+      ctx = await createTestApp({ apiRateLimitPerMinute: STRICT_LIMIT });
+      await http().get('/api').expect(HttpStatus.OK);
+      await http().get('/api/products').expect(HttpStatus.UNAUTHORIZED);
+      await http().get('/api').expect(HttpStatus.TOO_MANY_REQUESTS);
+    });
+
+    it('never throttles the health check (load balancers poll it)', async () => {
+      ctx = await createTestApp({ apiRateLimitPerMinute: STRICT_LIMIT });
       await http().get('/api/health').expect(HttpStatus.OK);
       await http().get('/api/health').expect(HttpStatus.OK);
-      await http().get('/api/health').expect(HttpStatus.TOO_MANY_REQUESTS);
+      await http().get('/api/health').expect(HttpStatus.OK);
     });
 
     it('keeps the strict sign-in limit off the other routes', async () => {
-      ctx = await createTestApp({ authRateLimitPerMinute: GLOBAL_LIMIT });
-      await http().get('/api/health').expect(HttpStatus.OK);
-      await http().get('/api/health').expect(HttpStatus.OK);
-      await http().get('/api/health').expect(HttpStatus.OK);
+      ctx = await createTestApp({ authRateLimitPerMinute: STRICT_LIMIT });
+      await http().get('/api').expect(HttpStatus.OK);
+      await http().get('/api').expect(HttpStatus.OK);
+      await http().get('/api').expect(HttpStatus.OK);
     });
   });
 

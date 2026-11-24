@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
@@ -11,10 +12,7 @@ import type {
   AuthenticatedRequest,
   AuthenticatedUser,
 } from '../../../common/auth/authenticated-user.js';
-import {
-  IS_PUBLIC_KEY,
-  REQUIRED_PERMISSIONS_KEY,
-} from '../../../common/auth/decorators.js';
+import { resolveRouteAccess } from '../../../common/auth/route-access.js';
 import { AuditService } from '../../audit/audit.service.js';
 
 /**
@@ -34,38 +32,42 @@ const routeLabel = (request: AuthenticatedRequest): string => {
 };
 
 /**
- * Global guard, runs after AccessTokenGuard. Enforces @RequirePermissions
- * declared on the controller and/or the handler (both must be satisfied).
- * Every refusal is audited, so privilege probing leaves a trace.
+ * Global guard, runs after AccessTokenGuard. Enforces what each route
+ * declares (see route-access.ts) and fails closed: a route that declares
+ * nothing, or contradictory markers, is refused rather than left open to
+ * every signed-in user. Every refusal for missing permissions is audited.
  */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
+  private readonly logger = new Logger(PermissionsGuard.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly audit: AuditService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const targets = [context.getHandler(), context.getClass()];
-    if (
-      this.reflector.getAllAndOverride<boolean | undefined>(
-        IS_PUBLIC_KEY,
-        targets,
-      )
-    )
-      return true;
-
-    const required = this.reflector.getAllAndMerge<PermissionKey[]>(
-      REQUIRED_PERMISSIONS_KEY,
-      targets,
+    const access = resolveRouteAccess(
+      this.reflector,
+      context.getHandler(),
+      context.getClass(),
     );
-    if (!required.length) return true;
+    if (access.kind === 'public') return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (access.kind === 'undeclared' || access.kind === 'conflicting') {
+      // A programming error, not a user error: refuse and make it loud.
+      this.logger.error(
+        `Refused ${routeLabel(request)}: route access is ${access.kind} (needs exactly one of @Public, @RequirePermissions, @Authenticated)`,
+      );
+      throw new ForbiddenException();
+    }
+
     const { user } = request;
     if (!user) throw new ForbiddenException();
+    if (access.kind === 'authenticated') return true;
 
-    const missing = missingPermissions(user, required);
+    const missing = missingPermissions(user, access.required);
     if (missing.length) {
       await this.recordDenial(user, request, missing);
       throw new ForbiddenException(

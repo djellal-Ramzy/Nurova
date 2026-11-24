@@ -70,22 +70,31 @@ and list the UI origin in `WEB_ORIGIN` (CORS with credentials).
 
 ## Brute-force protection
 
-1. **Per IP, every route**: `@nestjs/throttler` as a global guard,
-   `API_RATE_LIMIT_PER_MINUTE` (default 300). Routes marked
-   `@AuthRateLimited()` (login, refresh, logout, change-password) also get the
-   strict `AUTH_RATE_LIMIT_PER_MINUTE` (default 10). Set `TRUST_PROXY` behind a
-   reverse proxy, or every client shares the proxy's IP. Counters are kept in
-   memory, per instance: use a shared store (Redis) with several instances.
-2. **Per account and client address**: after `LOGIN_MAX_FAILURES` failures
-   (default 10) for one e-mail **from one IP** within
-   `LOGIN_FAILURE_WINDOW_MINUTES`, that client gets 429 until the window passes.
-   An attacker who knows an e-mail therefore locks only themselves out, not
-   the account owner signing in from elsewhere.
-3. **Per account, all addresses**: `LOGIN_MAX_FAILURES_PER_IDENTITY` (default
-   100) failures from every IP together block the e-mail, as a backstop against
-   attacks spread over many addresses.
+1. **Per client, all routes together**: `@nestjs/throttler` as a global guard,
+   `API_RATE_LIMIT_PER_MINUTE` (default 300) — one budget per client IP shared by
+   every route (the library's default key is per route; ours is not). The
+   health check is exempt. Routes marked `@AuthRateLimited()` (login, refresh,
+   logout, change-password) also get the strict `AUTH_RATE_LIMIT_PER_MINUTE`
+   (default 10), counted per route. A "client" is the IP, with IPv6 grouped
+   by /64. It is per **egress IP**, not per user: staff behind one office NAT
+   share it. Set `TRUST_PROXY` behind a reverse proxy, or every client shares
+   the proxy's IP (the API warns at startup in production when it is unset).
+   Counters are in memory, per instance: use a shared store (Redis) with
+   several instances.
+2. **Per account and client**: after `LOGIN_MAX_FAILURES` failures (default 10)
+   for one e-mail **from one client** (same IP / IPv6 /64) within
+   `LOGIN_FAILURE_WINDOW_MINUTES`, that client gets 429. The count restarts
+   only after a successful sign-in from that same client. An attacker who
+   knows an e-mail therefore locks only themselves out.
+3. **Per account, all clients**: `LOGIN_MAX_FAILURES_PER_IDENTITY` (default
+   100) failures from every client together block the e-mail — **except from
+   clients the user already signed in from in the last 90 days**, so the
+   owner keeps access from their usual places during a distributed attack.
    Failures are audit rows keyed by SHA-256 of the normalised e-mail, so unknown
-   and existing e-mails behave identically and no non-user e-mail is stored.
+   and existing e-mails behave identically and no non-user e-mail is stored;
+   each row records the client key in `after.clientKey`.
+   Known limit: checks and writes are not atomic, so parallel requests can
+   slightly exceed a threshold (bounded by the auth rate limit per client).
 4. **No enumeration**: one generic 401 message for unknown e-mail, wrong
    password, inactive or deleted account. A full Argon2 verification always
    runs, against a dummy hash if the e-mail is unknown.
@@ -118,8 +127,11 @@ export class OrdersController {
   must be held). Every route must declare its access with exactly one of
   `@Public()`, `@RequirePermissions(...)` or `@Authenticated()` (any signed-in
   user; reserved for the caller's own account: profile, password, sessions).
-  `src/common/auth/route-access.spec.ts` walks every controller of `AppModule`
-  and fails the build on a route with none.
+  The rule lives in `src/common/auth/route-access.ts` and is enforced twice:
+  `PermissionsGuard` **refuses** (403, logged as an error) a route that
+  declares nothing or contradictory markers — fail closed — and
+  `route-access.spec.ts` walks every controller of `AppModule` so such a route
+  never ships.
 - Every 403 from `PermissionsGuard` is audited as `auth.access_denied`
   (entity `route`, id = method + route pattern, `after.missing` = the missing
   permissions).

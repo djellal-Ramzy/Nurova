@@ -71,4 +71,4 @@ export class AuthSettings {
   }
 }
 
-export { MS_PER_MINUTE, MS_PER_SECOND };
+export { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND };
