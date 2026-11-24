@@ -32,6 +32,9 @@ import { toUserResponse, USER_PUBLIC_SELECT } from './user.presenter.js';
 const UNIQUE_VIOLATION = 'P2002';
 /** Serialises every change that could remove the last active owner. */
 const OWNER_GUARD_LOCK = 'nuvora:last-owner-guard';
+/** Explicit bound for the multi-step write transactions below (change + sessions + audit). */
+const TRANSACTION_TIMEOUT_MS = 10_000;
+const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
 
 const ROLE_WITH_PERMISSIONS_SELECT = {
   id: true,
@@ -180,7 +183,7 @@ export class UsersService {
           tx,
         );
         return toUserResponse(user);
-      });
+      }, TRANSACTION_OPTIONS);
     } catch (error: unknown) {
       if (isUniqueViolation(error)) throw emailTaken();
       throw error;
@@ -212,6 +215,8 @@ export class UsersService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const current = await this.lockManagedUser(tx, userId);
+        if (actor.id !== current.id) this.assertCanManage(actor, current);
         const before = await tx.user.findUniqueOrThrow({
           where: { id: userId },
           select: { email: true, fullName: true, phone: true, locale: true },
@@ -267,7 +272,9 @@ export class UsersService {
     this.assertCanManage(actor, target);
 
     return this.prisma.$transaction(async (tx) => {
-      if (!isActive) await this.assertOwnerRemains(tx, target);
+      const current = await this.lockManagedUser(tx, userId);
+      this.assertCanManage(actor, current);
+      if (!isActive) await this.assertOwnerRemains(tx, current);
       const user = await tx.user.update({
         where: { id: userId },
         data: { isActive },
@@ -286,14 +293,14 @@ export class UsersService {
           action: isActive ? 'user.activated' : 'user.deactivated',
           entityType: 'user',
           entityId: userId,
-          before: { isActive: target.isActive },
+          before: { isActive: current.isActive },
           after: { isActive, revokedSessions },
           ipAddress: meta.ipAddress,
         },
         tx,
       );
       return toUserResponse(user);
-    });
+    }, TRANSACTION_OPTIONS);
   }
 
   async changeRole(
@@ -308,8 +315,10 @@ export class UsersService {
     const role = await this.findAssignableRole(actor, roleId);
 
     return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockManagedUser(tx, userId);
+      this.assertCanManage(actor, current);
       if (role.key !== OWNER_ROLE_KEY)
-        await this.assertOwnerRemains(tx, target);
+        await this.assertOwnerRemains(tx, current);
       const user = await tx.user.update({
         where: { id: userId },
         data: { roleId: role.id },
@@ -321,14 +330,14 @@ export class UsersService {
           action: 'user.role_changed',
           entityType: 'user',
           entityId: userId,
-          before: { roleId: target.role.id, roleKey: target.role.key },
+          before: { roleId: current.role.id, roleKey: current.role.key },
           after: { roleId: role.id, roleKey: role.key },
           ipAddress: meta.ipAddress,
         },
         tx,
       );
       return toUserResponse(user);
-    });
+    }, TRANSACTION_OPTIONS);
   }
 
   /** Administrative reset: sets a new password and signs the user out everywhere. */
@@ -352,6 +361,7 @@ export class UsersService {
     const passwordHash = await this.hasher.hash(newPassword);
 
     await this.prisma.$transaction(async (tx) => {
+      this.assertCanManage(actor, await this.lockManagedUser(tx, userId));
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       const revokedSessions = await this.sessions.revokeAllForUser(
         userId,
@@ -369,7 +379,7 @@ export class UsersService {
         },
         tx,
       );
-    });
+    }, TRANSACTION_OPTIONS);
   }
 
   /**
@@ -387,7 +397,9 @@ export class UsersService {
     this.assertCanManage(actor, target);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.assertOwnerRemains(tx, target);
+      const current = await this.lockManagedUser(tx, userId);
+      this.assertCanManage(actor, current);
+      await this.assertOwnerRemains(tx, current);
       await tx.user.update({
         where: { id: userId },
         data: { deletedAt: new Date(), isActive: false },
@@ -404,16 +416,16 @@ export class UsersService {
           entityType: 'user',
           entityId: userId,
           before: {
-            email: target.email,
-            roleKey: target.role.key,
-            isActive: target.isActive,
+            email: current.email,
+            roleKey: current.role.key,
+            isActive: current.isActive,
           },
           after: { revokedSessions },
           ipAddress: meta.ipAddress,
         },
         tx,
       );
-    });
+    }, TRANSACTION_OPTIONS);
   }
 
   async revokeSessions(
@@ -423,18 +435,27 @@ export class UsersService {
   ): Promise<number> {
     const target = await this.findManagedUser(userId);
     if (actor.id !== target.id) this.assertCanManage(actor, target);
-    const revokedSessions = await this.sessions.revokeAllForUser(userId, {
-      reason: 'admin_revoked',
-    });
-    await this.audit.recordSafely({
-      actorId: actor.id,
-      action: 'user.sessions_revoked',
-      entityType: 'user',
-      entityId: userId,
-      after: { revokedSessions },
-      ipAddress: meta.ipAddress,
-    });
-    return revokedSessions;
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockManagedUser(tx, userId);
+      if (actor.id !== current.id) this.assertCanManage(actor, current);
+      const revokedSessions = await this.sessions.revokeAllForUser(
+        userId,
+        { reason: 'admin_revoked' },
+        tx,
+      );
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'user.sessions_revoked',
+          entityType: 'user',
+          entityId: userId,
+          after: { revokedSessions },
+          ipAddress: meta.ipAddress,
+        },
+        tx,
+      );
+      return revokedSessions;
+    }, TRANSACTION_OPTIONS);
   }
 
   private assertNotSelf(
@@ -478,6 +499,33 @@ export class UsersService {
         code: 'last_active_owner',
       });
     }
+  }
+
+  /**
+   * Locks the target row for the rest of the transaction and returns it as it
+   * is now. Privilege checks run again on this fresh copy: a concurrent
+   * promotion or demotion either completes first (and is seen) or waits.
+   */
+  private async lockManagedUser(
+    tx: Transaction,
+    userId: string,
+  ): Promise<ManagedUser> {
+    // NO KEY UPDATE, not UPDATE: it still serialises concurrent changes to this
+    // row, but does not block the KEY SHARE locks that foreign-key checks take
+    // (e.g. an audit row whose actor_id is this user), which would deadlock.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid AND deleted_at IS NULL FOR NO KEY UPDATE`;
+    const user = await tx.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        isActive: true,
+        role: { select: ROLE_WITH_PERMISSIONS_SELECT },
+      },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return { ...user, role: toRoleWithPermissions(user.role) };
   }
 
   private async findManagedUser(userId: string): Promise<ManagedUser> {

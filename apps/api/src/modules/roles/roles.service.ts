@@ -58,6 +58,10 @@ const toRoleResponse = (role: RoleRecord): RoleResponse => ({
   updatedAt: role.updatedAt.toISOString(),
 });
 
+/** Explicit bound for the permission-change write transaction. */
+const TRANSACTION_TIMEOUT_MS = 10_000;
+const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
+
 @Injectable()
 export class RolesService {
   constructor(
@@ -159,7 +163,7 @@ export class RolesService {
         tx,
       );
       return result;
-    });
+    }, TRANSACTION_OPTIONS);
     return toRoleResponse(updated);
   }
 

@@ -33,6 +33,9 @@ import {
 /** Same message for every credential failure: never reveal whether an e-mail exists. */
 const INVALID_CREDENTIALS = 'Invalid email or password';
 const INVALID_REFRESH = 'Invalid or expired session';
+/** Explicit bound for the sign-in and password-change write transactions. */
+const TRANSACTION_TIMEOUT_MS = 10_000;
+const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
 
 export type SessionGrant = {
   body: AccessTokenResponse;
@@ -159,7 +162,7 @@ export class AuthService {
         tx,
       );
       return session;
-    });
+    }, TRANSACTION_OPTIONS);
     await this.loginAttempts.settle(attempt.attemptId, 'success');
 
     return this.grant(
@@ -295,7 +298,7 @@ export class AuthService {
         },
         tx,
       );
-    });
+    }, TRANSACTION_OPTIONS);
   }
 
   /** Always runs a full Argon2 verification so timing does not reveal account state. */
