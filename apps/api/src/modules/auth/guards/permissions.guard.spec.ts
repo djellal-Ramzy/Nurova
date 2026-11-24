@@ -12,6 +12,7 @@ import {
   Public,
   RequirePermissions,
 } from '../../../common/auth/decorators.js';
+import type { PrismaService } from '../../../database/prisma.service.js';
 import type { AuditService } from '../../audit/audit.service.js';
 import { PermissionsGuard } from './permissions.guard.js';
 
@@ -83,7 +84,9 @@ describe('PermissionsGuard', () => {
   const recordSafely = vi.fn(async () => undefined);
   // Only recordSafely is used by the guard.
   const audit = { recordSafely } as unknown as AuditService;
-  const guard = new PermissionsGuard(new Reflector(), audit);
+  // No recent denial on record: every refusal in these tests is a first one.
+  const prisma = { auditLog: { findFirst: vi.fn(async () => null) } } as unknown as PrismaService;
+  const guard = new PermissionsGuard(new Reflector(), audit, prisma);
 
   beforeEach(() => {
     recordSafely.mockClear();

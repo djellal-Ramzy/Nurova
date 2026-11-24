@@ -13,7 +13,12 @@ import type {
   AuthenticatedUser,
 } from '../../../common/auth/authenticated-user.js';
 import { resolveRouteAccess } from '../../../common/auth/route-access.js';
+import { PrismaService } from '../../../database/prisma.service.js';
 import { AuditService } from '../../audit/audit.service.js';
+
+const DENIAL_ACTION = 'auth.access_denied';
+/** One row per user and route within this window: probing stays visible without flooding the log. */
+const DENIAL_DEDUP_MS = 60_000;
 
 /**
  * "GET /api/users/:id": the route pattern, not the concrete URL, so denials
@@ -44,6 +49,7 @@ export class PermissionsGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly audit: AuditService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -83,11 +89,22 @@ export class PermissionsGuard implements CanActivate {
     request: AuthenticatedRequest,
     missing: readonly PermissionKey[],
   ): Promise<void> {
+    const route = routeLabel(request);
+    const recent = await this.prisma.auditLog.findFirst({
+      where: {
+        actorId: user.id,
+        action: DENIAL_ACTION,
+        entityId: route,
+        createdAt: { gt: new Date(Date.now() - DENIAL_DEDUP_MS) },
+      },
+      select: { id: true },
+    });
+    if (recent) return;
     await this.audit.recordSafely({
       actorId: user.id,
-      action: 'auth.access_denied',
+      action: DENIAL_ACTION,
       entityType: 'route',
-      entityId: routeLabel(request),
+      entityId: route,
       after: { missing, sessionId: user.sessionId },
       ipAddress: request.ip ?? null,
     });

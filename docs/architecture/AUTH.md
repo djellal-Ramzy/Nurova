@@ -90,11 +90,14 @@ and list the UI origin in `WEB_ORIGIN` (CORS with credentials).
    100) failures from every client together block the e-mail — **except from
    clients the user already signed in from in the last 90 days**, so the
    owner keeps access from their usual places during a distributed attack.
-   Failures are audit rows keyed by SHA-256 of the normalised e-mail, so unknown
-   and existing e-mails behave identically and no non-user e-mail is stored;
-   each row records the client key in `after.clientKey`.
-   Known limit: checks and writes are not atomic, so parallel requests can
-   slightly exceed a threshold (bounded by the auth rate limit per client).
+   Attempts live in `auth_attempts` (not in the audit log, which only gets
+   the events), keyed by SHA-256 of the normalised e-mail, so unknown and
+   existing e-mails behave identically and no non-user e-mail is stored.
+   **Reserve-then-count**: each attempt first inserts a `pending` row, then
+   counts pending + failed rows including its own, so parallel attempts see
+   each other (16 parallel → at most 10 evaluated). An MFA-enabled account
+   signing in with the right password counts as a failure and never resets
+   the lockout. Rows are purged after `AUTH_ATTEMPT_RETENTION_DAYS` (≥ 90).
 4. **No enumeration**: one generic 401 message for unknown e-mail, wrong
    password, inactive or deleted account. A full Argon2 verification always
    runs, against a dummy hash if the e-mail is unknown.
@@ -208,10 +211,59 @@ possible. Actions: `auth.login_succeeded`, `auth.login_failed`,
 `user.role_changed`, `user.password_reset`, `user.deleted`,
 `user.sessions_revoked`, `role.permissions_changed`, `user.owner_bootstrapped`.
 
+Every row also carries `request_id` (the incoming `X-Request-Id` when it is
+1–64 of `[A-Za-z0-9._-]`, otherwise a generated UUID; echoed on every
+response), `user_agent` (capped at 512 characters) and `outcome`
+(`success` | `failure` | `denied`). Access denials are deduplicated: one
+row per user and route per minute.
+
 No password, token, hash or secret is ever passed. As a second line of
 defence, any key matching password/token/secret/hash/csrf/cookie/authorization
-is replaced with `[redacted]` before insert. The table rejects UPDATE/DELETE
-by trigger (migration 0002); the service only inserts.
+is replaced with `[redacted]` before insert.
+
+**Immutability, in the database itself:**
+- Row triggers reject UPDATE/DELETE (migration 0002); statement triggers
+  reject TRUNCATE (migration 0003). This holds even for the table owner.
+- The API connects as a least-privileged role (`APP_DB_ROLE`, default
+  `nuvora_app`): DML only, no UPDATE/DELETE/TRUNCATE on `audit_logs`,
+  `stock_movements`, `order_status_history`, nothing on `_prisma_migrations`,
+  never superuser, not the table owner, so it cannot disable the triggers.
+  Proven by `test/database.e2e-spec.ts`; the whole e2e suite runs as this role.
+
+## Database roles and deploy
+
+| Role | Used by | Rights |
+| --- | --- | --- |
+| Table owner (`DATABASE_MIGRATION_URL`) | `pnpm db:deploy`, the seed | DDL, everything |
+| `APP_DB_ROLE` (`DATABASE_URL`) | the API at runtime | DML as above |
+
+```bash
+# Applies pending migrations as the owner, then (re)creates the app role and
+# its grants. Idempotent; run after every release. Never resets data.
+DATABASE_MIGRATION_URL=postgresql://owner:…@host/nuvora APP_DB_PASSWORD='…at least 24 chars…' pnpm db:deploy
+# Then point the API at the app role:
+DATABASE_URL=postgresql://nuvora_app:…@host/nuvora
+```
+
+Migrations are additive and reviewed before applying (`prisma migrate diff`
+against a real database, then `migrate deploy`; never `migrate dev` or a
+reset outside development). Each one ships with a manual `rollback.sql`.
+Migration files are pinned to LF (`.gitattributes`) so Prisma's checksums
+survive a Windows checkout.
+
+## Sessions maintenance
+
+- Every revocation records why in `sessions.revoked_reason` (`logout`,
+  `logout_all`, `reuse_detected`, `expired`, `deactivated`, `deleted`,
+  `user_revoked`, `password_changed`, `password_reset`, `email_changed`,
+  `admin_revoked`); a refresh stamps `last_used_at`.
+- A purge runs every `MAINTENANCE_INTERVAL_MINUTES` (default 60, 0 = off) on
+  one instance at a time (`pg_try_advisory_xact_lock`): sessions revoked or
+  expired more than `SESSION_RETENTION_DAYS` (30) ago, sign-in attempts older
+  than `AUTH_ATTEMPT_RETENTION_DAYS`. The audit log keeps the history.
+- User management locks the target row (`FOR NO KEY UPDATE`) and re-checks
+  privileges inside the transaction, so a concurrent promotion is either seen
+  or waited for. Interactive transactions have explicit timeouts.
 
 ## Seed and bootstrap
 
@@ -238,8 +290,10 @@ pnpm --filter @nuvora/api test:e2e    # HTTP + real PostgreSQL
 ```
 
 e2e tests use `DATABASE_URL_TEST`, or `DATABASE_URL` with `_test` appended,
-refuse any database whose name does not end in `_test`, apply migrations, and
-truncate the identity tables between tests.
+refuse any database whose name does not end in `_test`, apply migrations and
+provision the role `nuvora_app_test` (created on the local cluster) as
+`db:deploy` does. The API under test connects as that role; the harness
+keeps an owner connection to truncate the identity tables between tests.
 
 ## Known limits and future work
 
@@ -253,8 +307,6 @@ truncate the identity tables between tests.
 - **Re-using a deleted user's e-mail**: `users.email` is globally unique, so a
   soft-deleted account keeps its address. A restore endpoint or a partial
   unique index (`WHERE deleted_at IS NULL`) would be needed.
-- **Session cleanup**: expired/revoked rows accumulate; a scheduled purge job
-  is needed.
 - **Throttler storage** is in memory: per instance. Use a Redis store when the
   API runs on several instances.
 - **Custom roles** (create/delete) are not exposed; only the five system roles

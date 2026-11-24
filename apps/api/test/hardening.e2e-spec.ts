@@ -128,6 +128,24 @@ describe('Security hardening (e2e)', () => {
         after: { missing: ['users.read'] },
       });
     });
+
+    it('writes one row per user and route per minute, not one per request', async () => {
+      ctx = await createTestApp();
+      await resetDatabase(ctx.prisma);
+      const marketing = await createUser(ctx.prisma, { roleKey: 'marketing_manager', email: 'mk@nuvora.test' });
+      const session = await login(ctx.app, marketing);
+
+      await http().get('/api/users').set('Authorization', bearer(session)).expect(HttpStatus.FORBIDDEN);
+      await http().get('/api/users').set('Authorization', bearer(session)).expect(HttpStatus.FORBIDDEN);
+      await http().get('/api/roles').set('Authorization', bearer(session)).expect(HttpStatus.FORBIDDEN);
+
+      const rows = await ctx.prisma.auditLog.findMany({
+        where: { action: 'auth.access_denied' },
+        select: { entityId: true },
+        orderBy: { id: 'asc' },
+      });
+      expect(rows.map((row) => row.entityId)).toEqual(['GET /api/users', 'GET /api/roles']);
+    });
   });
 
   describe('global rate limit', () => {
