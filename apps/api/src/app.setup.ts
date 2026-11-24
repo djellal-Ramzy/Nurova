@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { requestContextMiddleware } from './common/request-context/request-context.js';
 import { NodeEnv, type ValidatedEnvironment } from './config/env.config.js';
 import { setupApiDocs } from './config/swagger.config.js';
 
@@ -48,6 +49,8 @@ export const configureApp = (
     credentials: true,
   });
 
+  // First, so everything after it (guards, services, the audit log) sees the request id.
+  app.use(requestContextMiddleware);
   app.use(cookieParser());
   app.use(helmet());
   app.useGlobalPipes(

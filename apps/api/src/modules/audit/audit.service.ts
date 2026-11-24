@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@nuvora/database';
+import { currentRequestContext } from '../../common/request-context/request-context.js';
 import { PrismaService } from '../../database/prisma.service.js';
 
 export const AUDIT_ACTIONS = [
@@ -23,6 +24,30 @@ export const AUDIT_ACTIONS = [
   'role.permissions_changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export type AuditOutcome = 'success' | 'failure' | 'denied';
+
+/** Total over AUDIT_ACTIONS: adding an action without its outcome is a compile error. */
+const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
+  'auth.login_succeeded': 'success',
+  'auth.login_failed': 'failure',
+  'auth.login_blocked': 'denied',
+  'auth.logout': 'success',
+  'auth.logout_all': 'success',
+  'auth.refresh_reuse_detected': 'failure',
+  'auth.access_denied': 'denied',
+  'auth.password_changed': 'success',
+  'session.revoked': 'success',
+  'user.created': 'success',
+  'user.updated': 'success',
+  'user.activated': 'success',
+  'user.deactivated': 'success',
+  'user.role_changed': 'success',
+  'user.password_reset': 'success',
+  'user.deleted': 'success',
+  'user.sessions_revoked': 'success',
+  'role.permissions_changed': 'success',
+};
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
 export type AuditEntityType =
@@ -98,6 +123,7 @@ export class AuditService {
     entry: AuditEntry,
     writer: AuditWriter = this.prisma,
   ): Promise<void> {
+    const context = currentRequestContext();
     await writer.auditLog.create({
       data: {
         actorId: entry.actorId,
@@ -108,6 +134,9 @@ export class AuditService {
         before: toJson(entry.before),
         after: toJson(entry.after),
         ipAddress: entry.ipAddress ?? null,
+        userAgent: context?.userAgent ?? null,
+        requestId: context?.requestId ?? null,
+        outcome: OUTCOME_OF[entry.action],
       },
     });
   }
