@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
   'customer.password_changed',
   'customer.email_changed',
   'customer.session_revoked',
+  'customer.account_deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -67,6 +68,7 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'customer.password_changed': 'success',
   'customer.email_changed': 'success',
   'customer.session_revoked': 'success',
+  'customer.account_deleted': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';

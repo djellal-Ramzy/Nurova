@@ -43,3 +43,43 @@ export type CustomerAccessTokenResponse = {
   expiresIn: number;
   customer: CustomerProfileResponse;
 };
+
+export type UpdateCustomerProfileRequest = {
+  fullName?: string;
+  phone?: string | null;
+  locale?: CustomerLocale;
+};
+
+export type AccountAddressRequest = {
+  wilayaId: number;
+  communeId?: number | null;
+  addressLine?: string | null;
+  landmark?: string | null;
+  isDefault?: boolean;
+};
+
+export type AccountAddressResponse = {
+  id: string;
+  wilaya: { id: number; nameFr: string; nameAr: string };
+  commune: { id: number; nameFr: string; nameAr: string } | null;
+  addressLine: string | null;
+  landmark: string | null;
+  isDefault: boolean;
+};
+
+export type CustomerOrderSummary = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  /** Decimal as a string ("4500.00"): never a float. */
+  total: string;
+  currency: string;
+  createdAt: string;
+};
+
+export type CustomerOrdersPage = {
+  items: CustomerOrderSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
