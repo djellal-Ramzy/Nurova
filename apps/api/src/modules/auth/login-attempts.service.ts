@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@nuvora/database';
 import { normalizeIp } from '@nestjs/throttler';
 import { AuthSettings, MS_PER_DAY } from '../../common/security/auth-settings.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -12,8 +13,14 @@ export type LoginFailureReason =
   | 'deleted'
   | 'mfa_required';
 
-/** Values of auth_attempts.outcome (CHECK constraint in migration 0004). */
-type AttemptOutcome = 'pending' | 'failure' | 'success' | 'blocked';
+/**
+ * Values of auth_attempts.outcome (CHECK constraint, migrations 0004/0006).
+ * "error": the server failed after reserving the attempt; never counted.
+ */
+type AttemptOutcome = 'pending' | 'failure' | 'success' | 'blocked' | 'error';
+
+/** A request settles its attempt within seconds; a row still pending after this was abandoned (crash). */
+export const ABANDONED_ATTEMPT_MS = 5 * 60_000;
 
 /** Outcomes that count towards a lockout: failures, and attempts still being evaluated. */
 const COUNTED_OUTCOMES: readonly AttemptOutcome[] = ['pending', 'failure'];
@@ -28,6 +35,8 @@ const UNKNOWN_CLIENT = 'unknown';
 export type LoginClient = { clientKey: string };
 
 export type ReservedAttempt = { attemptId: string; blocked: boolean };
+
+type AttemptWriter = Pick<Prisma.TransactionClient, 'authAttempt'>;
 
 /**
  * The unit a lockout is counted against: the client IP, with IPv6 grouped by
@@ -61,6 +70,8 @@ const latest = (base: Date, candidate: Date | null): Date =>
  */
 @Injectable()
 export class LoginAttemptsService {
+  private readonly logger = new Logger(LoginAttemptsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -94,13 +105,30 @@ export class LoginAttemptsService {
 
   async settle(
     attemptId: string,
-    outcome: Exclude<AttemptOutcome, 'pending'>,
+    outcome: Exclude<AttemptOutcome, 'pending' | 'error'>,
     reason?: LoginFailureReason,
+    writer: AttemptWriter = this.prisma,
   ): Promise<void> {
-    await this.prisma.authAttempt.update({
+    await writer.authAttempt.update({
       where: { id: attemptId },
       data: { outcome, reason: reason ?? null },
     });
+  }
+
+  /**
+   * For a request that failed on the server side before settling its
+   * attempt: marks it "error" so it stops counting. Settled rows are left
+   * alone. Never throws: the original error is what the caller reports.
+   */
+  async abandon(attemptId: string): Promise<void> {
+    try {
+      await this.prisma.authAttempt.updateMany({
+        where: { id: attemptId, outcome: 'pending' },
+        data: { outcome: 'error' },
+      });
+    } catch (error: unknown) {
+      this.logger.error('Could not mark a sign-in attempt as error', error instanceof Error ? error.stack : String(error));
+    }
   }
 
   /** The security event, in the audit log (the attempt itself lives in auth_attempts). */
@@ -129,8 +157,8 @@ export class LoginAttemptsService {
   ): Promise<boolean> {
     const windowStart = new Date(Date.now() - this.settings.loginFailureWindowMs);
     const [lastSuccessFromClient, lastSuccessAnywhere, isKnownClient] = await Promise.all([
-      this.lastSuccess(identityKey, client.clientKey),
-      this.lastSuccess(identityKey, null),
+      this.lastSuccess(identityKey, client.clientKey, windowStart),
+      this.lastSuccess(identityKey, null, windowStart),
       this.hasSignedInFrom(userId, client.clientKey),
     ]);
 
@@ -152,10 +180,14 @@ export class LoginAttemptsService {
     return fromEverywhere > this.settings.loginMaxFailuresPerIdentity;
   }
 
-  /** Most recent successful sign-in for this identity, optionally from one client only. */
-  private async lastSuccess(identityKey: string, clientKey: string | null): Promise<Date | null> {
+  /**
+   * Most recent successful sign-in within the window, optionally from one
+   * client only. Bounded by the window: an older success changes nothing,
+   * and an unbounded search would walk every failed row an attacker added.
+   */
+  private async lastSuccess(identityKey: string, clientKey: string | null, since: Date): Promise<Date | null> {
     const row = await this.prisma.authAttempt.findFirst({
-      where: { identityKey, outcome: 'success', ...(clientKey ? { clientKey } : {}) },
+      where: { identityKey, outcome: 'success', createdAt: { gt: since }, ...(clientKey ? { clientKey } : {}) },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     });

@@ -97,7 +97,13 @@ and list the UI origin in `WEB_ORIGIN` (CORS with credentials).
    counts pending + failed rows including its own, so parallel attempts see
    each other (16 parallel → at most 10 evaluated). An MFA-enabled account
    signing in with the right password counts as a failure and never resets
-   the lockout. Rows are purged after `AUTH_ATTEMPT_RETENTION_DAYS` (≥ 90).
+   the lockout. A sign-in that fails on the server after its reservation
+   (transaction error, crash) is settled as `error` and never counted, so
+   our own failures cannot lock out a user with the right password; rows a
+   crash left `pending` for over 5 minutes are settled `error` by the
+   maintenance purge. A successful attempt is settled in the same
+   transaction as its session. Rows are purged after
+   `AUTH_ATTEMPT_RETENTION_DAYS` (≥ 90).
 4. **No enumeration**: one generic 401 message for unknown e-mail, wrong
    password, inactive or deleted account. A full Argon2 verification always
    runs, against a dummy hash if the e-mail is unknown.
@@ -238,12 +244,27 @@ is replaced with `[redacted]` before insert.
 | `APP_DB_ROLE` (`DATABASE_URL`) | the API at runtime | DML as above |
 
 ```bash
-# Applies pending migrations as the owner, then (re)creates the app role and
-# its grants. Idempotent; run after every release. Never resets data.
+# Applies pending migrations as the owner, then (re)applies the app role's
+# grants. Idempotent; run after every release. Never resets data.
+# APP_DB_PASSWORD is needed only to create the role or change its password.
 DATABASE_MIGRATION_URL=postgresql://owner:…@host/nuvora APP_DB_PASSWORD='…at least 24 chars…' pnpm db:deploy
 # Then point the API at the app role:
 DATABASE_URL=postgresql://nuvora_app:…@host/nuvora
 ```
+
+- The grants always run and a failure exits non-zero: a release that
+  migrated without re-granting would leave a new append-only table writable.
+- Provisioning is one transaction, and refuses a role that is a superuser,
+  owns objects (e.g. the migration owner), is a member of another role
+  (`SET ROLE` would lift its limits), or has a reserved name (`postgres`,
+  `pg_*`).
+- The password is sent as a SCRAM-SHA-256 verifier computed by the client,
+  so it never appears in the server log or `pg_stat_activity`.
+- Default privileges cover tables created by the role that runs
+  `db:deploy`: migrations and provisioning must use the same owner.
+- Append-only also holds against foreign-key actions: a hard `DELETE` of a
+  user or order that has history fails (the SET NULL / CASCADE it triggers
+  would rewrite history rows). Users and orders are soft-deleted by design.
 
 Migrations are additive and reviewed before applying (`prisma migrate diff`
 against a real database, then `migrate deploy`; never `migrate dev` or a

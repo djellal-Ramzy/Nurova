@@ -19,6 +19,9 @@ const SESSION_RETENTION_DAYS = 30;
 const ATTEMPT_RETENTION_DAYS = 90;
 /** The seeded long-revoked and long-expired sessions. */
 const PURGED_SESSIONS = 2;
+const MS_PER_MINUTE = 60_000;
+/** Older than the pending timeout (5 minutes): the request that reserved it is long gone. */
+const STALE_PENDING_MINUTES = 10;
 
 const daysAgo = (days: number, now: Date): Date => new Date(now.getTime() - days * MS_PER_DAY);
 
@@ -123,7 +126,7 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
 
       const result = await ctx.app.get(MaintenanceService).purge(now);
 
-      expect(result).toEqual({ sessions: PURGED_SESSIONS, authAttempts: 1 });
+      expect(result).toEqual({ sessions: PURGED_SESSIONS, authAttempts: 1, abandonedAttempts: 0 });
       const remainingSessions = (await ctx.prisma.session.findMany({ select: { id: true } })).map(({ id }) => id);
       expect(remainingSessions.sort()).toEqual([live.id, recentlyRevoked.id].sort());
       expect(remainingSessions).not.toContain(longRevoked.id);
@@ -131,6 +134,25 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
       const remainingAttempts = (await ctx.prisma.authAttempt.findMany({ select: { id: true } })).map(({ id }) => id);
       expect(remainingAttempts).toEqual([recentAttempt.id]);
       expect(remainingAttempts).not.toContain(oldAttempt.id);
+    });
+
+    it('settles attempts left pending by a crashed request as errors, so they stop counting', async () => {
+      const now = new Date();
+      const pending = (createdAt: Date) =>
+        ctx.prisma.authAttempt.create({
+          data: { identityKey: 'k', clientKey: 'c', outcome: 'pending', createdAt },
+          select: { id: true },
+        });
+      const stale = await pending(new Date(now.getTime() - STALE_PENDING_MINUTES * MS_PER_MINUTE));
+      const inFlight = await pending(now);
+
+      const result = await ctx.app.get(MaintenanceService).purge(now);
+
+      expect(result.abandonedAttempts).toBe(1);
+      const outcomeOf = async (id: string) =>
+        (await ctx.prisma.authAttempt.findUniqueOrThrow({ where: { id } })).outcome;
+      expect(await outcomeOf(stale.id)).toBe('error');
+      expect(await outcomeOf(inFlight.id)).toBe('pending');
     });
   });
 });

@@ -90,16 +90,7 @@ export class PermissionsGuard implements CanActivate {
     missing: readonly PermissionKey[],
   ): Promise<void> {
     const route = routeLabel(request);
-    const recent = await this.prisma.auditLog.findFirst({
-      where: {
-        actorId: user.id,
-        action: DENIAL_ACTION,
-        entityId: route,
-        createdAt: { gt: new Date(Date.now() - DENIAL_DEDUP_MS) },
-      },
-      select: { id: true },
-    });
-    if (recent) return;
+    if (await this.deniedRecently(user.id, route)) return;
     await this.audit.recordSafely({
       actorId: user.id,
       action: DENIAL_ACTION,
@@ -108,5 +99,24 @@ export class PermissionsGuard implements CanActivate {
       after: { missing, sessionId: user.sessionId },
       ipAddress: request.ip ?? null,
     });
+  }
+
+  /** On a lookup failure, records again rather than turning the 403 into a 500. */
+  private async deniedRecently(userId: string, route: string): Promise<boolean> {
+    try {
+      const recent = await this.prisma.auditLog.findFirst({
+        where: {
+          actorId: userId,
+          action: DENIAL_ACTION,
+          entityId: route,
+          createdAt: { gt: new Date(Date.now() - DENIAL_DEDUP_MS) },
+        },
+        select: { id: true },
+      });
+      return Boolean(recent);
+    } catch (error: unknown) {
+      this.logger.error('Access-denial dedup lookup failed', error instanceof Error ? error.stack : String(error));
+      return false;
+    }
   }
 }

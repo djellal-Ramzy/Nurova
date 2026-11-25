@@ -210,9 +210,6 @@ export class UsersService {
     };
     if (!Object.keys(changes).length)
       throw new BadRequestException('Nothing to update');
-    const emailChanged =
-      changes.email !== undefined && changes.email !== target.email;
-
     try {
       return await this.prisma.$transaction(async (tx) => {
         const current = await this.lockManagedUser(tx, userId);
@@ -221,6 +218,10 @@ export class UsersService {
           where: { id: userId },
           select: { email: true, fullName: true, phone: true, locale: true },
         });
+        // Judged on the locked row: an e-mail changed meanwhile by another
+        // request must not hide this change (and its session revocation).
+        const emailChanged =
+          changes.email !== undefined && changes.email !== before.email;
         const user = await tx.user.update({
           where: { id: userId },
           data: changes,

@@ -67,4 +67,57 @@ describe('Sign-in attempts (e2e)', () => {
     expect(evaluated.length).toBeLessThanOrEqual(LOGIN_MAX_FAILURES);
     expect(responses.length - evaluated.length).toBeGreaterThanOrEqual(PARALLEL_ATTEMPTS - LOGIN_MAX_FAILURES);
   });
+
+  describe('when the server fails mid sign-in', () => {
+    const STRICT_LIMIT = 2;
+    const SERVER_FAILURES = STRICT_LIMIT + 1;
+    let strict: TestContext;
+    const strictLogin = (email: string, password: string) =>
+      request(strict.app.getHttpServer())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', CLIENT_IP)
+        .send({ email, password });
+
+    beforeAll(async () => {
+      strict = await createTestApp({ loginMaxFailures: STRICT_LIMIT });
+    });
+
+    afterAll(async () => {
+      await strict.app.close();
+    });
+
+    // Owner-only fault injection: every UPDATE of users fails, so the sign-in transaction rolls back.
+    const breakSignIn = async (): Promise<void> => {
+      await ownerPrisma().$executeRawUnsafe(
+        `CREATE FUNCTION test_fail_update() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RAISE EXCEPTION 'injected failure'; END $$`,
+      );
+      await ownerPrisma().$executeRawUnsafe(
+        'CREATE TRIGGER test_fail_update BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION test_fail_update()',
+      );
+    };
+    const repairSignIn = async (): Promise<void> => {
+      await ownerPrisma().$executeRawUnsafe('DROP TRIGGER IF EXISTS test_fail_update ON users');
+      await ownerPrisma().$executeRawUnsafe('DROP FUNCTION IF EXISTS test_fail_update()');
+    };
+
+    afterEach(repairSignIn);
+
+    it('records the attempt as an error, not as a failure that counts towards a lockout', async () => {
+      const user = await createUser(ctx.prisma, { roleKey: 'order_manager', email: 'agent@nuvora.test' });
+      await breakSignIn();
+      await Array.from({ length: SERVER_FAILURES }).reduce<Promise<void>>(async (previous) => {
+        await previous;
+        await strictLogin(user.email, user.password).expect(HttpStatus.INTERNAL_SERVER_ERROR);
+      }, Promise.resolve());
+      await repairSignIn();
+
+      await strictLogin(user.email, user.password).expect(HttpStatus.OK);
+      const outcomes = await ctx.prisma.authAttempt.findMany({ orderBy: { createdAt: 'asc' }, select: { outcome: true } });
+      expect(outcomes.map(({ outcome }) => outcome)).toEqual([
+        ...Array.from({ length: SERVER_FAILURES }, () => 'error'),
+        'success',
+      ]);
+    });
+  });
 });

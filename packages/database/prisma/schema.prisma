@@ -127,8 +127,8 @@ model AuthAttempt {
   clientKey   String   @map("client_key") // IPv4, ou préfixe IPv6 /64
   userId      String?  @map("user_id") @db.Uuid
   user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  outcome     String   @default("pending") // pending | failure | success | blocked
-  reason      String? // unknown_email | bad_password | inactive | deleted
+  outcome     String   @default("pending") // pending | failure | success | blocked | error (CHECK, migrations 0004/0006)
+  reason      String? // unknown_email | bad_password | inactive | deleted | mfa_required
   ipAddress   String?  @map("ip_address")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")

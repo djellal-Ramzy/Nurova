@@ -140,6 +140,16 @@ describe('PermissionsGuard', () => {
     });
   });
 
+  it('still refuses with 403 when the audit lookup fails', async () => {
+    const brokenPrisma = {
+      auditLog: { findFirst: vi.fn(async () => Promise.reject(new Error('database down'))) },
+    } as unknown as PrismaService; // only the dedup lookup is used
+    const guardWithBrokenDb = new PermissionsGuard(new Reflector(), audit, brokenPrisma);
+    await expect(
+      guardWithBrokenDb.canActivate(contextFor(FixtureController, 'read', userWith([]))),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
   it('does not audit allowed requests', async () => {
     await guard.canActivate(
       contextFor(FixtureController, 'read', userWith(['users.read'])),

@@ -27,7 +27,9 @@ import type { ChangePasswordDto, LoginDto } from './dto/auth.dto.js';
 import {
   clientKeyOf,
   LoginAttemptsService,
+  type LoginClient,
   type LoginFailureReason,
+  type ReservedAttempt,
 } from './login-attempts.service.js';
 
 /** Same message for every credential failure: never reveal whether an e-mail exists. */
@@ -36,6 +38,15 @@ const INVALID_REFRESH = 'Invalid or expired session';
 /** Explicit bound for the sign-in and password-change write transactions. */
 const TRANSACTION_TIMEOUT_MS = 10_000;
 const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
+
+/** The account row a sign-in is checked against. */
+type LoginCandidate = {
+  id: string;
+  passwordHash: string;
+  isActive: boolean;
+  deletedAt: Date | null;
+  totpEnabled: boolean;
+};
 
 export type SessionGrant = {
   body: AccessTokenResponse;
@@ -82,6 +93,28 @@ export class AuthService {
       userId: user?.id ?? null,
       ipAddress: meta.ipAddress,
     });
+    try {
+      return await this.completeLogin(attempt, { user, identityKey, client, credentials, meta });
+    } catch (error: unknown) {
+      // A server-side failure (or a crash before this line) must not count
+      // as a failed password: the attempt becomes "error". Settled attempts
+      // (blocked, failure, success) are left as they are.
+      await this.loginAttempts.abandon(attempt.attemptId);
+      throw error;
+    }
+  }
+
+  private async completeLogin(
+    attempt: ReservedAttempt,
+    context: {
+      user: LoginCandidate | null;
+      identityKey: string;
+      client: LoginClient;
+      credentials: LoginDto;
+      meta: RequestMetadata;
+    },
+  ): Promise<SessionGrant> {
+    const { user, identityKey, client, credentials, meta } = context;
     if (attempt.blocked) {
       await this.loginAttempts.settle(attempt.attemptId, 'blocked');
       await this.audit.recordSafely({
@@ -161,9 +194,10 @@ export class AuthService {
         },
         tx,
       );
+      // Settled with the session: both commit, or the attempt stays pending and is abandoned.
+      await this.loginAttempts.settle(attempt.attemptId, 'success', undefined, tx);
       return session;
     }, TRANSACTION_OPTIONS);
-    await this.loginAttempts.settle(attempt.attemptId, 'success');
 
     return this.grant(
       user.id,

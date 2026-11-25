@@ -8,7 +8,7 @@ import {
   type AccessTokenResponse,
   type SystemRoleKey,
 } from '@nuvora/contracts';
-import { ARGON2ID_PARAMS, PrismaClient, seedAccessControl } from '@nuvora/database';
+import { ARGON2ID_PARAMS, seedAccessControl } from '@nuvora/database';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -16,21 +16,11 @@ import { configureApp, type AppSetupOptions } from '../../src/app.setup.js';
 import { AuthSettings } from '../../src/common/security/auth-settings.js';
 import type { ValidatedEnvironment } from '../../src/config/env.config.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
-import { resolveTestDatabaseUrl } from './test-database-url.js';
+import { ownerPrisma } from './owner-prisma.js';
 
 export const DEFAULT_PASSWORD = 'Sturdy-Lantern-2026!';
 
-let ownerClient: PrismaClient | undefined;
-
-/**
- * Connection as the table owner, for test housekeeping only (resetting data,
- * proving what even the owner cannot do). The API under test never uses it.
- */
-export const ownerPrisma = (): PrismaClient => {
-  const url = process.env.TEST_OWNER_DATABASE_URL ?? resolveTestDatabaseUrl();
-  ownerClient ??= new PrismaClient({ datasources: { db: { url } } });
-  return ownerClient;
-};
+export { ownerPrisma } from './owner-prisma.js';
 
 export type TestContext = {
   app: INestApplication<App>;
