@@ -7,11 +7,11 @@ const MAX_NAME_LENGTH = 100;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_PASSWORD_INPUT_LENGTH = 256;
 
-const email = (t: Dictionary) =>
+export const email = (t: Dictionary) =>
   z.string().trim().min(1, t.validation.required).max(MAX_EMAIL_LENGTH, t.validation.emailTooLong).pipe(z.email(t.validation.email));
 
 /** Empty means "no phone"; anything else must be Algerian and becomes +213…. */
-const algerianPhone = (t: Dictionary) =>
+export const algerianPhone = (t: Dictionary) =>
   z
     .string()
     .trim()
@@ -19,7 +19,7 @@ const algerianPhone = (t: Dictionary) =>
     .transform((value) => (value ? (normalizeAlgerianPhone(value) ?? value) : ''));
 
 /** The policy rules shown under the field (PasswordPolicyHints); one summary message here. */
-const passwordPolicyIssue = (
+export const passwordPolicyIssue = (
   password: string,
   context: { email?: string; fullName?: string },
   t: Dictionary,

@@ -1,4 +1,4 @@
-import { PackageSearchIcon, ShoppingBagIcon } from 'lucide-react';
+import { PackageSearchIcon, ShoppingBagIcon, UserRoundIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LogoLink } from '@/components/brand/logo';
@@ -57,6 +57,20 @@ export const SiteHeader = ({ locale, t }: SiteHeaderProps): ReactNode => (
             <ShoppingBagIcon />
           </TooltipTrigger>
           <TooltipContent>{t.unavailable.cartTitle}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                href={localizePath(locale, '/account')}
+                aria-label={t.customer.account}
+                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+              />
+            }
+          >
+            <UserRoundIcon />
+          </TooltipTrigger>
+          <TooltipContent>{t.customer.account}</TooltipContent>
         </Tooltip>
         <MobileNav />
       </div>
