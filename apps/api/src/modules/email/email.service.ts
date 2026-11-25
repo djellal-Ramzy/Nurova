@@ -60,6 +60,10 @@ export class EmailService {
         locale,
         renderedSubject: renderEmail(kind, locale, params).subject,
         renderedBody: JSON.stringify(params),
+        // Explicit, at millisecond precision: a default generated with
+        // microseconds is rounded *up* by timestamp(3), which can put a fresh
+        // message a fraction of a millisecond in the future (not yet due).
+        scheduledAt: new Date(),
       },
     });
   }
