@@ -9,6 +9,12 @@ export const API_ERROR_CODES = [
   'password_unchanged',
   'password_policy',
   'mfa_unsupported',
+  'email_not_verified',
+  'invalid_or_expired_token',
+  'onboarding_required',
+  'recent_sign_in_required',
+  'already_verified',
+  'invalid_unsubscribe_link',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

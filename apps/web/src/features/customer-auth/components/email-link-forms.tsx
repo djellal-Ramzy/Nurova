@@ -1,0 +1,221 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { PasswordInput } from '@/components/forms/password-input';
+import { PasswordPolicyHints } from '@/components/forms/password-policy-hints';
+import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { localizePath } from '@/i18n/config';
+import { useI18n } from '@/i18n/i18n-provider';
+import { errorMessage } from '@/lib/error-message';
+import { confirmEmailChange, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from '../api';
+import { createEmailOnlySchema, createResetPasswordSchema, type EmailOnlyValues, type ResetPasswordValues } from '../schemas';
+import { forgetCustomerSession } from '../session/customer-session-store';
+import { FormMessage } from './customer-auth-shell';
+
+/** One e-mail field and a submit button; shows `sentMessage` once the API answered. */
+const EmailRequestForm = ({
+  submitLabel,
+  sentMessage,
+  send,
+}: {
+  submitLabel: string;
+  sentMessage: string;
+  send: (email: string) => Promise<unknown>;
+}): ReactNode => {
+  const { t } = useI18n();
+  const [sent, setSent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const schema = useMemo(() => createEmailOnlySchema(t), [t]);
+  const form = useForm<EmailOnlyValues>({ resolver: zodResolver(schema), defaultValues: { email: '' } });
+
+  const onSubmit = form.handleSubmit(async ({ email }) => {
+    setFormError(null);
+    try {
+      await send(email);
+      setSent(true);
+    } catch (error: unknown) {
+      setFormError(errorMessage(error, t.errors));
+    }
+  });
+
+  if (sent) return <FormMessage tone="info">{sentMessage}</FormMessage>;
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
+      {formError ? <FormMessage tone="error">{formError}</FormMessage> : null}
+      <Controller
+        name="email"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="request-email">{t.customer.signIn.email}</FieldLabel>
+            <Input {...field} id="request-email" type="email" inputMode="email" autoComplete="email" dir="ltr" className="h-10" aria-invalid={fieldState.invalid} />
+            <FieldError errors={[fieldState.error]} />
+          </Field>
+        )}
+      />
+      <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
+        {form.formState.isSubmitting ? <Spinner data-icon="inline-start" /> : null}
+        {submitLabel}
+      </Button>
+    </form>
+  );
+};
+
+export const ForgotPasswordForm = (): ReactNode => {
+  const { t } = useI18n();
+  const copy = t.customer.forgot;
+  return <EmailRequestForm submitLabel={copy.submit} sentMessage={`${copy.sentTitle}. ${copy.sentBody}`} send={requestPasswordReset} />;
+};
+
+export const ResetPasswordForm = (): ReactNode => {
+  const { locale, t } = useI18n();
+  const copy = t.customer.reset;
+  const token = useSearchParams().get('token');
+  const [done, setDone] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const schema = useMemo(() => createResetPasswordSchema(t), [t]);
+  const form = useForm<ResetPasswordValues>({ resolver: zodResolver(schema), defaultValues: { newPassword: '', confirm: '' } });
+  const newPassword = useWatch({ control: form.control, name: 'newPassword' });
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    if (!token) return;
+    setFormError(null);
+    try {
+      await resetPassword(token, values.newPassword);
+      // Every session ended server-side, this browser's included.
+      forgetCustomerSession('signed-out');
+      setDone(true);
+    } catch (error: unknown) {
+      setFormError(errorMessage(error, t.errors));
+    }
+  });
+
+  if (!token) return <FormMessage tone="error">{copy.missingToken}</FormMessage>;
+  if (done) {
+    return (
+      <div className="flex flex-col gap-4">
+        <FormMessage tone="info">{copy.done}</FormMessage>
+        <Link href={localizePath(locale, '/sign-in')} className="text-sm underline underline-offset-4">{t.customer.signIn.title}</Link>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
+      {formError ? <FormMessage tone="error">{formError}</FormMessage> : null}
+      <FieldGroup>
+        <Controller
+          name="newPassword"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="reset-password">{copy.newPassword}</FieldLabel>
+              <PasswordInput {...field} id="reset-password" autoComplete="new-password" aria-invalid={fieldState.invalid} />
+              <PasswordPolicyHints password={newPassword} />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+        <Controller
+          name="confirm"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="reset-confirm">{copy.confirm}</FieldLabel>
+              <PasswordInput {...field} id="reset-confirm" autoComplete="new-password" aria-invalid={fieldState.invalid} />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+      </FieldGroup>
+      <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
+        {form.formState.isSubmitting ? <Spinner data-icon="inline-start" /> : null}
+        {copy.submit}
+      </Button>
+    </form>
+  );
+};
+
+/** Runs `action` once with the link's token (Strict Mode mounts effects twice; a token works once). */
+const useTokenAction = (action: (token: string) => Promise<void>): { status: 'working' | 'failed'; error: string | null } => {
+  const { t } = useI18n();
+  const token = useSearchParams().get('token');
+  const started = useRef(false);
+  const [state, setState] = useState<{ status: 'working' | 'failed'; error: string | null }>({ status: 'working', error: null });
+
+  useEffect(() => {
+    if (started.current || !token) return;
+    started.current = true;
+    const run = async (): Promise<void> => {
+      try {
+        await action(token);
+      } catch (error: unknown) {
+        setState({ status: 'failed', error: errorMessage(error, t.errors) });
+      }
+    };
+    void run();
+  }, [action, token, t]);
+
+  // A link without a token never reaches the API.
+  return token ? state : { status: 'failed', error: t.customer.reset.missingToken };
+};
+
+export const VerifyEmail = (): ReactNode => {
+  const { locale, t } = useI18n();
+  const router = useRouter();
+  const copy = t.customer.verify;
+  const verify = useMemo(
+    () => async (token: string) => {
+      await verifyEmail(token);
+      router.replace(localizePath(locale, '/account'));
+    },
+    [locale, router],
+  );
+  const { status, error } = useTokenAction(verify);
+
+  if (status === 'working') {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner /> {copy.working}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <FormMessage tone="error">{error ?? copy.failed}</FormMessage>
+      <p className="text-sm text-muted-foreground">{copy.resendPrompt}</p>
+      <EmailRequestForm submitLabel={t.customer.signIn.resend} sentMessage={t.customer.signIn.resent} send={resendVerification} />
+    </div>
+  );
+};
+
+export const ConfirmEmailChange = (): ReactNode => {
+  const { locale, t } = useI18n();
+  const [done, setDone] = useState(false);
+  const confirm = useMemo(
+    () => async (token: string) => {
+      await confirmEmailChange(token);
+      forgetCustomerSession('signed-out');
+      setDone(true);
+    },
+    [],
+  );
+  const { status, error } = useTokenAction(confirm);
+
+  if (done) {
+    return (
+      <div className="flex flex-col gap-4">
+        <FormMessage tone="info">{t.customer.confirmEmail.done}</FormMessage>
+        <Link href={localizePath(locale, '/sign-in')} className="text-sm underline underline-offset-4">{t.customer.signIn.title}</Link>
+      </div>
+    );
+  }
+  if (status === 'working') return <Spinner />;
+  return <FormMessage tone="error">{error ?? t.customer.verify.failed}</FormMessage>;
+};
