@@ -17,15 +17,16 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "lint": "eslint src --ext .ts",
     "check-types": "tsc --noEmit",
-    "db:deploy": "tsx prisma/deploy.ts"
+    "db:deploy": "tsx prisma/deploy.ts",
+    "owner:reset-password": "tsx scripts/owner-reset-password.ts"
   },
   "dependencies": {
     "@nuvora/contracts": "workspace:^",
-    "@prisma/client": "^6.7.0"
+    "@prisma/client": "^6.7.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@nuvora/validation": "workspace:^"
   },
   "devDependencies": {
-    "@node-rs/argon2": "^2.2.2",
-    "@nuvora/validation": "workspace:^",
     "prisma": "^6.7.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"

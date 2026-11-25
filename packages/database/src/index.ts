@@ -14,3 +14,4 @@ export {
   type AppRoleOptions,
   type AppRoleResult,
 } from './provision-app-role.js';
+export { resetOwnerPassword, type OwnerResetResult } from './reset-owner-password.js';
