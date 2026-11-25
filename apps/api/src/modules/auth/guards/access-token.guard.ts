@@ -6,16 +6,17 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthenticatedRequest } from '../../../common/auth/authenticated-user.js';
-import { IS_PUBLIC_KEY } from '../../../common/auth/decorators.js';
+import { resolveRouteAccess } from '../../../common/auth/route-access.js';
 import { AccessTokenService } from '../access-token.service.js';
 import { AuthenticatedUserLoader } from '../authenticated-user.loader.js';
 
 const BEARER_PREFIX = 'Bearer ';
 
 /**
- * Global guard: every route requires a valid access token unless marked
- * @Public(). The token alone is not trusted: its session must still be live
- * and its user active.
+ * Global guard: every staff route requires a valid *staff* access token.
+ * @Public() routes and customer routes (@CustomerAuthenticated, checked by
+ * CustomerAccessTokenGuard) are skipped. The token alone is not trusted: its
+ * session must still be live and its user active.
  */
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
@@ -26,11 +27,8 @@ export class AccessTokenGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
-      IS_PUBLIC_KEY,
-      [context.getHandler(), context.getClass()],
-    );
-    if (isPublic) return true;
+    const { kind } = resolveRouteAccess(this.reflector, context.getHandler(), context.getClass());
+    if (kind === 'public' || kind === 'customer') return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.get('authorization');

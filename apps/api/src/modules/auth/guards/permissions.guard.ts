@@ -58,7 +58,8 @@ export class PermissionsGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     );
-    if (access.kind === 'public') return true;
+    // Customer routes are authorised by CustomerAccessTokenGuard.
+    if (access.kind === 'public' || access.kind === 'customer') return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (access.kind === 'undeclared' || access.kind === 'conflicting') {

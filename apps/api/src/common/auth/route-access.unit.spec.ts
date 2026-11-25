@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Authenticated, Public, RequirePermissions } from './decorators.js';
+import { Authenticated, CustomerAuthenticated, Public, RequirePermissions } from './decorators.js';
 import { resolveRouteAccess } from './route-access.js';
 
 @Controller('declared')
@@ -24,6 +24,15 @@ class DeclaredController {
   @Public()
   @RequirePermissions('users.read')
   both(): void {}
+
+  @Get('shopper')
+  @CustomerAuthenticated()
+  shopper(): void {}
+
+  @Get('shopper-and-staff')
+  @CustomerAuthenticated()
+  @Authenticated()
+  shopperAndStaff(): void {}
 }
 
 @Controller('guarded')
@@ -56,6 +65,8 @@ describe('resolveRouteAccess', () => {
     { method: 'mine', expected: { kind: 'authenticated' } },
     { method: 'nothing', expected: { kind: 'undeclared' } },
     { method: 'both', expected: { kind: 'conflicting' } },
+    { method: 'shopper', expected: { kind: 'customer' } },
+    { method: 'shopperAndStaff', expected: { kind: 'conflicting' } },
   ])('DeclaredController.$method → $expected.kind', ({ method, expected }) => {
     expect(accessOf(DeclaredController, method)).toEqual(expected);
   });

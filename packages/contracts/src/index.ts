@@ -20,3 +20,4 @@ export type ProductResponse = {
 
 export * from './access-control.js';
 export * from './auth.js';
+export * from './customer.js';

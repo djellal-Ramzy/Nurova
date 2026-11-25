@@ -20,15 +20,20 @@ const CSRF_TOKEN_BYTES = 32;
  */
 @Injectable()
 export class AuthCookies {
-  constructor(private readonly settings: AuthSettings) {}
+  /** Overridden by CustomerAuthCookies: same mechanics, other names and path. */
+  protected readonly refreshBaseName: string = 'nv_rt';
+  protected readonly csrfBaseName: string = 'nv_csrf';
+  protected readonly cookiePath: string = AUTH_COOKIE_PATH;
+
+  constructor(protected readonly settings: AuthSettings) {}
 
   /** "__Secure-" makes browsers refuse the cookie unless it is Secure. */
   private get refreshCookieName(): string {
-    return this.settings.cookieSecure ? '__Secure-nv_rt' : 'nv_rt';
+    return this.settings.cookieSecure ? `__Secure-${this.refreshBaseName}` : this.refreshBaseName;
   }
 
   private get csrfCookieName(): string {
-    return this.settings.cookieSecure ? '__Secure-nv_csrf' : 'nv_csrf';
+    return this.settings.cookieSecure ? `__Secure-${this.csrfBaseName}` : this.csrfBaseName;
   }
 
   private baseOptions(): CookieOptions {
@@ -49,7 +54,7 @@ export class AuthCookies {
     response.cookie(this.refreshCookieName, refreshToken, {
       ...this.baseOptions(),
       httpOnly: true,
-      path: AUTH_COOKIE_PATH,
+      path: this.cookiePath,
       expires: expiresAt,
     });
     response.cookie(
@@ -68,7 +73,7 @@ export class AuthCookies {
     response.clearCookie(this.refreshCookieName, {
       ...this.baseOptions(),
       httpOnly: true,
-      path: AUTH_COOKIE_PATH,
+      path: this.cookiePath,
     });
     response.clearCookie(this.csrfCookieName, {
       ...this.baseOptions(),

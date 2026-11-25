@@ -9,6 +9,8 @@ const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_DAY = 1440;
 const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;
 const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE;
+/** A customer session ends after this long even if used every day. */
+const CUSTOMER_SESSION_ABSOLUTE_DAYS = 180;
 
 /** Typed, validated view of every auth-related environment variable. */
 @Injectable()
@@ -28,6 +30,9 @@ export class AuthSettings {
   readonly loginFailureWindowMs: number;
   readonly authRateLimitPerMinute: number;
   readonly apiRateLimitPerMinute: number;
+  readonly customerAudience: string;
+  readonly customerRefreshIdleTtlMs: number;
+  readonly customerRefreshAbsoluteTtlMs: number;
 
   constructor(config: ConfigService<ValidatedEnvironment, true>) {
     const isProduction =
@@ -68,6 +73,9 @@ export class AuthSettings {
     this.authRateLimitPerMinute = config.get('AUTH_RATE_LIMIT_PER_MINUTE', {
       infer: true,
     });
+    this.customerAudience = config.get('CUSTOMER_JWT_AUDIENCE', { infer: true });
+    this.customerRefreshIdleTtlMs = config.get('CUSTOMER_REFRESH_TTL_DAYS', { infer: true }) * MS_PER_DAY;
+    this.customerRefreshAbsoluteTtlMs = CUSTOMER_SESSION_ABSOLUTE_DAYS * MS_PER_DAY;
   }
 }
 

@@ -46,6 +46,7 @@ const DEFAULT_SESSION_RETENTION_DAYS = 30;
 const MIN_AUTH_ATTEMPT_RETENTION_DAYS = 90;
 const DEFAULT_MAINTENANCE_INTERVAL_MINUTES = 60;
 const DEFAULT_EMAIL_DISPATCH_INTERVAL_SECONDS = 10;
+const DEFAULT_CUSTOMER_REFRESH_TTL_DAYS = 30;
 
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -98,6 +99,16 @@ class EnvironmentVariables {
 
   @IsString()
   JWT_AUDIENCE = 'nuvora-backoffice';
+
+  /** Audience of customer access tokens; must differ from JWT_AUDIENCE. */
+  @IsString()
+  CUSTOMER_JWT_AUDIENCE = 'nuvora-customer';
+
+  /** Days a customer stays signed in without using the store (rolling). */
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  CUSTOMER_REFRESH_TTL_DAYS: number = DEFAULT_CUSTOMER_REFRESH_TTL_DAYS;
 
   /** Defaults to true in production, false elsewhere (plain-HTTP localhost). */
   @IsOptional()
@@ -236,6 +247,9 @@ export const validateEnvironment = (
     throw new Error(
       `Invalid environment configuration: ${errors.map((error) => error.toString()).join(', ')}`,
     );
+  }
+  if (validatedConfig.CUSTOMER_JWT_AUDIENCE === validatedConfig.JWT_AUDIENCE) {
+    throw new Error('Invalid environment configuration: CUSTOMER_JWT_AUDIENCE must differ from JWT_AUDIENCE');
   }
   // Production must really send: the log transport would silently drop every
   // verification and reset e-mail.
