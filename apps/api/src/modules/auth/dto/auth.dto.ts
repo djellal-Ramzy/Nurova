@@ -32,6 +32,31 @@ export class LoginDto implements LoginRequest {
   password: string;
 }
 
+export class ForgotPasswordRequestDto {
+  @ApiProperty({ example: 'owner@nuvora.dz' })
+  @NormalizeEmail()
+  @IsEmail()
+  @MaxLength(MAX_EMAIL_LENGTH)
+  email: string;
+}
+
+/** Tokens are 43 base64url characters; anything much longer is not one of ours. */
+const MAX_TOKEN_LENGTH = 128;
+
+export class ResetPasswordWithTokenDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_TOKEN_LENGTH)
+  token: string;
+
+  @ApiProperty({ format: 'password', description: 'Must satisfy the password policy.' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_PASSWORD_INPUT_LENGTH)
+  newPassword: string;
+}
+
 export class ChangePasswordDto implements ChangePasswordRequest {
   @ApiProperty({ format: 'password' })
   @IsString()

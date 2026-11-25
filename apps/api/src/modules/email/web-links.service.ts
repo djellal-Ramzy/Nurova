@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ValidatedEnvironment } from '../../config/env.config.js';
-import { resolveEmailLocale } from '../email/templates/render.js';
+import { resolveEmailLocale } from './templates/render.js';
 
-/** Storefront pages that e-mail links open. */
-export type CustomerLinkPage = 'account/verify' | 'reset-password' | 'account/confirm-email';
+/** Web pages that e-mail links open: storefront account pages and the back-office reset page. */
+export type WebLinkPage = 'account/verify' | 'reset-password' | 'account/confirm-email' | 'admin/reset-password';
 
 /** Builds the links e-mails carry: PUBLIC_WEB_URL/<locale>/<page>?token=…. */
 @Injectable()
-export class CustomerLinksService {
+export class WebLinksService {
   constructor(private readonly config: ConfigService<ValidatedEnvironment, true>) {}
 
-  link(locale: string, page: CustomerLinkPage, token: string): string {
+  link(locale: string, page: WebLinkPage, token: string): string {
     const base = this.config.get('PUBLIC_WEB_URL', { infer: true });
     return `${base}/${resolveEmailLocale(locale)}/${page}?token=${encodeURIComponent(token)}`;
   }

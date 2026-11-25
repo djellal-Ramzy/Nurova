@@ -9,7 +9,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AccountTokensService } from '../account-tokens/account-tokens.service.js';
 import { AuditService, type AuditAction } from '../audit/audit.service.js';
 import { EmailService } from '../email/email.service.js';
-import { CustomerLinksService } from './customer-links.service.js';
+import { WebLinksService } from '../email/web-links.service.js';
 import { CustomerSessionsService } from './customer-sessions.service.js';
 
 const RESET_TTL_MINUTES = 30;
@@ -42,7 +42,7 @@ export class CustomerCredentialsService {
     private readonly policy: PasswordPolicyService,
     private readonly tokens: AccountTokensService,
     private readonly email: EmailService,
-    private readonly links: CustomerLinksService,
+    private readonly links: WebLinksService,
     private readonly sessions: CustomerSessionsService,
     private readonly audit: AuditService,
   ) {}

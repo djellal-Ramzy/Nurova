@@ -37,7 +37,8 @@ import {
 } from '../../common/auth/decorators.js';
 import { AuthCookies } from './auth-cookies.js';
 import { AuthService } from './auth.service.js';
-import { ChangePasswordDto, LoginDto } from './dto/auth.dto.js';
+import { ChangePasswordDto, ForgotPasswordRequestDto, LoginDto, ResetPasswordWithTokenDto } from './dto/auth.dto.js';
+import { OwnerRecoveryService } from './owner-recovery.service.js';
 import { CsrfGuard } from './guards/csrf.guard.js';
 
 @ApiTags('auth')
@@ -46,7 +47,30 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly cookies: AuthCookies,
+    private readonly ownerRecovery: OwnerRecoveryService,
   ) {}
+
+  @Post('password/forgot')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: 'Owner only: e-mail a password reset link (same answer for any address)' })
+  async forgotPassword(
+    @Body() input: ForgotPasswordRequestDto,
+    @RequestMeta() meta: RequestMetadata,
+  ): Promise<{ status: 'check_your_email' }> {
+    await this.ownerRecovery.requestReset(input.email, meta);
+    return { status: 'check_your_email' };
+  }
+
+  @Post('password/reset')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Owner only: set a new password with the e-mailed link; signs out every device' })
+  async resetPassword(@Body() input: ResetPasswordWithTokenDto, @RequestMeta() meta: RequestMetadata): Promise<void> {
+    await this.ownerRecovery.reset(input.token, input.newPassword, meta);
+  }
 
   @Post('login')
   @Public()

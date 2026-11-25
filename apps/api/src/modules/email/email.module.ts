@@ -6,6 +6,7 @@ import { EmailDispatcherService } from './email-dispatcher.service.js';
 import { EmailTransport } from './email-transport.js';
 import { EmailService } from './email.service.js';
 import { LogEmailTransport } from './log-email.transport.js';
+import { WebLinksService } from './web-links.service.js';
 
 /** Picks the transport from EMAIL_TRANSPORT; env validation guarantees its settings. */
 const transportFrom = (config: ConfigService<ValidatedEnvironment, true>): EmailTransport => {
@@ -21,7 +22,8 @@ const transportFrom = (config: ConfigService<ValidatedEnvironment, true>): Email
     { provide: EmailTransport, useFactory: transportFrom, inject: [ConfigService] },
     EmailService,
     EmailDispatcherService,
+    WebLinksService,
   ],
-  exports: [EmailService],
+  exports: [EmailService, WebLinksService],
 })
 export class EmailModule {}

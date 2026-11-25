@@ -7,7 +7,10 @@ import {
   AuthSettings,
   MS_PER_MINUTE,
 } from '../../common/security/auth-settings.js';
+import { AccountTokensModule } from '../account-tokens/account-tokens.module.js';
+import { EmailModule } from '../email/email.module.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
+import { OwnerRecoveryService } from './owner-recovery.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthCookies } from './auth-cookies.js';
 import { AuthController } from './auth.controller.js';
@@ -51,6 +54,8 @@ import { LoginAttemptsService } from './login-attempts.service.js';
       }),
     }),
     SessionsModule,
+    EmailModule,
+    AccountTokensModule,
   ],
   controllers: [AuthController],
   providers: [
@@ -60,6 +65,7 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     AuthCookies,
     CsrfGuard,
     LoginAttemptsService,
+    OwnerRecoveryService,
     // Order matters: rate limiting first (cheap, stops floods before any
     // database work), then authentication, then authorization.
     { provide: APP_GUARD, useClass: ThrottlerGuard },

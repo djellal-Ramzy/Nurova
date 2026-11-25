@@ -10,7 +10,7 @@ import { AccountTokensService } from '../account-tokens/account-tokens.service.j
 import { AuditService } from '../audit/audit.service.js';
 import { EMAIL_CHANNEL, EMAIL_EVENT_PREFIX, EmailService } from '../email/email.service.js';
 import { CustomerGrantsService, type CustomerGrant } from './customer-grants.service.js';
-import { CustomerLinksService } from './customer-links.service.js';
+import { WebLinksService } from '../email/web-links.service.js';
 import { CustomerSessionsService } from './customer-sessions.service.js';
 import type { RegisterCustomerDto } from './dto/registration.dto.js';
 
@@ -73,7 +73,7 @@ export class CustomerRegistrationService {
     private readonly sessions: CustomerSessionsService,
     private readonly grants: CustomerGrantsService,
     private readonly audit: AuditService,
-    private readonly links: CustomerLinksService,
+    private readonly links: WebLinksService,
   ) {}
 
   async register(input: RegisterCustomerDto): Promise<void> {
