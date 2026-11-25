@@ -49,6 +49,7 @@ describe('Customer credentials (e2e)', () => {
     return `Bearer ${String(response.body.accessToken)}`;
   };
 
+  const signInWith = (password: string) => signIn(password);
   const deliver = () => ctx.app.get(EmailDispatcherService).dispatchDue(new Date());
   const mailsTo = async (address: string) => {
     await deliver();
@@ -149,8 +150,8 @@ describe('Customer credentials (e2e)', () => {
   });
 
   describe('e-mail change', () => {
-    const requestChange = (authorization: string, newEmail = NEW_EMAIL) =>
-      http().post('/api/customer/me/email').set('Authorization', authorization).send({ newEmail, password: PASSWORD });
+    const requestChange = (authorization: string, newEmail = NEW_EMAIL, password = PASSWORD) =>
+      http().post('/api/customer/me/email').set('Authorization', authorization).send({ newEmail, password });
 
     it('applies only once the new address confirms it, then warns the old one and ends the sessions', async () => {
       const account = await createAccount();
@@ -163,6 +164,24 @@ describe('Customer credentials (e2e)', () => {
       expect((await ctx.prisma.customerAccount.findUniqueOrThrow({ where: { id: account.id } })).email).toBe(NEW_EMAIL);
       expect((await mailsTo(EMAIL)).map((mail) => mail.tags[0])).toEqual(['email_changed']);
       expect(await liveSessions()).toBe(0);
+    });
+
+    it('kills a pending change when the password is reset or changed', async () => {
+      await createAccount();
+      await requestChange(await signIn()).expect(HttpStatus.ACCEPTED);
+      const afterReset = await tokenIn(NEW_EMAIL);
+      await forgot().expect(HttpStatus.ACCEPTED);
+      await reset(await tokenIn(EMAIL)).expect(HttpStatus.NO_CONTENT);
+      await http().post('/api/customer/auth/email/confirm').send({ token: afterReset }).expect(HttpStatus.BAD_REQUEST);
+
+      await requestChange(await signInWith(NEW_PASSWORD), NEW_EMAIL, NEW_PASSWORD).expect(HttpStatus.ACCEPTED);
+      const afterChange = await tokenIn(NEW_EMAIL);
+      await http()
+        .patch('/api/customer/me/password')
+        .set('Authorization', await signInWith(NEW_PASSWORD))
+        .send({ currentPassword: NEW_PASSWORD, newPassword: PASSWORD })
+        .expect(HttpStatus.NO_CONTENT);
+      await http().post('/api/customer/auth/email/confirm').send({ token: afterChange }).expect(HttpStatus.BAD_REQUEST);
     });
 
     it('refuses an address that already has an account', async () => {

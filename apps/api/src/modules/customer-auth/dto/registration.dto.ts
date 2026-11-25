@@ -65,12 +65,22 @@ export class RegisterCustomerDto implements RegisterCustomerRequest {
   termsVersion: string;
 }
 
-export class VerifyEmailDto {
+/** A link token alone: e-mail change confirmation. */
+export class LinkTokenDto {
   @ApiProperty()
   @IsString()
   @MinLength(1)
   @MaxLength(MAX_TOKEN_LENGTH)
   token: string;
+}
+
+/** Verification needs the password chosen at sign-up as well as the link. */
+export class VerifyEmailDto extends LinkTokenDto {
+  @ApiProperty({ format: 'password' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_PASSWORD_INPUT_LENGTH)
+  password: string;
 }
 
 export class ResendVerificationDto {
@@ -83,7 +93,7 @@ export class ResendVerificationDto {
 
 export class ForgotPasswordDto extends ResendVerificationDto {}
 
-export class ResetPasswordDto extends VerifyEmailDto {
+export class ResetPasswordDto extends LinkTokenDto {
   @ApiProperty({ format: 'password', description: 'Must satisfy the password policy.' })
   @IsString()
   @MinLength(1)

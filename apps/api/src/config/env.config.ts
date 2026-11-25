@@ -247,6 +247,22 @@ const parseBooleanFlags = (
     ]),
   );
 
+// A local or unencrypted address. Matches "http://localhost:3000", "https://127.0.0.1" and "http://shop.dz"; rejects "https://shop.example.dz".
+// https://regex101.com/?flavor=javascript&flags=i&regex=%5Ehttp%3A%7C%5E%5Ba-z%5D%2B%3A%5C%2F%5C%2F(localhost%7C127%5C.%7C%5C%5B%3F%3A%3A1)&testString=http%3A%2F%2Flocalhost%3A3000%0Ahttps%3A%2F%2F127.0.0.1%0Ahttp%3A%2F%2Fshop.dz%0Ahttps%3A%2F%2Fshop.example.dz
+const LOCAL_OR_PLAIN_URL = /^http:|^[a-z]+:\/\/(localhost|127\.|\[?::1)/i;
+
+/**
+ * Production must point e-mail links and OAuth redirects at the real, HTTPS
+ * site, and send from a real domain: the defaults are for development only.
+ */
+const assertPublicAddresses = (config: EnvironmentVariables): void => {
+  const local: string[] = (['PUBLIC_WEB_URL', 'PUBLIC_API_URL'] as const).filter((key) => LOCAL_OR_PLAIN_URL.test(config[key]));
+  if (config.EMAIL_FROM.includes('@localhost')) local.push('EMAIL_FROM');
+  if (local.length) {
+    throw new Error(`Invalid environment configuration: set real HTTPS addresses in production for ${local.join(', ')}`);
+  }
+};
+
 export const validateEnvironment = (
   config: Record<string, unknown>,
 ): ValidatedEnvironment => {
@@ -276,6 +292,7 @@ export const validateEnvironment = (
   ) {
     throw new Error('Invalid environment configuration: EMAIL_TRANSPORT=log is not allowed in production');
   }
+  if (validatedConfig.NODE_ENV === NodeEnv.Production) assertPublicAddresses(validatedConfig);
 
   return validatedConfig;
 };

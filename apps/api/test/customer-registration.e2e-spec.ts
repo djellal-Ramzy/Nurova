@@ -9,6 +9,8 @@ const EMAIL = 'amina@example.test';
 const PASSWORD = 'Sunlit-Courtyard-2026!';
 const OTHER_PASSWORD = 'Granite-Harbor-7781?';
 const RESEND_LIMIT = 3;
+const OWNER_IP = '198.51.100.7';
+const ATTACKER_IP = '203.0.113.66';
 
 type Registration = {
   email: string;
@@ -50,8 +52,8 @@ describe('Customer registration (e2e)', () => {
     await ctx.app.close();
   });
 
-  const register = (overrides: Partial<Registration> = {}) =>
-    http().post('/api/customer/auth/register').send(registration(overrides));
+  const register = (overrides: Partial<Registration> = {}, clientIp = OWNER_IP) =>
+    http().post('/api/customer/auth/register').set('X-Forwarded-For', clientIp).send(registration(overrides));
   const deliver = () => ctx.app.get(EmailDispatcherService).dispatchDue(new Date());
   const mailsTo = async (address: string) => {
     await deliver();
@@ -62,7 +64,8 @@ describe('Customer registration (e2e)', () => {
     const mails = await mailsTo(address);
     return tokenFrom(ctx.mail.linkIn(mails.at(-1)));
   };
-  const verify = (token: string) => http().post('/api/customer/auth/verify-email').send({ token });
+  /** Confirming needs the password chosen at sign-up: it proves who chose it. */
+  const verify = (token: string, password = PASSWORD) => http().post('/api/customer/auth/verify-email').send({ token, password });
   const passwordOf = async (email: string, password: string): Promise<boolean> => {
     const account = await ctx.prisma.customerAccount.findFirstOrThrow({ where: { email, deletedAt: null } });
     return account.passwordHash !== null && ctx.app.get(PasswordHasherService).verify(account.passwordHash, password);
@@ -95,12 +98,44 @@ describe('Customer registration (e2e)', () => {
     await register().expect(HttpStatus.ACCEPTED);
     const ownerToken = await latestToken(EMAIL);
 
-    await verify(squatterToken).expect(HttpStatus.BAD_REQUEST);
+    await verify(squatterToken, OTHER_PASSWORD).expect(HttpStatus.BAD_REQUEST);
     await verify(ownerToken).expect(HttpStatus.OK);
     expect(await passwordOf(EMAIL, PASSWORD)).toBe(true);
     expect(await passwordOf(EMAIL, OTHER_PASSWORD)).toBe(false);
     const account = await ctx.prisma.customerAccount.findFirstOrThrow({ where: { email: EMAIL } });
     expect(account.fullName).toBe('Amina Benali');
+  });
+
+  it('refuses the newest link when it carries a sign-up made by someone else, and sets no password', async () => {
+    await register().expect(HttpStatus.ACCEPTED);
+    await register({ password: OTHER_PASSWORD, fullName: 'Squatter' }, ATTACKER_IP).expect(HttpStatus.ACCEPTED);
+    const newest = await latestToken(EMAIL);
+
+    const refused = await verify(newest, PASSWORD).expect(HttpStatus.BAD_REQUEST);
+    expect(refused.body.code).toBe('verification_password_mismatch');
+    expect((await ctx.prisma.customerAccount.findFirstOrThrow({ where: { email: EMAIL } })).emailVerifiedAt).toBeNull();
+
+    await register().expect(HttpStatus.ACCEPTED);
+    await verify(await latestToken(EMAIL)).expect(HttpStatus.OK);
+    expect(await passwordOf(EMAIL, PASSWORD)).toBe(true);
+  });
+
+  it('lets the owner retry a mistyped password: a refused attempt does not burn the link', async () => {
+    await register().expect(HttpStatus.ACCEPTED);
+    const token = await latestToken(EMAIL);
+    await verify(token, 'Mistyped-Password-1!').expect(HttpStatus.BAD_REQUEST);
+    await verify(token).expect(HttpStatus.OK);
+  });
+
+  it('still mails the owner when someone else has used up their own limit for this address', async () => {
+    await register({}, ATTACKER_IP).expect(HttpStatus.ACCEPTED);
+    await register({}, ATTACKER_IP).expect(HttpStatus.ACCEPTED);
+    await register({}, ATTACKER_IP).expect(HttpStatus.ACCEPTED);
+    await register({}, ATTACKER_IP).expect(HttpStatus.ACCEPTED);
+    expect(await mailsTo(EMAIL)).toHaveLength(RESEND_LIMIT);
+
+    await register().expect(HttpStatus.ACCEPTED);
+    expect(await mailsTo(EMAIL)).toHaveLength(RESEND_LIMIT + 1);
   });
 
   it('treats differently written forms of one address as one account', async () => {
@@ -160,7 +195,8 @@ describe('Customer registration (e2e)', () => {
 
   it(`resends at most ${RESEND_LIMIT} links per hour, always with the same answer`, async () => {
     await register().expect(HttpStatus.ACCEPTED);
-    const resend = () => http().post('/api/customer/auth/verify-email/resend').send({ email: EMAIL }).expect(HttpStatus.ACCEPTED);
+    const resend = () =>
+      http().post('/api/customer/auth/verify-email/resend').set('X-Forwarded-For', OWNER_IP).send({ email: EMAIL }).expect(HttpStatus.ACCEPTED);
     await resend();
     await resend();
     await resend();

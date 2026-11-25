@@ -26,8 +26,29 @@ describe('validateEnvironment — e-mail', () => {
   });
 
   it('accepts the Brevo transport with its key', () => {
-    const env = validateEnvironment({ ...BASE, NODE_ENV: 'production', EMAIL_TRANSPORT: 'brevo', BREVO_API_KEY: 'xkeysib-1' });
+    const env = validateEnvironment({
+      ...BASE,
+      NODE_ENV: 'production',
+      EMAIL_TRANSPORT: 'brevo',
+      BREVO_API_KEY: 'xkeysib-1',
+      PUBLIC_WEB_URL: 'https://shop.example.dz',
+      PUBLIC_API_URL: 'https://api.example.dz',
+      EMAIL_FROM: 'NUVORA <no-reply@mail.example.dz>',
+    });
     expect(env.EMAIL_TRANSPORT).toBe('brevo');
+  });
+
+  it('refuses localhost links and sender in production', () => {
+    const production = { ...BASE, NODE_ENV: 'production', EMAIL_TRANSPORT: 'brevo', BREVO_API_KEY: 'xkeysib-1' };
+    expect(() => validateEnvironment(production)).toThrow('PUBLIC_WEB_URL');
+    expect(() =>
+      validateEnvironment({
+        ...production,
+        PUBLIC_WEB_URL: 'https://shop.example.dz',
+        PUBLIC_API_URL: 'https://api.example.dz',
+        EMAIL_FROM: 'NUVORA <no-reply@mail.example.dz>',
+      }),
+    ).not.toThrow();
   });
 
   it('refuses an unknown transport', () => {

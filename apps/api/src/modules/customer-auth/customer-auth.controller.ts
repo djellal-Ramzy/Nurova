@@ -28,6 +28,7 @@ import { CustomerRegistrationService } from './customer-registration.service.js'
 import { CustomerCredentialsService } from './customer-credentials.service.js';
 import {
   ForgotPasswordDto,
+  LinkTokenDto,
   RegisterCustomerDto,
   ResendVerificationDto,
   ResetPasswordDto,
@@ -121,8 +122,8 @@ export class CustomerAuthController {
   @AuthRateLimited()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'E-mail a password reset link (30 min, single use)' })
-  async forgotPassword(@Body() input: ForgotPasswordDto): Promise<CheckYourEmailResponse> {
-    await this.credentials.forgotPassword(input.email);
+  async forgotPassword(@Body() input: ForgotPasswordDto, @RequestMeta() meta: RequestMetadata): Promise<CheckYourEmailResponse> {
+    await this.credentials.forgotPassword(input.email, meta);
     return CHECK_YOUR_EMAIL;
   }
 
@@ -141,7 +142,7 @@ export class CustomerAuthController {
   @AuthRateLimited()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Confirm a new e-mail address with the link sent to it' })
-  async confirmEmail(@Body() input: VerifyEmailDto, @RequestMeta() meta: RequestMetadata): Promise<void> {
+  async confirmEmail(@Body() input: LinkTokenDto, @RequestMeta() meta: RequestMetadata): Promise<void> {
     await this.credentials.confirmEmailChange(input.token, meta);
   }
 
@@ -151,8 +152,8 @@ export class CustomerAuthController {
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Create a customer account; a verification link is e-mailed' })
   @ApiAcceptedResponse({ description: 'Always the same answer, whether or not the address has an account.' })
-  async register(@Body() input: RegisterCustomerDto): Promise<CheckYourEmailResponse> {
-    await this.registration.register(input);
+  async register(@Body() input: RegisterCustomerDto, @RequestMeta() meta: RequestMetadata): Promise<CheckYourEmailResponse> {
+    await this.registration.register(input, meta);
     return CHECK_YOUR_EMAIL;
   }
 
@@ -168,7 +169,7 @@ export class CustomerAuthController {
     @RequestMeta() meta: RequestMetadata,
     @Res({ passthrough: true }) response: Response,
   ): Promise<CustomerAccessTokenResponse> {
-    const grant = await this.registration.verify(input.token, meta);
+    const grant = await this.registration.verify(input.token, input.password, meta);
     this.cookies.setSessionCookies(response, grant.refreshToken, grant.refreshExpiresAt);
     return grant.body;
   }
@@ -178,8 +179,8 @@ export class CustomerAuthController {
   @AuthRateLimited()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Send the verification link again (at most 3 per hour)' })
-  async resend(@Body() input: ResendVerificationDto): Promise<CheckYourEmailResponse> {
-    await this.registration.resendVerification(input.email);
+  async resend(@Body() input: ResendVerificationDto, @RequestMeta() meta: RequestMetadata): Promise<CheckYourEmailResponse> {
+    await this.registration.resendVerification(input.email, meta);
     return CHECK_YOUR_EMAIL;
   }
 }

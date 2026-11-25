@@ -453,6 +453,8 @@ export const fr = {
       checkBody: 'Si cette adresse peut être utilisée, nous y avons envoyé un lien de confirmation, valable 24 heures.',
     },
     verify: {
+      lead: 'Pour confirmer que c’est bien vous, saisissez le mot de passe choisi à l’inscription.',
+      submit: 'Confirmer mon e-mail',
       title: 'Confirmation de votre e-mail',
       working: 'Confirmation…',
       failed: 'Ce lien ne peut pas être utilisé.',
@@ -516,6 +518,7 @@ export const fr = {
     conflict: "Cette modification entre en conflit avec l'état actuel. Actualisez et réessayez.",
     rateLimited: 'Trop de requêtes. Patientez un instant avant de réessayer.',
     codes: {
+      verification_password_mismatch: 'Ce mot de passe ne correspond pas à l’inscription liée à ce lien. Si vous n’avez pas créé ce compte, inscrivez-vous à nouveau.',
       email_not_verified: 'Confirmez d’abord votre adresse e-mail avec le lien que nous vous avons envoyé.',
       invalid_or_expired_token: 'Ce lien est invalide ou a expiré. Demandez-en un nouveau.',
       onboarding_required: 'Acceptez les conditions pour continuer.',

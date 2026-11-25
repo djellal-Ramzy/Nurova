@@ -20,5 +20,8 @@ process.env.TRUST_PROXY = 'loopback';
 process.env.MAINTENANCE_INTERVAL_MINUTES = '0';
 process.env.EMAIL_DISPATCH_INTERVAL_SECONDS = '0';
 process.env.EMAIL_TRANSPORT = 'log';
+// Google stays off unless a test installs the fake: never the developer's real client from .env.
+process.env.GOOGLE_CLIENT_ID = '';
+process.env.GOOGLE_CLIENT_SECRET = '';
 
 afterAll(disconnectOwnerPrisma);

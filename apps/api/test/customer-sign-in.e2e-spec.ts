@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { AUTH_CSRF_HEADER } from '@nuvora/contracts';
+import { AUTH_CSRF_HEADER, TERMS_VERSION } from '@nuvora/contracts';
 import request from 'supertest';
 import { PasswordHasherService } from '../src/common/security/password-hasher.service.js';
 import { createTestApp, createUser, parseSetCookies, resetDatabase, type TestContext } from './support/harness.js';
@@ -90,6 +90,15 @@ describe('Customer sign-in (e2e)', () => {
     const response = await login(PASSWORD).expect(HttpStatus.FORBIDDEN);
     expect(response.body.code).toBe('email_not_verified');
     expect(await ctx.prisma.customerSession.count()).toBe(0);
+  });
+
+  it('tells a fresh sign-up to confirm the e-mail first, only after the password it chose', async () => {
+    await http()
+      .post('/api/customer/auth/register')
+      .send({ email: EMAIL, password: PASSWORD, fullName: 'Amina', locale: 'ar', marketingOptIn: false, acceptTerms: true, termsVersion: TERMS_VERSION })
+      .expect(HttpStatus.ACCEPTED);
+    await login(WRONG_PASSWORD).expect(HttpStatus.UNAUTHORIZED);
+    expect((await login(PASSWORD).expect(HttpStatus.FORBIDDEN)).body.code).toBe('email_not_verified');
   });
 
   it('gives the same answer for an unknown address and a wrong password', async () => {

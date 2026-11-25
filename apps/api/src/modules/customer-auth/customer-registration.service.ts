@@ -3,6 +3,7 @@ import { CUSTOMER_LOCALES, type CustomerLocale } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import type { RequestMetadata } from '../../common/auth/decorators.js';
 import { MS_PER_DAY, MS_PER_MINUTE } from '../../common/security/auth-settings.js';
+import { clientKeyOf } from '../auth/login-attempts.service.js';
 import { PasswordHasherService } from '../../common/security/password-hasher.service.js';
 import { PasswordPolicyService } from '../../common/security/password-policy.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -22,6 +23,10 @@ const MAX_MAILS_PER_HOUR = 3;
 const TRANSACTION_TIMEOUT_MS = 10_000;
 const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
 const INVALID_LINK = { message: 'This link is invalid or has expired.', code: 'invalid_or_expired_token' } as const;
+const PASSWORD_MISMATCH = {
+  message: 'This password does not match the sign-up this link was sent for.',
+  code: 'verification_password_mismatch',
+} as const;
 const REGISTRATION_ATTEMPT_EVENT = `${EMAIL_EVENT_PREFIX}registration_attempt`;
 
 /** One sign-up, bound to its own verification link and applied only when that link is used. */
@@ -76,7 +81,7 @@ export class CustomerRegistrationService {
     private readonly links: WebLinksService,
   ) {}
 
-  async register(input: RegisterCustomerDto): Promise<void> {
+  async register(input: RegisterCustomerDto, meta: RequestMetadata): Promise<void> {
     this.policy.assertAcceptable(input.password, { email: input.email, fullName: input.fullName });
     // Hashed whatever the outcome, so every branch costs the same time.
     const pending: PendingRegistration = {
@@ -98,10 +103,10 @@ export class CustomerRegistrationService {
       return;
     }
     const accountId = existing?.id ?? (await this.createPlaceholder(input));
-    if (accountId) await this.sendVerification(accountId, input.email, pending);
+    if (accountId) await this.sendVerification(accountId, input.email, pending, clientKeyOf(meta.ipAddress));
   }
 
-  async resendVerification(email: string): Promise<void> {
+  async resendVerification(email: string, meta: RequestMetadata): Promise<void> {
     const account = await this.prisma.customerAccount.findFirst({
       where: { email, deletedAt: null, emailVerifiedAt: null },
       select: {
@@ -115,10 +120,16 @@ export class CustomerRegistrationService {
       },
     });
     const pending = account?.tokens[0]?.pendingRegistration;
-    if (account && isPendingRegistration(pending)) await this.sendVerification(account.id, email, pending);
+    if (account && isPendingRegistration(pending)) await this.sendVerification(account.id, email, pending, clientKeyOf(meta.ipAddress));
   }
 
-  async verify(rawToken: string, meta: RequestMetadata): Promise<CustomerGrant> {
+  /**
+   * The link proves the mailbox; the password proves who chose this sign-up.
+   * Both are needed: a link triggered by someone else (who registered the
+   * address with their own password) cannot verify it for them. A refused
+   * password rolls the transaction back, so the link stays usable.
+   */
+  async verify(rawToken: string, password: string, meta: RequestMetadata): Promise<CustomerGrant> {
     const { accountId, session, email, locale } = await this.prisma.$transaction(async (tx) => {
       const consumed = await this.tokens.consume(rawToken, 'verify_email', tx);
       if (!consumed || !('customerAccountId' in consumed.subject)) throw new BadRequestException(INVALID_LINK);
@@ -129,6 +140,7 @@ export class CustomerRegistrationService {
         select: { id: true, email: true },
       });
       if (!account || !isPendingRegistration(pending)) throw new BadRequestException(INVALID_LINK);
+      if (!(await this.hasher.verify(pending.passwordHash, password))) throw new BadRequestException(PASSWORD_MISMATCH);
 
       const now = new Date();
       await tx.customerAccount.update({
@@ -178,13 +190,17 @@ export class CustomerRegistrationService {
     }
   }
 
-  private async sendVerification(accountId: string, email: string, pending: PendingRegistration): Promise<void> {
-    const since = new Date(Date.now() - SENDING_WINDOW_MS);
-    if ((await this.tokens.recentIssuedCount({ customerAccountId: accountId }, 'verify_email', since)) >= MAX_MAILS_PER_HOUR) {
-      return;
-    }
-    const token = await this.tokens.issue({ customerAccountId: accountId }, 'verify_email', VERIFICATION_TTL_MS, {
+  private async sendVerification(
+    accountId: string,
+    email: string,
+    pending: PendingRegistration,
+    requestedFrom: string,
+  ): Promise<void> {
+    const subject = { customerAccountId: accountId };
+    if (!(await this.tokens.sendingAllowed(subject, 'verify_email', requestedFrom))) return;
+    const token = await this.tokens.issue(subject, 'verify_email', VERIFICATION_TTL_MS, {
       pendingRegistration: pending,
+      requestedFrom,
     });
     await this.email.sendVerification({ email, locale: pending.locale }, this.links.link(pending.locale, 'account/verify', token));
   }

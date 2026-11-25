@@ -590,6 +590,8 @@ export const en = {
       checkBody: 'If this address can be used, we sent a confirmation link to it. It is valid for 24 hours.',
     },
     verify: {
+      lead: 'To confirm it is you, enter the password you chose when signing up.',
+      submit: 'Confirm my email',
       title: 'Confirming your email',
       working: 'Confirming…',
       failed: 'This link cannot be used.',
@@ -654,6 +656,7 @@ export const en = {
     conflict: 'This change conflicts with the current state. Refresh and try again.',
     rateLimited: 'Too many requests. Wait a moment before trying again.',
     codes: {
+      verification_password_mismatch: 'This password does not match the sign-up this link was sent for. If you did not create this account, sign up again.',
       email_not_verified: 'Confirm your email address first: use the link we sent you.',
       invalid_or_expired_token: 'This link is invalid or has expired. Ask for a new one.',
       onboarding_required: 'Accept the terms to continue.',

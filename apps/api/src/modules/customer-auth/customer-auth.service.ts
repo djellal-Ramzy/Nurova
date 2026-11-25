@@ -112,7 +112,11 @@ export class CustomerAuthService {
       throw new HttpException('Too many failed sign-in attempts. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const failure = await this.checkCredentials(account, password);
+    // Before verification the password lives only in the pending sign-up.
+    const candidate = account && !account.passwordHash && !account.emailVerifiedAt
+      ? { ...account, passwordHash: await this.pendingPasswordHash(account.id) }
+      : account;
+    const failure = await this.checkCredentials(candidate, password);
     if (failure || !account) {
       const reason = failure ?? 'unknown_email';
       await this.loginAttempts.settle(reserved.attemptId, 'failure', reason);
@@ -165,6 +169,19 @@ export class CustomerAuthService {
     }
     if (!(await this.hasher.verify(account.passwordHash, password))) return 'bad_password';
     return account.isActive ? null : 'inactive';
+  }
+
+  /** Password of the latest pending sign-up of an unverified account, if a usable link exists. */
+  private async pendingPasswordHash(accountId: string): Promise<string | null> {
+    const token = await this.prisma.accountToken.findFirst({
+      where: { customerAccountId: accountId, purpose: 'verify_email', usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      select: { pendingRegistration: true },
+    });
+    const pending = token?.pendingRegistration;
+    return typeof pending === 'object' && pending !== null && 'passwordHash' in pending && typeof pending.passwordHash === 'string'
+      ? pending.passwordHash
+      : null;
   }
 
   /** Audit rows name the account id, never the e-mail (audit_logs cannot be erased). */

@@ -1,6 +1,7 @@
 import type { CustomerAccessTokenResponse } from '@nuvora/contracts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { sessionStore } from '@/features/auth/session/session-store';
+import { verifyEmail } from './api';
 import { readCustomerCsrfToken } from './session/customer-csrf';
 import {
   customerAuthorizedRequest,
@@ -100,5 +101,18 @@ describe('customer session', () => {
     fakeApi([{ status: HTTP_OK, body: grant('token-1') }]);
     await restoreCustomerSession();
     expect(sessionStore.getSnapshot()).toEqual({ status: 'unknown' });
+  });
+});
+
+describe('e-mail verification', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('sends the link token together with the password chosen at sign-up', async () => {
+    const calls = fakeApi([{ status: HTTP_OK, body: grant('token-1') }]);
+    await verifyEmail('link-token', 'Sunlit-Courtyard-2026!');
+    expect(calls[0]?.url).toContain('/api/customer/auth/verify-email');
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ token: 'link-token', password: 'Sunlit-Courtyard-2026!' });
   });
 });

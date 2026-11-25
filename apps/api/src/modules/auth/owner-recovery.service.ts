@@ -9,13 +9,11 @@ import { AuditService } from '../audit/audit.service.js';
 import { EmailService } from '../email/email.service.js';
 import { WebLinksService } from '../email/web-links.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
+import { clientKeyOf } from './login-attempts.service.js';
 
 const OWNER_ROLE = 'owner';
 const RESET_TTL_MINUTES = 30;
 const RESET_TTL_MS = RESET_TTL_MINUTES * MS_PER_MINUTE;
-const MINUTES_PER_HOUR = 60;
-const SENDING_WINDOW_MS = MINUTES_PER_HOUR * MS_PER_MINUTE;
-const MAX_LINKS_PER_HOUR = 3;
 const TRANSACTION_TIMEOUT_MS = 10_000;
 const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
 const INVALID_LINK = { message: 'This link is invalid or has expired.', code: 'invalid_or_expired_token' } as const;
@@ -46,9 +44,9 @@ export class OwnerRecoveryService {
     const owner = await this.prisma.user.findFirst({ where: { email, ...RECOVERABLE_OWNER }, select: { id: true, locale: true } });
     if (!owner) return;
     const subject = { userId: owner.id };
-    const since = new Date(Date.now() - SENDING_WINDOW_MS);
-    if ((await this.tokens.recentIssuedCount(subject, 'reset_password', since)) >= MAX_LINKS_PER_HOUR) return;
-    const token = await this.tokens.issue(subject, 'reset_password', RESET_TTL_MS);
+    const requestedFrom = clientKeyOf(meta.ipAddress);
+    if (!(await this.tokens.sendingAllowed(subject, 'reset_password', requestedFrom))) return;
+    const token = await this.tokens.issue(subject, 'reset_password', RESET_TTL_MS, { requestedFrom });
     await this.email.sendPasswordReset({ email, locale: owner.locale }, this.links.link(owner.locale, 'staff/reset-password', token));
     await this.audit.recordSafely({
       actorId: owner.id,
@@ -72,6 +70,7 @@ export class OwnerRecoveryService {
       this.policy.assertAcceptable(newPassword, { email: found.email, fullName: found.fullName });
       await tx.user.update({ where: { id: found.id }, data: { passwordHash: await this.hasher.hash(newPassword) } });
       const revoked = await this.sessions.revokeAllForUser(found.id, { reason: 'password_reset' }, tx);
+      await this.tokens.revokeOutstanding({ userId: found.id }, tx);
       await this.audit.record(
         {
           actorId: found.id,

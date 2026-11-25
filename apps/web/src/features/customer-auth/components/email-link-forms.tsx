@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { PasswordInput } from '@/components/forms/password-input';
 import { PasswordPolicyHints } from '@/components/forms/password-policy-hints';
@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { localizePath } from '@/i18n/config';
 import { useI18n } from '@/i18n/i18n-provider';
 import { errorMessage } from '@/lib/error-message';
+import { ApiError } from '@/services/api/api-error';
 import { confirmEmailChange, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from '../api';
 import { createEmailOnlySchema, createResetPasswordSchema, type EmailOnlyValues, type ResetPasswordValues } from '../schemas';
 import { forgetCustomerSession } from '../session/customer-session-store';
@@ -179,32 +180,59 @@ const useTokenAction = (action: (token: string) => Promise<void>): { status: 'wo
   return token ? state : { status: 'failed', error: t.customer.reset.missingToken };
 };
 
+/**
+ * The link proves the mailbox; the password chosen at sign-up proves who
+ * signed up. Nothing is sent until the person submits: a mail scanner that
+ * opens the link cannot use it.
+ */
 export const VerifyEmail = (): ReactNode => {
   const { locale, t } = useI18n();
   const router = useRouter();
   const copy = t.customer.verify;
-  const verify = useMemo(
-    () => async (token: string) => {
-      await verifyEmail(token);
-      router.replace(localizePath(locale, '/account'));
-    },
-    [locale, router],
-  );
-  const { status, error } = useTokenAction(verify);
+  const token = useSearchParams().get('token');
+  const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [linkUnusable, setLinkUnusable] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  if (status === 'working') {
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (!token || !password) return;
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await verifyEmail(token, password);
+      router.replace(localizePath(locale, '/account'));
+    } catch (error: unknown) {
+      setFormError(errorMessage(error, t.errors));
+      // A wrong password keeps the link usable; anything else means it is spent.
+      setLinkUnusable(!(error instanceof ApiError && error.code === 'verification_password_mismatch'));
+      setSubmitting(false);
+    }
+  };
+
+  if (!token || linkUnusable) {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner /> {copy.working}
-      </p>
+      <div className="flex flex-col gap-6">
+        <FormMessage tone="error">{formError ?? copy.failed}</FormMessage>
+        <p className="text-sm text-muted-foreground">{copy.resendPrompt}</p>
+        <EmailRequestForm submitLabel={t.customer.signIn.resend} sentMessage={t.customer.signIn.resent} send={resendVerification} />
+      </div>
     );
   }
   return (
-    <div className="flex flex-col gap-6">
-      <FormMessage tone="error">{error ?? copy.failed}</FormMessage>
-      <p className="text-sm text-muted-foreground">{copy.resendPrompt}</p>
-      <EmailRequestForm submitLabel={t.customer.signIn.resend} sentMessage={t.customer.signIn.resent} send={resendVerification} />
-    </div>
+    <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-6">
+      <p className="text-sm text-muted-foreground">{copy.lead}</p>
+      {formError ? <FormMessage tone="error">{formError}</FormMessage> : null}
+      <Field>
+        <FieldLabel htmlFor="verify-password">{t.customer.signIn.password}</FieldLabel>
+        <PasswordInput id="verify-password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      </Field>
+      <Button type="submit" size="lg" disabled={submitting || !password}>
+        {submitting ? <Spinner data-icon="inline-start" /> : null}
+        {copy.submit}
+      </Button>
+    </form>
   );
 };
 

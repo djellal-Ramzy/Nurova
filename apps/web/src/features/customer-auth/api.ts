@@ -20,10 +20,14 @@ export const registerCustomer = (input: RegisterCustomerRequest): Promise<CheckY
 export const resendVerification = (email: string): Promise<CheckYourEmailResponse> =>
   httpRequest('/customer/auth/verify-email/resend', { method: 'POST', body: { email } });
 
-/** Confirms the address and signs the customer in. */
-export const verifyEmail = async (token: string): Promise<CustomerProfileResponse> =>
+/** Confirms the address with the link and the password chosen at sign-up, and signs the customer in. */
+export const verifyEmail = async (token: string, password: string): Promise<CustomerProfileResponse> =>
   applyCustomerGrant(
-    await httpRequest<CustomerAccessTokenResponse>('/customer/auth/verify-email', { method: 'POST', body: { token }, withCredentials: true }),
+    await httpRequest<CustomerAccessTokenResponse>('/customer/auth/verify-email', {
+      method: 'POST',
+      body: { token, password },
+      withCredentials: true,
+    }),
   );
 
 export const requestPasswordReset = (email: string): Promise<CheckYourEmailResponse> =>

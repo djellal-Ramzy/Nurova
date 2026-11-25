@@ -18,6 +18,16 @@ export type ConsumedToken = {
 type Writer = Pick<Prisma.TransactionClient, 'accountToken'>;
 
 const TOKEN_BYTES = 32;
+const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+const SENDING_WINDOW_MS = MINUTES_PER_HOUR * MS_PER_MINUTE;
+/** Links one requester (IP, IPv6 /64) may get for one account and purpose per hour. */
+const MAX_PER_REQUESTER_PER_HOUR = 3;
+/**
+ * Ceiling per account and purpose, all requesters together: bounds mailbox
+ * flooding, and is high enough that one requester cannot use it up alone.
+ */
+const MAX_PER_SUBJECT_PER_HOUR = 10;
 
 const hashOf = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
@@ -44,7 +54,7 @@ export class AccountTokensService {
     subject: TokenSubject,
     purpose: TokenPurpose,
     ttlMs: number,
-    options: { newEmail?: string; pendingRegistration?: Prisma.InputJsonValue; tx?: Writer } = {},
+    options: { newEmail?: string; pendingRegistration?: Prisma.InputJsonValue; requestedFrom?: string; tx?: Writer } = {},
   ): Promise<string> {
     const writer = options.tx ?? this.prisma;
     const now = new Date();
@@ -59,6 +69,7 @@ export class AccountTokensService {
         purpose,
         tokenHash: hashOf(raw),
         newEmail: options.newEmail ?? null,
+        requestedFrom: options.requestedFrom ?? null,
         ...(options.pendingRegistration === undefined ? {} : { pendingRegistration: options.pendingRegistration }),
         expiresAt: new Date(now.getTime() + ttlMs),
       },
@@ -86,10 +97,28 @@ export class AccountTokensService {
     return { subject: subjectOf(row), newEmail: row.newEmail, pendingRegistration: row.pendingRegistration };
   }
 
-  /** For per-address sending limits (e.g. 3 verification mails per hour). */
-  async recentIssuedCount(subject: TokenSubject, purpose: TokenPurpose, since: Date): Promise<number> {
+  /** Links issued since `since`, optionally only those one requester asked for. */
+  async recentIssuedCount(subject: TokenSubject, purpose: TokenPurpose, since: Date, requestedFrom?: string): Promise<number> {
     return this.prisma.accountToken.count({
-      where: { ...subjectColumns(subject), purpose, createdAt: { gte: since } },
+      where: { ...subjectColumns(subject), purpose, createdAt: { gte: since }, ...(requestedFrom ? { requestedFrom } : {}) },
     });
+  }
+
+  /**
+   * Sending limits: 3 links per hour per requester, 10 per hour in all. A
+   * requester that used up its own share cannot block someone else's mail.
+   */
+  async sendingAllowed(subject: TokenSubject, purpose: TokenPurpose, requestedFrom: string): Promise<boolean> {
+    const since = new Date(Date.now() - SENDING_WINDOW_MS);
+    const [mine, all] = await Promise.all([
+      this.recentIssuedCount(subject, purpose, since, requestedFrom),
+      this.recentIssuedCount(subject, purpose, since),
+    ]);
+    return mine < MAX_PER_REQUESTER_PER_HOUR && all < MAX_PER_SUBJECT_PER_HOUR;
+  }
+
+  /** Every link still pending for this subject dies: after a password reset, change or e-mail change. */
+  async revokeOutstanding(subject: TokenSubject, tx: Writer): Promise<void> {
+    await tx.accountToken.updateMany({ where: { ...subjectColumns(subject), usedAt: null }, data: { usedAt: new Date() } });
   }
 }

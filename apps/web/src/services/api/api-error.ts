@@ -15,6 +15,7 @@ export const API_ERROR_CODES = [
   'recent_sign_in_required',
   'already_verified',
   'invalid_unsubscribe_link',
+  'verification_password_mismatch',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

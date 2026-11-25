@@ -10,14 +10,12 @@ import { AccountTokensService } from '../account-tokens/account-tokens.service.j
 import { AuditService, type AuditAction } from '../audit/audit.service.js';
 import { EmailService } from '../email/email.service.js';
 import { WebLinksService } from '../email/web-links.service.js';
+import { clientKeyOf } from '../auth/login-attempts.service.js';
 import { CustomerSessionsService } from './customer-sessions.service.js';
 
 const RESET_TTL_MINUTES = 30;
 const RESET_TTL_MS = RESET_TTL_MINUTES * MS_PER_MINUTE;
 const EMAIL_CHANGE_TTL_MS = MS_PER_DAY;
-const MINUTES_PER_HOUR = 60;
-const SENDING_WINDOW_MS = MINUTES_PER_HOUR * MS_PER_MINUTE;
-const MAX_MAILS_PER_HOUR = 3;
 const TRANSACTION_TIMEOUT_MS = 10_000;
 const TRANSACTION_OPTIONS = { timeout: TRANSACTION_TIMEOUT_MS } as const;
 const INVALID_LINK = { message: 'This link is invalid or has expired.', code: 'invalid_or_expired_token' } as const;
@@ -47,16 +45,16 @@ export class CustomerCredentialsService {
     private readonly audit: AuditService,
   ) {}
 
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string, meta: RequestMetadata): Promise<void> {
     const account = await this.prisma.customerAccount.findFirst({
       where: { email, deletedAt: null, isActive: true },
       select: { id: true, locale: true },
     });
     if (!account) return;
     const subject = { customerAccountId: account.id };
-    const since = new Date(Date.now() - SENDING_WINDOW_MS);
-    if ((await this.tokens.recentIssuedCount(subject, 'reset_password', since)) >= MAX_MAILS_PER_HOUR) return;
-    const token = await this.tokens.issue(subject, 'reset_password', RESET_TTL_MS);
+    const requestedFrom = clientKeyOf(meta.ipAddress);
+    if (!(await this.tokens.sendingAllowed(subject, 'reset_password', requestedFrom))) return;
+    const token = await this.tokens.issue(subject, 'reset_password', RESET_TTL_MS, { requestedFrom });
     await this.email.sendPasswordReset({ email, locale: account.locale }, this.links.link(account.locale, 'reset-password', token));
   }
 
@@ -76,6 +74,8 @@ export class CustomerCredentialsService {
         data: { passwordHash: await this.hasher.hash(newPassword), emailVerifiedAt: found.emailVerifiedAt ?? new Date() },
       });
       await this.sessions.revokeAllForAccount(found.id, { reason: 'password_reset' }, tx);
+      // A pending e-mail change (perhaps an intruder's) must not outlive the reset.
+      await this.tokens.revokeOutstanding({ customerAccountId: found.id }, tx);
       await this.record('customer.password_reset', found.id, meta, tx);
       return found;
     }, TRANSACTION_OPTIONS);
@@ -97,6 +97,7 @@ export class CustomerCredentialsService {
         { exceptSessionId: customer.sessionId, reason: 'password_changed' },
         tx,
       );
+      await this.tokens.revokeOutstanding({ customerAccountId: customer.id }, tx);
       await this.record('customer.password_changed', customer.id, meta, tx);
     }, TRANSACTION_OPTIONS);
     await this.email.sendSecurityNotice({ email: account.email, locale: account.locale }, 'password_changed');
@@ -126,6 +127,7 @@ export class CustomerCredentialsService {
       if (!account) throw new BadRequestException(INVALID_LINK);
       await this.updateEmail(tx, account.id, consumed.newEmail);
       await this.sessions.revokeAllForAccount(account.id, { reason: 'email_changed' }, tx);
+      await this.tokens.revokeOutstanding({ customerAccountId: account.id }, tx);
       await this.record('customer.email_changed', account.id, meta, tx);
       return account;
     }, TRANSACTION_OPTIONS);

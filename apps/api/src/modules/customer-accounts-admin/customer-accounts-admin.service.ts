@@ -112,7 +112,7 @@ export class CustomerAccountsAdminService {
   async resendVerification(actor: AuthenticatedUser, id: string, meta: RequestMetadata): Promise<void> {
     const account = await this.requireLive(id);
     if (account.emailVerifiedAt) throw new ConflictException({ message: 'This address is already verified', code: 'already_verified' });
-    await this.registration.resendVerification(account.email);
+    await this.registration.resendVerification(account.email, meta);
     await this.audit.recordSafely({
       actorId: actor.id,
       action: 'customer.verification_resent',
