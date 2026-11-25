@@ -83,3 +83,30 @@ export type CustomerOrdersPage = {
   pageSize: number;
   total: number;
 };
+
+/** A customer account as staff see it in the back office. */
+export type CustomerAccountSummary = {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerified: boolean;
+  isActive: boolean;
+  marketingEmailOptIn: boolean;
+  hasGoogle: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+};
+
+export type CustomerAccountDetail = CustomerAccountSummary & {
+  phone: string | null;
+  locale: string;
+  hasPassword: boolean;
+  activeSessions: number;
+};
+
+export type CustomerAccountsPage = {
+  items: CustomerAccountSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+};

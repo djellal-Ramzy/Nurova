@@ -17,6 +17,7 @@ import { AccountTokensModule } from './modules/account-tokens/account-tokens.mod
 import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module.js';
 import { CustomerAccountModule } from './modules/customer-account/customer-account.module.js';
 import { GoogleModule } from './modules/google/google.module.js';
+import { CustomerAccountsAdminModule } from './modules/customer-accounts-admin/customer-accounts-admin.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -48,6 +49,7 @@ import { UsersModule } from './modules/users/users.module.js';
     CustomerAuthModule,
     CustomerAccountModule,
     GoogleModule,
+    CustomerAccountsAdminModule,
     ProductsModule,
   ],
   controllers: [AppController],

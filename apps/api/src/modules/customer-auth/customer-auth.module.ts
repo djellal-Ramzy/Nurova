@@ -36,6 +36,12 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
     CustomerCsrfGuard,
     { provide: APP_GUARD, useClass: CustomerAccessTokenGuard },
   ],
-  exports: [CustomerAccessTokenService, CustomerSessionsService, CustomerAuthCookies, CustomerGrantsService],
+  exports: [
+    CustomerAccessTokenService,
+    CustomerSessionsService,
+    CustomerAuthCookies,
+    CustomerGrantsService,
+    CustomerRegistrationService,
+  ],
 })
 export class CustomerAuthModule {}
