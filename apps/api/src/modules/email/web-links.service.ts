@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { ValidatedEnvironment } from '../../config/env.config.js';
 import { resolveEmailLocale } from './templates/render.js';
 
-/** Web pages that e-mail links open: storefront account pages and the back-office reset page. */
-export type WebLinkPage = 'account/verify' | 'reset-password' | 'account/confirm-email' | 'admin/reset-password';
+/** Web pages that e-mail links open: storefront account pages and the staff (owner) reset page, outside the back-office sign-in gate. */
+export type WebLinkPage = 'account/verify' | 'reset-password' | 'account/confirm-email' | 'staff/reset-password';
 
 /** Builds the links e-mails carry: PUBLIC_WEB_URL/<locale>/<page>?token=…. */
 @Injectable()

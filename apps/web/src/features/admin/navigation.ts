@@ -14,6 +14,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   ShoppingCartIcon,
+  SmileIcon,
   StarIcon,
   TicketPercentIcon,
   TruckIcon,
@@ -44,6 +45,13 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'overview', path: '', icon: LayoutDashboardIcon, label: (c) => c.nav.overview, permissions: [] },
   { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
   { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
+  {
+    key: 'customerAccounts',
+    path: '/customer-accounts',
+    icon: SmileIcon,
+    label: (c) => c.nav.customerAccounts,
+    permissions: ['customers.read'],
+  },
 ];
 
 export const ACCOUNT_NAV: AdminNavItem = {

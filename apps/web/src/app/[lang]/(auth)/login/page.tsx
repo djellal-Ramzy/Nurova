@@ -65,7 +65,12 @@ export default async function LoginPage(props: LocaleParams): Promise<ReactNode>
               <LoginForm />
             </Suspense>
           </div>
-          <p className="mt-6 text-sm text-muted-foreground">{t.auth.noSelfSignup}</p>
+          <p className="mt-6 text-sm text-muted-foreground">
+            <Link href={localizePath(locale, '/staff/forgot-password')} className="underline underline-offset-4 hover:text-foreground">
+              {t.auth.forgotLink}
+            </Link>
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t.auth.noSelfSignup}</p>
         </div>
       </main>
     </div>

@@ -36,12 +36,12 @@ describe('Owner password reset by e-mail (e2e)', () => {
     return new URL(ctx.mail.linkIn(mails.at(-1))).searchParams.get('token') ?? '';
   };
 
-  it('mails the owner a link to the back-office reset page', async () => {
+  it('mails the owner a link to the staff reset page (outside the sign-in gate)', async () => {
     await createUser(ctx.prisma, { roleKey: 'owner', email: OWNER_EMAIL });
     const response = await forgot(OWNER_EMAIL).expect(HttpStatus.ACCEPTED);
     expect(response.body).toEqual({ status: 'check_your_email' });
     const [mail] = await mailsTo(OWNER_EMAIL);
-    expect(ctx.mail.linkIn(mail)).toContain('/admin/reset-password?token=');
+    expect(ctx.mail.linkIn(mail)).toContain('/staff/reset-password?token=');
   });
 
   it('gives everyone else the same answer and no e-mail', async () => {

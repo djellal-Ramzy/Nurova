@@ -20,7 +20,7 @@ import { forgetCustomerSession } from '../session/customer-session-store';
 import { FormMessage } from './customer-auth-shell';
 
 /** One e-mail field and a submit button; shows `sentMessage` once the API answered. */
-const EmailRequestForm = ({
+export const EmailRequestForm = ({
   submitLabel,
   sentMessage,
   send,
@@ -74,7 +74,20 @@ export const ForgotPasswordForm = (): ReactNode => {
   return <EmailRequestForm submitLabel={copy.submit} sentMessage={`${copy.sentTitle}. ${copy.sentBody}`} send={requestPasswordReset} />;
 };
 
-export const ResetPasswordForm = (): ReactNode => {
+type ResetPasswordFormProps = {
+  /** Customer reset by default; the staff page passes the owner endpoint and its own copy. */
+  reset?: (token: string, newPassword: string) => Promise<void>;
+  signInPath?: string;
+  submitLabel?: string;
+  doneMessage?: string;
+};
+
+export const ResetPasswordForm = ({
+  reset = resetPassword,
+  signInPath = '/sign-in',
+  submitLabel,
+  doneMessage,
+}: ResetPasswordFormProps = {}): ReactNode => {
   const { locale, t } = useI18n();
   const copy = t.customer.reset;
   const token = useSearchParams().get('token');
@@ -88,7 +101,7 @@ export const ResetPasswordForm = (): ReactNode => {
     if (!token) return;
     setFormError(null);
     try {
-      await resetPassword(token, values.newPassword);
+      await reset(token, values.newPassword);
       // Every session ended server-side, this browser's included.
       forgetCustomerSession('signed-out');
       setDone(true);
@@ -101,8 +114,8 @@ export const ResetPasswordForm = (): ReactNode => {
   if (done) {
     return (
       <div className="flex flex-col gap-4">
-        <FormMessage tone="info">{copy.done}</FormMessage>
-        <Link href={localizePath(locale, '/sign-in')} className="text-sm underline underline-offset-4">{t.customer.signIn.title}</Link>
+        <FormMessage tone="info">{doneMessage ?? copy.done}</FormMessage>
+        <Link href={localizePath(locale, signInPath)} className="text-sm underline underline-offset-4">{t.customer.signIn.title}</Link>
       </div>
     );
   }
@@ -136,7 +149,7 @@ export const ResetPasswordForm = (): ReactNode => {
       </FieldGroup>
       <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? <Spinner data-icon="inline-start" /> : null}
-        {copy.submit}
+        {submitLabel ?? copy.submit}
       </Button>
     </form>
   );

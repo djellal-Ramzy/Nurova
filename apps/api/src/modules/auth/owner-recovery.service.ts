@@ -49,7 +49,7 @@ export class OwnerRecoveryService {
     const since = new Date(Date.now() - SENDING_WINDOW_MS);
     if ((await this.tokens.recentIssuedCount(subject, 'reset_password', since)) >= MAX_LINKS_PER_HOUR) return;
     const token = await this.tokens.issue(subject, 'reset_password', RESET_TTL_MS);
-    await this.email.sendPasswordReset({ email, locale: owner.locale }, this.links.link(owner.locale, 'admin/reset-password', token));
+    await this.email.sendPasswordReset({ email, locale: owner.locale }, this.links.link(owner.locale, 'staff/reset-password', token));
     await this.audit.recordSafely({
       actorId: owner.id,
       action: 'auth.password_reset_requested',
