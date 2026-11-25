@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
 import { EmailModule } from './modules/email/email.module.js';
+import { AccountTokensModule } from './modules/account-tokens/account-tokens.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -39,6 +40,7 @@ import { UsersModule } from './modules/users/users.module.js';
     HealthModule,
     MaintenanceModule,
     EmailModule,
+    AccountTokensModule,
     ProductsModule,
   ],
   controllers: [AppController],
