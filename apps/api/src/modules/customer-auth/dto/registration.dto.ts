@@ -80,3 +80,27 @@ export class ResendVerificationDto {
   @MaxLength(MAX_EMAIL_LENGTH)
   email: string;
 }
+
+export class ForgotPasswordDto extends ResendVerificationDto {}
+
+export class ResetPasswordDto extends VerifyEmailDto {
+  @ApiProperty({ format: 'password', description: 'Must satisfy the password policy.' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_PASSWORD_INPUT_LENGTH)
+  newPassword: string;
+}
+
+export class ChangeEmailDto {
+  @ApiProperty({ example: 'amina.new@example.dz' })
+  @NormalizeEmail()
+  @IsEmail()
+  @MaxLength(MAX_EMAIL_LENGTH)
+  newEmail: string;
+
+  @ApiProperty({ format: 'password' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_PASSWORD_INPUT_LENGTH)
+  password: string;
+}

@@ -24,7 +24,14 @@ import { LoginDto } from '../auth/dto/auth.dto.js';
 import { CustomerAuthService } from './customer-auth.service.js';
 import { CustomerAuthCookies } from './customer-auth-cookies.js';
 import { CustomerRegistrationService } from './customer-registration.service.js';
-import { RegisterCustomerDto, ResendVerificationDto, VerifyEmailDto } from './dto/registration.dto.js';
+import { CustomerCredentialsService } from './customer-credentials.service.js';
+import {
+  ForgotPasswordDto,
+  RegisterCustomerDto,
+  ResendVerificationDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/registration.dto.js';
 import { CustomerCsrfGuard } from './guards/customer-csrf.guard.js';
 
 const CHECK_YOUR_EMAIL: CheckYourEmailResponse = { status: 'check_your_email' };
@@ -35,6 +42,7 @@ export class CustomerAuthController {
   constructor(
     private readonly registration: CustomerRegistrationService,
     private readonly auth: CustomerAuthService,
+    private readonly credentials: CustomerCredentialsService,
     private readonly cookies: CustomerAuthCookies,
   ) {}
 
@@ -104,6 +112,35 @@ export class CustomerAuthController {
   ): Promise<void> {
     await this.auth.logoutAll(customer, meta);
     this.cookies.clearSessionCookies(response);
+  }
+
+  @Post('password/forgot')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: 'E-mail a password reset link (30 min, single use)' })
+  async forgotPassword(@Body() input: ForgotPasswordDto): Promise<CheckYourEmailResponse> {
+    await this.credentials.forgotPassword(input.email);
+    return CHECK_YOUR_EMAIL;
+  }
+
+  @Post('password/reset')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Set a new password with the reset link; signs out every device' })
+  @ApiBadRequestResponse({ description: 'Invalid or expired link, or a password the policy refuses.' })
+  async resetPassword(@Body() input: ResetPasswordDto, @RequestMeta() meta: RequestMetadata): Promise<void> {
+    await this.credentials.resetPassword(input.token, input.newPassword, meta);
+  }
+
+  @Post('email/confirm')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Confirm a new e-mail address with the link sent to it' })
+  async confirmEmail(@Body() input: VerifyEmailDto, @RequestMeta() meta: RequestMetadata): Promise<void> {
+    await this.credentials.confirmEmailChange(input.token, meta);
   }
 
   @Post('register')

@@ -1,17 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { CUSTOMER_LOCALES, type CustomerLocale } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import type { RequestMetadata } from '../../common/auth/decorators.js';
 import { MS_PER_DAY, MS_PER_MINUTE } from '../../common/security/auth-settings.js';
 import { PasswordHasherService } from '../../common/security/password-hasher.service.js';
 import { PasswordPolicyService } from '../../common/security/password-policy.service.js';
-import type { ValidatedEnvironment } from '../../config/env.config.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AccountTokensService } from '../account-tokens/account-tokens.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { EMAIL_CHANNEL, EMAIL_EVENT_PREFIX, EmailService } from '../email/email.service.js';
 import { CustomerGrantsService, type CustomerGrant } from './customer-grants.service.js';
+import { CustomerLinksService } from './customer-links.service.js';
 import { CustomerSessionsService } from './customer-sessions.service.js';
 import type { RegisterCustomerDto } from './dto/registration.dto.js';
 
@@ -74,7 +73,7 @@ export class CustomerRegistrationService {
     private readonly sessions: CustomerSessionsService,
     private readonly grants: CustomerGrantsService,
     private readonly audit: AuditService,
-    private readonly config: ConfigService<ValidatedEnvironment, true>,
+    private readonly links: CustomerLinksService,
   ) {}
 
   async register(input: RegisterCustomerDto): Promise<void> {
@@ -187,7 +186,7 @@ export class CustomerRegistrationService {
     const token = await this.tokens.issue({ customerAccountId: accountId }, 'verify_email', VERIFICATION_TTL_MS, {
       pendingRegistration: pending,
     });
-    await this.email.sendVerification({ email, locale: pending.locale }, this.link(pending.locale, 'account/verify', token));
+    await this.email.sendVerification({ email, locale: pending.locale }, this.links.link(pending.locale, 'account/verify', token));
   }
 
   /** "Someone tried to register with your address", at most a few times per hour. */
@@ -201,10 +200,5 @@ export class CustomerRegistrationService {
       },
     });
     if (sent < MAX_MAILS_PER_HOUR) await this.email.sendSecurityNotice({ email, locale }, 'registration_attempt');
-  }
-
-  private link(locale: CustomerLocale, path: string, token: string): string {
-    const base = this.config.get('PUBLIC_WEB_URL', { infer: true });
-    return `${base}/${locale}/${path}?token=${encodeURIComponent(token)}`;
   }
 }
