@@ -21,7 +21,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
  */
 
 /** Tables whose rows are history: insert and read only. */
-export const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history'] as const;
+export const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history', 'account_consents'] as const;
 
 const MIGRATIONS_TABLE = '_prisma_migrations';
 const DEFAULT_APP_ROLE = 'nuvora_app';

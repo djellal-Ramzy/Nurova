@@ -70,9 +70,10 @@ export const resetDatabase = async (_appClient?: PrismaService): Promise<void> =
     );
   await prisma.$transaction([
     ...toggle('DISABLE'),
-    // CASCADE also empties tables that reference users (stock_movements, order_status_history).
+    // CASCADE also empties what references users or customer accounts (stock movements, order history,
+    // customer sessions, addresses, consents, account tokens, orders).
     prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions, customer_accounts RESTART IDENTITY CASCADE',
     ),
     ...toggle('ENABLE'),
   ]);
@@ -80,7 +81,7 @@ export const resetDatabase = async (_appClient?: PrismaService): Promise<void> =
 };
 
 /** Tables guarded against TRUNCATE by migration 0003. */
-const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history'] as const;
+const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history', 'account_consents'] as const;
 
 const passwordHashCache = new Map<string, Promise<string>>();
 const hashOnce = async (password: string): Promise<string> => {

@@ -2,9 +2,12 @@ import { provisionAppRole } from '@nuvora/database';
 import { createTestApp, ownerPrisma, resetDatabase, type TestContext } from './support/harness.js';
 import { TEST_APP_ROLE } from './support/test-database-url.js';
 
-const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history'] as const;
+const APPEND_ONLY_TABLES = ['audit_logs', 'stock_movements', 'order_status_history', 'account_consents'] as const;
+const CUSTOMER_TABLES = ['customer_accounts', 'customer_sessions', 'account_addresses', 'account_consents', 'account_tokens'] as const;
 /** SQLSTATE insufficient_privilege: covers "permission denied" and "must be owner", whatever the server language. */
 const INSUFFICIENT_PRIVILEGE = '42501';
+/** SQLSTATE unique_violation. */
+const UNIQUE_VIOLATION = '23505';
 const MIGRATIONS_TABLE = '_prisma_migrations';
 /** Throwaway role for the provisioning guards; dropped around each test. */
 const PROBE_ROLE = 'nuvora_probe_role';
@@ -32,6 +35,33 @@ describe('Database hardening (e2e)', () => {
     it('runs every connection in UTC (migration 0007)', async () => {
       const [setting] = await ctx.prisma.$queryRaw<Array<{ timezone: string }>>`SELECT current_setting('TimeZone') AS timezone`;
       expect(setting?.timezone).toBe('UTC');
+    });
+  });
+
+  describe('customer accounts', () => {
+    const insertAccount = (email: string, deleted: boolean) =>
+      ctx.prisma.$executeRaw`
+        INSERT INTO customer_accounts (email, full_name, updated_at, deleted_at)
+        VALUES (${email}, 'Test', now(), ${deleted ? new Date() : null})`;
+
+    it('has every customer table', async () => {
+      const rows = await ctx.prisma.$queryRaw<Array<{ name: string }>>`
+        SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`;
+      const names = rows.map(({ name }) => name);
+      expect(CUSTOMER_TABLES.filter((table) => !names.includes(table))).toEqual([]);
+    });
+
+    it('refuses two live accounts with one e-mail, but a deleted one frees it', async () => {
+      await insertAccount('twin@example.test', true);
+      await insertAccount('twin@example.test', false);
+      await expect(insertAccount('twin@example.test', false)).rejects.toThrow(UNIQUE_VIOLATION);
+    });
+
+    it('links an order to the account that placed it', async () => {
+      const [column] = await ctx.prisma.$queryRaw<Array<{ nullable: string }>>`
+        SELECT is_nullable AS nullable FROM information_schema.columns
+         WHERE table_name = 'orders' AND column_name = 'customer_account_id'`;
+      expect(column?.nullable).toBe('YES');
     });
   });
 

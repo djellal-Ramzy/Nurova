@@ -60,6 +60,7 @@ model User {
   reviewsModerated     Review[]
   adminNotifications   AdminNotification[]
   returnsProcessed     Return[]
+  accountTokens        AccountToken[]
 
   @@index([roleId])
   @@map("users")
@@ -139,6 +140,126 @@ model AuthAttempt {
   @@map("auth_attempts")
 }
 
+// =====================================================================
+//  COMPTES CLIENTS (phase 2)
+//  Distincts des `customers` (clés par téléphone, commandes invitées) :
+//  un compte = une adresse e-mail vérifiée. Aucun lien vers `customers`
+//  tant que le téléphone n'est pas vérifié (phase ultérieure, SMS).
+// =====================================================================
+
+/// Compte client. E-mail unique parmi les comptes non supprimés (index
+/// partiel, migration 0008). Mot de passe absent pour un compte Google seul.
+model CustomerAccount {
+  id                    String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  email                 String // normalisé (trim + minuscules)
+  emailVerifiedAt       DateTime? @map("email_verified_at")
+  passwordHash          String?   @map("password_hash")
+  fullName              String    @map("full_name")
+  phoneE164             String?   @map("phone_e164") // non vérifié : préremplissage seulement
+  locale                String    @default("ar") // ar | fr | en (CHECK)
+  marketingEmailOptIn   Boolean   @default(false) @map("marketing_email_opt_in")
+  marketingOptInAt      DateTime? @map("marketing_opt_in_at")
+  termsVersion          String?   @map("terms_version")
+  termsAcceptedAt       DateTime? @map("terms_accepted_at")
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") // null = écran d'accueil Google à compléter
+  isActive              Boolean   @default(true) @map("is_active")
+  lastLoginAt           DateTime? @map("last_login_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  deletedAt             DateTime? @map("deleted_at") // anonymisé
+
+  sessions  CustomerSession[]
+  addresses AccountAddress[]
+  consents  AccountConsent[]
+  tokens    AccountToken[]
+  orders    Order[]
+
+  @@index([email])
+  @@index([emailVerifiedAt, createdAt])
+  @@map("customer_accounts")
+}
+
+/// Sessions clients : mêmes règles que `sessions` (staff), audience séparée.
+model CustomerSession {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  refreshTokenHash  String          @unique @map("refresh_token_hash")
+  userAgent         String?         @map("user_agent")
+  ipAddress         String?         @map("ip_address")
+  expiresAt         DateTime        @map("expires_at")
+  revokedAt         DateTime?       @map("revoked_at")
+  revokedReason     String?         @map("revoked_reason")
+  lastUsedAt        DateTime?       @map("last_used_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([customerAccountId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("customer_sessions")
+}
+
+/// Adresses enregistrées d'un compte (une seule par défaut : index partiel).
+model AccountAddress {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  wilayaId          Int             @map("wilaya_id")
+  wilaya            Wilaya          @relation(fields: [wilayaId], references: [id])
+  communeId         Int?            @map("commune_id")
+  commune           Commune?        @relation(fields: [communeId], references: [id])
+  addressLine       String?         @map("address_line")
+  landmark          String?
+  isDefault         Boolean         @default(false) @map("is_default")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@index([customerAccountId])
+  @@index([wilayaId])
+  @@index([communeId])
+  @@map("account_addresses")
+}
+
+/// Historique append-only des consentements (preuve) ; l'état courant est
+/// sur le compte. Écrit à la vérification de l'e-mail, jamais avant.
+model AccountConsent {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id])
+  kind              String // marketing_email | terms (CHECK)
+  granted           Boolean
+  policyVersion     String?         @map("policy_version")
+  source            String // signup | google_signup | account | unsubscribe_link | account_deleted
+  ipHash            String?         @map("ip_hash")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([customerAccountId, createdAt])
+  @@map("account_consents")
+}
+
+/// Jetons à usage unique envoyés par e-mail. Seul le hash SHA-256 est stocké.
+/// Sujet : un compte client, ou un utilisateur (réinitialisation du
+/// propriétaire) — exactement un des deux (CHECK).
+model AccountToken {
+  id                String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  purpose           String // verify_email | reset_password | change_email (CHECK)
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  userId            String?          @map("user_id") @db.Uuid
+  user              User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String           @unique @map("token_hash")
+  newEmail          String?          @map("new_email")
+  expiresAt         DateTime         @map("expires_at")
+  usedAt            DateTime?        @map("used_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  @@index([customerAccountId, purpose])
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
 /// Journal d'audit immuable (append-only ; aucune mise à jour applicative).
 model AuditLog {
   id         BigInt   @id @default(autoincrement())
@@ -212,6 +333,7 @@ model Wilaya {
 
   communes         Commune[]
   addresses        CustomerAddress[]
+  accountAddresses AccountAddress[]
   orders           Order[]
   shippingRates    ShippingRate[]
   shippingRules    ShippingRule[]
@@ -232,6 +354,7 @@ model Commune {
   isActive   Boolean @default(true) @map("is_active")
 
   addresses        CustomerAddress[]
+  accountAddresses AccountAddress[]
   orders           Order[]
   locationMappings ProviderLocationMapping[]
   stopDesks        StopDesk[]
@@ -893,10 +1016,13 @@ model CartItem {
 /// Commande : toutes les données produit, prix et adresse sont des
 /// snapshots. Le catalogue peut changer, la commande non.
 model Order {
-  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  orderNumber String   @unique @map("order_number") // NV-2026-000123 (séquence SQL)
-  customerId  String   @map("customer_id") @db.Uuid
-  customer    Customer @relation(fields: [customerId], references: [id])
+  id                String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderNumber       String           @unique @map("order_number") // NV-2026-000123 (séquence SQL)
+  customerId        String           @map("customer_id") @db.Uuid
+  customer          Customer         @relation(fields: [customerId], references: [id])
+  /// Set when a signed-in customer places the order: "my orders" (migration 0010).
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
 
   // --- cycle de vie ---
   status             String    @default("pending") // pending | awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | cancelled | returned | failed_delivery
@@ -974,6 +1100,7 @@ model Order {
   couponRedemptions CouponRedemption[]
 
   @@index([customerId, createdAt])
+  @@index([customerAccountId, createdAt])
   @@index([status, createdAt])
   @@index([confirmationStatus, callbackAt])
   @@index([assignedAgentId, lockedAt])
