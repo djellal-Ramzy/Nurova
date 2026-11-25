@@ -1,11 +1,31 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
-import { ApiAcceptedResponse, ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { CheckYourEmailResponse, CustomerAccessTokenResponse } from '@nuvora/contracts';
-import type { Response } from 'express';
-import { AuthRateLimited, Public, RequestMeta, type RequestMetadata } from '../../common/auth/decorators.js';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiBadRequestResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { AUTH_CSRF_HEADER, type CheckYourEmailResponse, type CustomerAccessTokenResponse } from '@nuvora/contracts';
+import type { Request, Response } from 'express';
+import type { AuthenticatedCustomer } from '../../common/auth/authenticated-customer.js';
+import {
+  AuthRateLimited,
+  CurrentCustomer,
+  CustomerAuthenticated,
+  Public,
+  RequestMeta,
+  type RequestMetadata,
+} from '../../common/auth/decorators.js';
+import { LoginDto } from '../auth/dto/auth.dto.js';
+import { CustomerAuthService } from './customer-auth.service.js';
 import { CustomerAuthCookies } from './customer-auth-cookies.js';
 import { CustomerRegistrationService } from './customer-registration.service.js';
 import { RegisterCustomerDto, ResendVerificationDto, VerifyEmailDto } from './dto/registration.dto.js';
+import { CustomerCsrfGuard } from './guards/customer-csrf.guard.js';
 
 const CHECK_YOUR_EMAIL: CheckYourEmailResponse = { status: 'check_your_email' };
 
@@ -14,8 +34,77 @@ const CHECK_YOUR_EMAIL: CheckYourEmailResponse = { status: 'check_your_email' };
 export class CustomerAuthController {
   constructor(
     private readonly registration: CustomerRegistrationService,
+    private readonly auth: CustomerAuthService,
     private readonly cookies: CustomerAuthCookies,
   ) {}
+
+  @Post('login')
+  @Public()
+  @AuthRateLimited()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Customer sign-in with e-mail and password' })
+  @ApiOkResponse({ description: 'Access token in the body; refresh and CSRF tokens set as cookies.' })
+  @ApiUnauthorizedResponse({ description: 'Invalid email or password (generic).' })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit or lockout.' })
+  async login(
+    @Body() credentials: LoginDto,
+    @RequestMeta() meta: RequestMetadata,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CustomerAccessTokenResponse> {
+    const grant = await this.auth.login(credentials, meta);
+    this.cookies.setSessionCookies(response, grant.refreshToken, grant.refreshExpiresAt);
+    return grant.body;
+  }
+
+  @Post('refresh')
+  @Public()
+  @AuthRateLimited()
+  @UseGuards(CustomerCsrfGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiHeader({ name: AUTH_CSRF_HEADER, required: true })
+  @ApiOperation({ summary: 'Rotate the customer refresh cookie and issue a new access token' })
+  async refresh(
+    @Req() request: Request,
+    @RequestMeta() meta: RequestMetadata,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CustomerAccessTokenResponse> {
+    try {
+      const grant = await this.auth.refresh(this.cookies.readRefreshToken(request), meta);
+      this.cookies.setSessionCookies(response, grant.refreshToken, grant.refreshExpiresAt);
+      return grant.body;
+    } catch (error: unknown) {
+      this.cookies.clearSessionCookies(response);
+      throw error;
+    }
+  }
+
+  @Post('logout')
+  @Public()
+  @UseGuards(CustomerCsrfGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiHeader({ name: AUTH_CSRF_HEADER, required: true })
+  @ApiOperation({ summary: 'Sign out this device' })
+  async logout(
+    @Req() request: Request,
+    @RequestMeta() meta: RequestMetadata,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.logout(this.cookies.readRefreshToken(request), meta);
+    this.cookies.clearSessionCookies(response);
+  }
+
+  @Post('logout-all')
+  @CustomerAuthenticated()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Sign out every device of this account' })
+  async logoutAll(
+    @CurrentCustomer() customer: AuthenticatedCustomer,
+    @RequestMeta() meta: RequestMetadata,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.logoutAll(customer, meta);
+    this.cookies.clearSessionCookies(response);
+  }
 
   @Post('register')
   @Public()

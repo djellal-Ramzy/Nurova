@@ -66,5 +66,7 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     { provide: APP_GUARD, useClass: AccessTokenGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
+  // Customer sign-in reuses the lockout (with its own identity keys).
+  exports: [LoginAttemptsService],
 })
 export class AuthModule {}

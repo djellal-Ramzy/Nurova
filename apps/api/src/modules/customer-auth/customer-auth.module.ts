@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AccountTokensModule } from '../account-tokens/account-tokens.module.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { CustomerAuthService } from './customer-auth.service.js';
+import { CustomerCsrfGuard } from './guards/customer-csrf.guard.js';
 import { EmailModule } from '../email/email.module.js';
 import { CustomerAccessTokenService } from './customer-access-token.service.js';
 import { CustomerAuthController } from './customer-auth.controller.js';
@@ -19,7 +22,7 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
  * limiter still runs first).
  */
 @Module({
-  imports: [JwtModule.register({}), EmailModule, AccountTokensModule],
+  imports: [JwtModule.register({}), AuthModule, EmailModule, AccountTokensModule],
   controllers: [CustomerAuthController, CustomerMeController],
   providers: [
     CustomerAccessTokenService,
@@ -27,6 +30,8 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
     CustomerAuthCookies,
     CustomerGrantsService,
     CustomerRegistrationService,
+    CustomerAuthService,
+    CustomerCsrfGuard,
     { provide: APP_GUARD, useClass: CustomerAccessTokenGuard },
   ],
   exports: [CustomerAccessTokenService, CustomerSessionsService, CustomerAuthCookies, CustomerGrantsService],

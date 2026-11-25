@@ -11,7 +11,8 @@ export type LoginFailureReason =
   | 'bad_password'
   | 'inactive'
   | 'deleted'
-  | 'mfa_required';
+  | 'mfa_required'
+  | 'email_not_verified';
 
 /**
  * Values of auth_attempts.outcome (CHECK constraint, migrations 0004/0006).

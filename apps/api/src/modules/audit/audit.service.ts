@@ -23,6 +23,11 @@ export const AUDIT_ACTIONS = [
   'user.sessions_revoked',
   'role.permissions_changed',
   'customer.email_verified',
+  'customer.login_succeeded',
+  'customer.login_failed',
+  'customer.login_blocked',
+  'customer.logout',
+  'customer.refresh_reuse_detected',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -49,6 +54,11 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'user.sessions_revoked': 'success',
   'role.permissions_changed': 'success',
   'customer.email_verified': 'success',
+  'customer.login_succeeded': 'success',
+  'customer.login_failed': 'failure',
+  'customer.login_blocked': 'denied',
+  'customer.logout': 'success',
+  'customer.refresh_reuse_detected': 'failure',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
