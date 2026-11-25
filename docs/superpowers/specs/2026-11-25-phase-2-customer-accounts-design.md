@@ -16,7 +16,9 @@ plus the comfort of a saved profile, addresses and order history. Signing in
 with Google must make that one click.
 
 Staff (owner, administrator, managers, agents) keep their separate back office
-and may also sign in with Google, without Google ever granting them anything.
+exactly as it is: e-mail + password, accounts created by the owner, passwords
+reset by the owner on request. No Google and no self-service reset for staff
+(decided 2026-11-25: "no complications for staff").
 
 ## Goals
 
@@ -24,10 +26,8 @@ and may also sign in with Google, without Google ever granting them anything.
    reset a forgotten password, and manage profile, addresses, sessions and their
    marketing-email consent.
 2. Customers can sign in (and register) with Google.
-3. Staff can link a Google account to their existing back-office account and
-   then sign in with it. Google never creates a staff account or changes a role.
-   Staff can reset a forgotten password by e-mail, and staff can support
-   customer accounts from the back office.
+3. Staff can support customer accounts from the back office. The owner can
+   recover a lost owner password with a server-side command.
 4. A provider-independent e-mail service sends: e-mail verification, password
    reset, security notifications, account notifications. Swapping providers is
    configuration, not code in the auth logic.
@@ -43,13 +43,13 @@ and may also sign in with Google, without Google ever granting them anything.
 - Linking guest orders (needs phone verification by SMS: later, with an SMS
   provider). Phone OTP of any kind.
 - MFA for customers; changes to staff TOTP (still fail-closed).
+- Google sign-in for staff; staff self-service password reset.
 - Brevo bounce/complaint webhooks and campaign tooling (later phases).
 
 ## Anti-goals (would be a failure even if it "works")
 
 - Any friction added to the guest order form.
-- A Google sign-in that can reach a staff account the person did not explicitly
-  link while signed in, or that changes any role or permission.
+- Any path by which Google, or a customer flow, reaches a staff account.
 - A customer token accepted anywhere in the back office, or the reverse.
 - Account-only coupons farmable with throwaway e-mails (see Abuse).
 - Telling an anonymous caller whether an e-mail has an account.
@@ -76,8 +76,9 @@ and may also sign in with Google, without Google ever granting them anything.
 | Coupon farming | contained by per-phone limits at order time | strongest | as A |
 | Guest-order linking | later (needs SMS) | day one | later |
 
-You picked **A, plus Google sign-in for customers** (this widens the earlier
-"Google for staff only, initially" decision to customers as well).
+You picked **A, plus Google sign-in for customers**. Later you dropped Google
+for staff: the earlier "Google for staff only, initially" decision is replaced
+by "Google for customers only".
 
 ## Design
 
@@ -121,19 +122,14 @@ fourth marker and still fails closed on none or several.
   which belong to the phone-keyed `customers` rows.
 - **`orders.customer_account_id`** (nullable FK + index): set when a signed-in
   customer orders. "My orders" = orders with my account id.
-- **`external_identities`**: `provider` ('google'), `subject` (Google `sub`),
-  `audience` ('staff' | 'customer'), `email_at_link`, and exactly one of
-  `user_id` / `customer_account_id`, matching the audience (CHECK). Unique
-  `(provider, subject, audience)`: the owner may use the same Google account
-  for the back office and as a shopper; each audience only ever looks up its
-  own rows, so neither side can block or reveal the other. `created_at`,
-  `last_used_at`. Identities are matched by `sub`, never by e-mail.
-  *(Builder-check answer; my call.)*
+- **`customer_identities`**: `provider` ('google'), `subject` (Google `sub`),
+  `customer_account_id`, `email_at_link`, `created_at`, `last_used_at`.
+  Unique `(provider, subject)`. Identities are matched by `sub`, never by
+  e-mail. Customers only; adding another provider later is a new `provider`
+  value.
 - **`account_tokens`**: single-use tokens: `purpose`
-  (verify_email | reset_password | change_email), subject (user or customer
-  account, CHECK exactly one), `token_hash` (SHA-256; the raw token only ever
-  travels in the e-mail link), `expires_at`, `used_at`. Staff password reset by
-  e-mail uses the same table.
+  (verify_email | reset_password | change_email), the customer account, `token_hash` (SHA-256; the raw token only ever
+  travels in the e-mail link), `expires_at`, `used_at`. Customers only.
 - **E-mail outbox**: reuse `notification_messages` (channel `email`) as the
   durable queue; bodies that contain a token are blanked once sent.
 - Existing `customers.password_hash` / `customers.email` stay unused and
@@ -180,13 +176,15 @@ phone; orders of that `customers` row then appear in the history.
 
 ### Staff additions (decided)
 
-- **Self-service password reset by e-mail for all staff, owner included**:
-  "forgot password" on the back-office login; link valid 30 min, single use;
-  completing it revokes every session of that staff member and sends a
-  security notice. An account with TOTP enabled stays fail-closed (no reset
-  by e-mail). Same anti-enumeration and per-address sending limits as for
-  customers. AUTH.md's "admins set passwords out of band" becomes "or the
-  staff member resets by e-mail".
+- **No staff self-service password reset, no staff Google** (decided
+  2026-11-25): the owner creates staff accounts and resets a staff password
+  when asked, as today.
+- **Owner recovery command**: `pnpm owner:reset-password --email <owner e-mail>`
+  run on the server (owner DB connection, `DATABASE_MIGRATION_URL`). It asks
+  for the new password interactively (never as an argument, so it stays out of
+  shell history), applies the password policy, revokes every session of that
+  owner with reason `password_reset`, and writes an audit row with actor type
+  `system`. It refuses any account that is not an owner. No web page, no e-mail.
 - **Customer accounts in the back office** (minimum): list and search
   accounts (no export), view one (profile, verification state, consent state,
   sessions, linked Google), activate/deactivate (deactivation revokes its
@@ -195,21 +193,12 @@ phone; orders of that `customers` row then appear in the history.
   id, never the e-mail). Exporting opted-in addresses waits for the campaigns
   phase.
 
-### Google sign-in (both audiences)
+### Google sign-in (customers only)
 
 OpenID Connect authorization-code flow with PKCE, `state` and `nonce`, handled
-by the API (`/api/auth/google/*` for staff, `/api/customer/auth/google/*` for
-customers). The ID token is verified (issuer, audience, expiry, nonce,
-`email_verified = true`). One Google OAuth client, two redirect URIs.
+by the API (`/api/customer/auth/google/*`). The ID token is verified (issuer,
+audience, expiry, nonce, `email_verified = true`). One Google OAuth client.
 
-- **Staff**: Google never creates an account. A staff member links Google from
-  the back-office account page while signed in and after re-entering their
-  password; the Google e-mail must equal their staff e-mail. From then on,
-  "Sign in with Google" finds the staff user by `sub`; an unknown `sub` is
-  refused with the same generic message. Role and permissions are whatever the
-  account already has. Optional `GOOGLE_STAFF_ALLOWED_DOMAINS` restricts staff
-  Google sign-in to a Workspace domain. An account with TOTP enabled stays
-  fail-closed. Unlinking is allowed (password stays usable).
 - **Customers**: known `sub` → sign in. Unknown `sub`, account with the same
   e-mail exists → link it (Google proves control of that mailbox) and send a
   "Google was linked" notice; if that account was still unverified, it becomes
@@ -219,7 +208,7 @@ customers). The ID token is verified (issuer, audience, expiry, nonce,
   then shows one short screen: terms acceptance (required) and the marketing
   opt-in checkbox (unchecked); until it is completed, the session can only
   reach that screen. *(My call.)*
-- Every link, unlink and Google sign-in is audited.
+- Every link and Google sign-in is audited (account id only).
 
 ### E-mail service
 
@@ -259,8 +248,7 @@ ten accounts and one phone still gets one coupon. Enforced in the coupon phase.
 - Storefront: register, sign in (with "Continue with Google"), verify e-mail,
   forgot/reset password, and an account area (profile, addresses, orders,
   security, marketing preference). Header shows the account state.
-- Back office: "Sign in with Google" on the login page; "Link / unlink Google"
-  on the account page.
+- Back office: customer accounts list and detail pages. Staff login unchanged.
 - Everything in ar/fr/en with RTL.
 
 ## E-mail provider options (decided: Brevo)
@@ -287,7 +275,7 @@ git); later a webhook endpoint for bounces and complaints.
 
 New settings: `EMAIL_TRANSPORT` (log | brevo), `EMAIL_FROM`, `BREVO_API_KEY`, `PUBLIC_WEB_URL`
 (for links), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-`GOOGLE_STAFF_ALLOWED_DOMAINS`, `CUSTOMER_JWT_*` lifetimes.
+`CUSTOMER_JWT_*` lifetimes.
 
 ## Left to the builder
 
