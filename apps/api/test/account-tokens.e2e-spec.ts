@@ -36,7 +36,11 @@ describe('Account tokens (e2e)', () => {
 
   it('is consumed once', async () => {
     const raw = await tokens.issue({ customerAccountId: accountId }, 'verify_email', TTL_MS);
-    await expect(consume(raw, 'verify_email')).resolves.toEqual({ subject: { customerAccountId: accountId }, newEmail: null });
+    await expect(consume(raw, 'verify_email')).resolves.toEqual({
+      subject: { customerAccountId: accountId },
+      newEmail: null,
+      pendingRegistration: null,
+    });
     await expect(consume(raw, 'verify_email')).resolves.toBeNull();
   });
 

@@ -8,7 +8,12 @@ export type TokenPurpose = 'verify_email' | 'reset_password' | 'change_email';
 /** Who a token acts for: a customer account, or a staff user (the owner's own reset). */
 export type TokenSubject = { customerAccountId: string } | { userId: string };
 
-export type ConsumedToken = { subject: TokenSubject; newEmail: string | null };
+export type ConsumedToken = {
+  subject: TokenSubject;
+  newEmail: string | null;
+  /** The sign-up data bound to this link (verify_email only). */
+  pendingRegistration: Prisma.JsonValue | null;
+};
 
 type Writer = Pick<Prisma.TransactionClient, 'accountToken'>;
 
@@ -39,7 +44,7 @@ export class AccountTokensService {
     subject: TokenSubject,
     purpose: TokenPurpose,
     ttlMs: number,
-    options: { newEmail?: string; tx?: Writer } = {},
+    options: { newEmail?: string; pendingRegistration?: Prisma.InputJsonValue; tx?: Writer } = {},
   ): Promise<string> {
     const writer = options.tx ?? this.prisma;
     const now = new Date();
@@ -54,6 +59,7 @@ export class AccountTokensService {
         purpose,
         tokenHash: hashOf(raw),
         newEmail: options.newEmail ?? null,
+        ...(options.pendingRegistration === undefined ? {} : { pendingRegistration: options.pendingRegistration }),
         expiresAt: new Date(now.getTime() + ttlMs),
       },
     });
@@ -75,9 +81,9 @@ export class AccountTokensService {
     if (!count) return null;
     const row = await tx.accountToken.findUniqueOrThrow({
       where: { tokenHash },
-      select: { customerAccountId: true, userId: true, newEmail: true },
+      select: { customerAccountId: true, userId: true, newEmail: true, pendingRegistration: true },
     });
-    return { subject: subjectOf(row), newEmail: row.newEmail };
+    return { subject: subjectOf(row), newEmail: row.newEmail, pendingRegistration: row.pendingRegistration };
   }
 
   /** For per-address sending limits (e.g. 3 verification mails per hour). */

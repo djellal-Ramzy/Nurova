@@ -1,7 +1,12 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { AccountTokensModule } from '../account-tokens/account-tokens.module.js';
+import { EmailModule } from '../email/email.module.js';
 import { CustomerAccessTokenService } from './customer-access-token.service.js';
+import { CustomerAuthController } from './customer-auth.controller.js';
+import { CustomerGrantsService } from './customer-grants.service.js';
+import { CustomerRegistrationService } from './customer-registration.service.js';
 import { CustomerAuthCookies } from './customer-auth-cookies.js';
 import { CustomerMeController } from './customer-me.controller.js';
 import { CustomerSessionsService } from './customer-sessions.service.js';
@@ -14,14 +19,16 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
  * limiter still runs first).
  */
 @Module({
-  imports: [JwtModule.register({})],
-  controllers: [CustomerMeController],
+  imports: [JwtModule.register({}), EmailModule, AccountTokensModule],
+  controllers: [CustomerAuthController, CustomerMeController],
   providers: [
     CustomerAccessTokenService,
     CustomerSessionsService,
     CustomerAuthCookies,
+    CustomerGrantsService,
+    CustomerRegistrationService,
     { provide: APP_GUARD, useClass: CustomerAccessTokenGuard },
   ],
-  exports: [CustomerAccessTokenService, CustomerSessionsService, CustomerAuthCookies],
+  exports: [CustomerAccessTokenService, CustomerSessionsService, CustomerAuthCookies, CustomerGrantsService],
 })
 export class CustomerAuthModule {}

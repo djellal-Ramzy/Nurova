@@ -62,6 +62,10 @@ class EnvironmentVariables {
   @IsString()
   NEXT_PUBLIC_API_URL = 'http://localhost:3001';
 
+  /** Public address of the web app; links in e-mails point here (no trailing slash). */
+  @IsString()
+  PUBLIC_WEB_URL = 'http://localhost:3000';
+
   /** Browser origin(s) of the back-office, comma-separated. Used for CORS. */
   @IsString()
   WEB_ORIGIN = 'http://localhost:3000';

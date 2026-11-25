@@ -6,3 +6,4 @@ export const isNonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
 export * from './password-policy.js';
+export * from './phone.js';
