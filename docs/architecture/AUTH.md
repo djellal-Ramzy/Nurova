@@ -316,15 +316,84 @@ provision the role `nuvora_app_test` (created on the local cluster) as
 `db:deploy` does. The API under test connects as that role; the harness
 keeps an owner connection to truncate the identity tables between tests.
 
+## Customer accounts (storefront)
+
+A second, fully separate audience. Nothing is shared with staff except the
+primitives (Argon2id, HMAC refresh secrets, the reserve-then-count lockout).
+
+| | Staff | Customer |
+| --- | --- | --- |
+| Accounts / sessions | `users` / `sessions` | `customer_accounts` / `customer_sessions` |
+| Access JWT audience | `JWT_AUDIENCE` | `CUSTOMER_JWT_AUDIENCE` (must differ), `typ=customer_access` |
+| Refresh / CSRF cookies | `nv_rt` on `/api/auth`, `nv_csrf` | `nv_crt` on `/api/customer/auth`, `nv_ccsrf` |
+| Route marker | `@RequirePermissions` / `@Authenticated` | `@CustomerAuthenticated()` |
+
+- Each guard ignores the other audience's routes; each verifier rejects the
+  other audience's tokens. Customer sessions: 30-day rolling, 180-day cap.
+- **Sign-up** answers 202 "check your e-mail" for every address. The sign-up
+  data (hashed password, name, phone, language, consent) travels with its own
+  single-use link (`account_tokens.pending_registration`) and is applied only
+  when that link is used: a later sign-up supersedes the earlier link, so
+  whoever registered an address first cannot keep it. The owner of an
+  existing account receives "someone tried to register" instead.
+- **Sign-in** is refused (403 `email_not_verified`) until the address is
+  verified, said only after a correct password. Same lockout as staff, keyed
+  `customer:` + SHA-256(e-mail); no "known client" exemption.
+- **Links**: verification 24 h, reset 30 min, e-mail change 24 h; single use;
+  a newer link supersedes older ones; at most 3 mails per address per hour.
+- **Reset** also verifies an unverified address and ends every session.
+- **Deletion** (password, or a sign-in within 5 minutes for Google-only
+  accounts) anonymises the row, ends sessions, removes addresses, links and
+  the Google identity, withdraws consent and frees the address.
+- **Consent**: `account_consents` is append-only (row and TRUNCATE triggers,
+  no UPDATE/DELETE grant) and written only once the address is verified.
+  One-click unsubscribe is a POST with an HMAC link (mail scanners open GETs).
+- Unverified accounts are deleted after 7 days by the maintenance job.
+- Customer e-mail addresses never enter `audit_logs` (account ids only).
+
+### Google sign-in (customers only)
+
+OIDC authorization code + PKCE, `state` and `nonce`, through openid-client
+with Google's endpoints configured statically. The verifier, state and nonce
+travel in `nv_gflow`: HMAC-signed, HttpOnly, SameSite=Lax (it must survive the
+redirect back from Google), path `/api/customer/auth/google`, 10 minutes,
+cleared on callback. Identities are matched by Google `sub`, never by e-mail;
+`email_verified` is required. A new Google account links to the verified
+account with the same address (owner notified), takes over an unverified one
+(password removed, sessions ended), or creates a verified, password-less
+account that must accept the terms on a welcome screen (every other customer
+route answers 403 `onboarding_required` until then). Without
+`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` the routes answer 404.
+
+## Staff password recovery
+
+- **Owner by e-mail**: "Forgot your password?" on the login page
+  (`/staff/forgot-password`, outside the back-office gate). Every address gets
+  the same answer; a 30-minute single-use link goes only to an active owner
+  without TOTP (3 per hour). Using it re-checks the account, applies the
+  policy, ends every owner session, notifies and is audited. The owner's
+  mailbox becomes the key to the store: protect it with its own two-step
+  verification.
+- **Owner from the server** (mailbox lost): `pnpm owner:reset-password --email
+  <owner>` with the owner database connection. The password is asked twice
+  without echo, never as an argument; sessions end; a system audit row is
+  written. Anything but a live owner is refused.
+- **Other staff** ask the owner, who resets their password in the back office.
+
 ## Known limits and future work
 
 - **TOTP / MFA**: `users.totp_secret` / `totp_enabled` exist but no enrolment
   or verification flow does. Sign-in **fails closed** (403 `mfa_unsupported`)
   for accounts with `totp_enabled = true`.
-- **Password reset by e-mail, e-mail verification, forced password change**
-  after an admin reset: each needs storage that the schema does not have
-  (one-time token table, `must_change_password` flag). Today an admin sets a
-  password and communicates it out of band.
+- **Staff password recovery** is owner-only (see "Staff password recovery");
+  other staff ask the owner. A forced password change after an admin reset
+  (`must_change_password`) does not exist yet.
+- **Owner recovery by phone** (SMS code) needs an SMS provider: later.
+- **Guest orders** are not linked to customer accounts: that needs the phone
+  verified by SMS (later). `orders.customer_account_id` only records orders
+  placed while signed in.
+- **Wilayas and communes** reference tables are empty until official data is
+  imported; the address book shows "unavailable" until then.
 - **Re-using a deleted user's e-mail**: `users.email` is globally unique, so a
   soft-deleted account keeps its address. A restore endpoint or a partial
   unique index (`WHERE deleted_at IS NULL`) would be needed.
