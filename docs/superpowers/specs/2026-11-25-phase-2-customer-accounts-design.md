@@ -1,6 +1,6 @@
 # Phase 2 — Customer accounts, email service, Google sign-in
 
-**Status:** awaiting final approval · **Date:** 2026-11-25 · **Branch:** `security/phase-0-hardening`
+**Status:** approved (2026-11-25) · e-mail provider: **Brevo** · **Date:** 2026-11-25 · **Branch:** `security/phase-0-hardening`
 
 ## Intent
 
@@ -43,7 +43,7 @@ and may also sign in with Google, without Google ever granting them anything.
 - Linking guest orders (needs phone verification by SMS: later, with an SMS
   provider). Phone OTP of any kind.
 - MFA for customers; changes to staff TOTP (still fail-closed).
-- Choosing the e-mail provider. Options are below; the choice is yours.
+- Brevo bounce/complaint webhooks and campaign tooling (later phases).
 
 ## Anti-goals (would be a failure even if it "works")
 
@@ -231,14 +231,17 @@ AuthService / CustomerAuthService ──► EmailService (what to say, to whom)
    outbox (notification_messages, channel email) ──► dispatcher (retry, backoff,
         dead after N; one instance at a time like the maintenance job)
         ▼
-   EmailTransport port ──► LogTransport (dev/test) · SmtpTransport · <provider API adapter>
+   EmailTransport port ──► LogTransport (dev/test) · BrevoTransport (production)
 ```
 
 - Business code only calls `EmailService`; the provider is chosen by
   `EMAIL_TRANSPORT` plus its credentials. Production refuses `log`.
-- This phase ships `LogTransport` and `SmtpTransport` (every candidate below
-  offers SMTP, so nothing waits on the choice). A provider-API adapter, plus
-  bounce/complaint webhooks, follow once you choose.
+- This phase ships `LogTransport` (dev and tests: nothing leaves the machine)
+  and `BrevoTransport` (Brevo transactional HTTP API, `POST /v3/smtp/email`
+  with an `api-key` header, plain `fetch`, no SDK; Brevo's message id is
+  stored for later webhooks). Another provider = one more adapter.
+- Until the store's sending domain is verified in Brevo (SPF, DKIM, DMARC),
+  environments run with `EMAIL_TRANSPORT=log`.
 - Security and account e-mails are templates in code (reviewed, versioned);
   marketing templates will live in the database later.
 - Sending limits per address (e.g. 3 verification or reset mails per hour) to
@@ -260,7 +263,7 @@ ten accounts and one phone still gets one coupon. Enforced in the coupon phase.
   on the account page.
 - Everything in ar/fr/en with RTL.
 
-## E-mail provider options (your decision)
+## E-mail provider options (decided: Brevo)
 
 Prices from public sources, Nov 2026; confirm on each pricing page before
 committing.
@@ -282,7 +285,7 @@ control (e.g. `mail.<your-domain>`) with SPF, DKIM and DMARC DNS records; a
 `From` address and name; an API key or SMTP credentials (in `.env`, never in
 git); later a webhook endpoint for bounces and complaints.
 
-New settings: `EMAIL_TRANSPORT`, `EMAIL_FROM`, `SMTP_URL`, `PUBLIC_WEB_URL`
+New settings: `EMAIL_TRANSPORT` (log | brevo), `EMAIL_FROM`, `BREVO_API_KEY`, `PUBLIC_WEB_URL`
 (for links), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
 `GOOGLE_STAFF_ALLOWED_DOMAINS`, `CUSTOMER_JWT_*` lifetimes.
 
