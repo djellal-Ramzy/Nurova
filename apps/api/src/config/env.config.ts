@@ -45,6 +45,7 @@ const DEFAULT_SESSION_RETENTION_DAYS = 30;
 /** Must cover the 90-day "known client" window of the sign-in lockout. */
 const MIN_AUTH_ATTEMPT_RETENTION_DAYS = 90;
 const DEFAULT_MAINTENANCE_INTERVAL_MINUTES = 60;
+const DEFAULT_EMAIL_DISPATCH_INTERVAL_SECONDS = 10;
 
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -177,6 +178,12 @@ class EnvironmentVariables {
   /** Sender of every e-mail, "Name <address>". The domain must be verified with the provider. */
   @IsString()
   EMAIL_FROM = 'NUVORA <no-reply@localhost>';
+
+  /** Seconds between e-mail outbox rounds; 0 disables the schedule (tests dispatch directly). */
+  @IsInt()
+  @Min(0)
+  @Type(() => Number)
+  EMAIL_DISPATCH_INTERVAL_SECONDS: number = DEFAULT_EMAIL_DISPATCH_INTERVAL_SECONDS;
 
   @ValidateIf((env: EnvironmentVariables) => env.EMAIL_TRANSPORT === EmailTransportKind.Brevo)
   @IsString({ message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })

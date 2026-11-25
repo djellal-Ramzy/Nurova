@@ -16,6 +16,8 @@ import { configureApp, type AppSetupOptions } from '../../src/app.setup.js';
 import { AuthSettings } from '../../src/common/security/auth-settings.js';
 import type { ValidatedEnvironment } from '../../src/config/env.config.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
+import { EmailTransport } from '../../src/modules/email/email-transport.js';
+import { MemoryEmailTransport } from './memory-email.transport.js';
 import { ownerPrisma } from './owner-prisma.js';
 
 export const DEFAULT_PASSWORD = 'Sturdy-Lantern-2026!';
@@ -25,6 +27,8 @@ export { ownerPrisma } from './owner-prisma.js';
 export type TestContext = {
   app: INestApplication<App>;
   prisma: PrismaService;
+  /** Every e-mail the dispatcher delivered during the test. */
+  mail: MemoryEmailTransport;
 };
 
 /** Settings are read once at bootstrap, so per-test tweaks go through a provider override. */
@@ -32,6 +36,7 @@ export const createTestApp = async (
   settingsOverrides: Partial<AuthSettings> = {},
   appOptions: AppSetupOptions = {},
 ): Promise<TestContext> => {
+  const mail = new MemoryEmailTransport();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthSettings)
     .useFactory({
@@ -39,6 +44,8 @@ export const createTestApp = async (
         Object.assign(new AuthSettings(config), settingsOverrides),
       inject: [ConfigService],
     })
+    .overrideProvider(EmailTransport)
+    .useValue(mail)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app, appOptions);
@@ -46,6 +53,7 @@ export const createTestApp = async (
   return {
     app: app as unknown as INestApplication<App>,
     prisma: app.get(PrismaService),
+    mail,
   }; // NestExpressApplication is an INestApplication
 };
 
