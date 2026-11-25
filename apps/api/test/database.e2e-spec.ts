@@ -26,6 +26,15 @@ describe('Database hardening (e2e)', () => {
     await ctx.app.close();
   });
 
+  describe('time', () => {
+    // Raw SQL compares JS dates (timestamptz) with timestamp columns in the
+    // session time zone; only UTC makes that agree with what Prisma stores.
+    it('runs every connection in UTC (migration 0007)', async () => {
+      const [setting] = await ctx.prisma.$queryRaw<Array<{ timezone: string }>>`SELECT current_setting('TimeZone') AS timezone`;
+      expect(setting?.timezone).toBe('UTC');
+    });
+  });
+
   describe('append-only tables', () => {
     it.each(APPEND_ONLY_TABLES)('refuses TRUNCATE on %s, even for the table owner', async (table) => {
       await expect(ownerPrisma().$executeRawUnsafe(`TRUNCATE TABLE ${table}`)).rejects.toThrow('append-only');
