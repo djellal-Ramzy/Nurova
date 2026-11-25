@@ -126,7 +126,7 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
 
       const result = await ctx.app.get(MaintenanceService).purge(now);
 
-      expect(result).toEqual({ sessions: PURGED_SESSIONS, authAttempts: 1, abandonedAttempts: 0 });
+      expect(result).toMatchObject({ sessions: PURGED_SESSIONS, authAttempts: 1, abandonedAttempts: 0 });
       const remainingSessions = (await ctx.prisma.session.findMany({ select: { id: true } })).map(({ id }) => id);
       expect(remainingSessions.sort()).toEqual([live.id, recentlyRevoked.id].sort());
       expect(remainingSessions).not.toContain(longRevoked.id);
@@ -153,6 +153,77 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
         (await ctx.prisma.authAttempt.findUniqueOrThrow({ where: { id } })).outcome;
       expect(await outcomeOf(stale.id)).toBe('error');
       expect(await outcomeOf(inFlight.id)).toBe('pending');
+    });
+  });
+
+  describe('customer housekeeping', () => {
+    const UNVERIFIED_DAYS = 7;
+    const SENT_EMAIL_DAYS = 30;
+    const purge = (now: Date) => ctx.app.get(MaintenanceService).purge(now);
+    const account = (email: string, createdAt: Date, verified: boolean) =>
+      ctx.prisma.customerAccount.create({
+        data: { email, fullName: 'Test', createdAt, emailVerifiedAt: verified ? createdAt : null },
+        select: { id: true },
+      });
+
+    it('deletes unverified accounts older than 7 days, and only those', async () => {
+      const now = new Date();
+      const stale = await account('stale@example.test', daysAgo(UNVERIFIED_DAYS + 1, now), false);
+      const fresh = await account('fresh@example.test', daysAgo(1, now), false);
+      const verified = await account('old@example.test', daysAgo(UNVERIFIED_DAYS + 1, now), true);
+
+      const result = await purge(now);
+      expect(result.unverifiedAccounts).toBe(1);
+      const remaining = (await ctx.prisma.customerAccount.findMany({ select: { id: true } })).map(({ id }) => id).sort();
+      expect(remaining).toEqual([fresh.id, verified.id].sort());
+      expect(remaining).not.toContain(stale.id);
+    });
+
+    it('purges ended customer sessions like staff sessions', async () => {
+      const now = new Date();
+      const { id } = await account('buyer@example.test', now, true);
+      const session = (revokedAt: Date | null) =>
+        ctx.prisma.customerSession.create({
+          data: { customerAccountId: id, refreshTokenHash: randomUUID(), expiresAt: daysAgo(-1, now), revokedAt },
+        });
+      await session(daysAgo(SESSION_RETENTION_DAYS + 1, now));
+      const live = await session(null);
+
+      expect((await purge(now)).customerSessions).toBe(1);
+      expect((await ctx.prisma.customerSession.findMany({ select: { id: true } })).map((row) => row.id)).toEqual([live.id]);
+    });
+
+    it('deletes used or expired account tokens after a day', async () => {
+      const now = new Date();
+      const { id } = await account('buyer@example.test', now, true);
+      const token = (data: { usedAt?: Date; expiresAt: Date }) =>
+        ctx.prisma.accountToken.create({
+          data: { customerAccountId: id, purpose: 'reset_password', tokenHash: randomUUID(), ...data },
+          select: { id: true },
+        });
+      await token({ usedAt: daysAgo(2, now), expiresAt: daysAgo(-1, now) });
+      await token({ expiresAt: daysAgo(2, now) });
+      const pending = await token({ expiresAt: daysAgo(-1, now) });
+
+      expect((await purge(now)).accountTokens).toBe(2);
+      expect((await ctx.prisma.accountToken.findMany({ select: { id: true } })).map((row) => row.id)).toEqual([pending.id]);
+    });
+
+    it('deletes sent and dead e-mail rows after 30 days', async () => {
+      const now = new Date();
+      const mail = (status: string, createdAt: Date) =>
+        ctx.prisma.notificationMessage.create({
+          data: { eventKey: 'email.welcome', channel: 'email', recipient: 'x@example.test', locale: 'ar', renderedBody: '', status, createdAt },
+          select: { id: true },
+        });
+      await mail('sent', daysAgo(SENT_EMAIL_DAYS + 1, now));
+      await mail('dead', daysAgo(SENT_EMAIL_DAYS + 1, now));
+      const queued = await mail('queued', daysAgo(SENT_EMAIL_DAYS + 1, now));
+      const recent = await mail('sent', daysAgo(1, now));
+
+      expect((await purge(now)).sentEmails).toBe(2);
+      const remaining = (await ctx.prisma.notificationMessage.findMany({ where: { channel: 'email' }, select: { id: true } })).map((row) => row.id);
+      expect(remaining.sort()).toEqual([queued.id, recent.id].sort());
     });
   });
 });

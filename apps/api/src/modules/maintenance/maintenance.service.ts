@@ -11,9 +11,20 @@ import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ABANDONED_ATTEMPT_MS } from '../auth/login-attempts.service.js';
 
-export type PurgeResult = { sessions: number; authAttempts: number; abandonedAttempts: number };
+export type PurgeResult = {
+  sessions: number;
+  authAttempts: number;
+  abandonedAttempts: number;
+  unverifiedAccounts: number;
+  customerSessions: number;
+  accountTokens: number;
+  sentEmails: number;
+};
 
-type Writer = Pick<Prisma.TransactionClient, 'session' | 'authAttempt'>;
+type Writer = Pick<
+  Prisma.TransactionClient,
+  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage'
+>;
 
 /** Same lock name on every instance: only one of them purges per round. */
 const PURGE_LOCK = 'nuvora:maintenance:purge';
@@ -21,6 +32,12 @@ const PURGE_TIMEOUT_MS = 30_000;
 /** First round soon after boot (instances restarted more often than the interval would never purge), spread out by jitter. */
 const FIRST_RUN_DELAY_MS = 60_000;
 const FIRST_RUN_JITTER_MS = 60_000;
+/** An address nobody confirmed within a week is released. */
+const UNVERIFIED_ACCOUNT_DAYS = 7;
+/** Used or expired links are kept a day, for support questions. */
+const SPENT_TOKEN_DAYS = 1;
+/** Delivery history of sent or abandoned e-mail. */
+const SENT_EMAIL_DAYS = 30;
 
 /**
  * Deletes rows that no longer serve any purpose:
@@ -28,6 +45,10 @@ const FIRST_RUN_JITTER_MS = 60_000;
  *   audit log keeps the sign-in history);
  * - sign-in attempts older than AUTH_ATTEMPT_RETENTION_DAYS (at least the
  *   90-day "known client" window, or owners would lose that protection).
+ * - customer accounts never verified within UNVERIFIED_ACCOUNT_DAYS (their
+ *   address becomes free again), ended customer sessions, account tokens
+ *   used or expired more than a day ago, sent or dead e-mail rows older than
+ *   SENT_EMAIL_DAYS.
  * And settles attempts left "pending" by a crashed request as "error", so
  * they stop counting towards a lockout.
  * Runs every MAINTENANCE_INTERVAL_MINUTES (0 disables the schedule).
@@ -81,7 +102,36 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
       where: { outcome: 'pending', createdAt: { lt: new Date(now.getTime() - ABANDONED_ATTEMPT_MS) } },
       data: { outcome: 'error' },
     });
-    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count };
+    const customers = await this.purgeCustomers(writer, now, sessionCutoff);
+    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers };
+  }
+
+  private async purgeCustomers(
+    writer: Writer,
+    now: Date,
+    sessionCutoff: Date,
+  ): Promise<Pick<PurgeResult, 'unverifiedAccounts' | 'customerSessions' | 'accountTokens' | 'sentEmails'>> {
+    const daysBefore = (days: number) => new Date(now.getTime() - days * MS_PER_DAY);
+    // Unverified accounts hold no consent rows (written on verification), so they delete cleanly.
+    const unverified = await writer.customerAccount.deleteMany({
+      where: { emailVerifiedAt: null, deletedAt: null, createdAt: { lt: daysBefore(UNVERIFIED_ACCOUNT_DAYS) } },
+    });
+    const customerSessions = await writer.customerSession.deleteMany({
+      where: { OR: [{ revokedAt: { lt: sessionCutoff } }, { expiresAt: { lt: sessionCutoff } }] },
+    });
+    const spentBefore = daysBefore(SPENT_TOKEN_DAYS);
+    const tokens = await writer.accountToken.deleteMany({
+      where: { OR: [{ usedAt: { lt: spentBefore } }, { expiresAt: { lt: spentBefore } }] },
+    });
+    const emails = await writer.notificationMessage.deleteMany({
+      where: { channel: 'email', status: { in: ['sent', 'dead'] }, createdAt: { lt: daysBefore(SENT_EMAIL_DAYS) } },
+    });
+    return {
+      unverifiedAccounts: unverified.count,
+      customerSessions: customerSessions.count,
+      accountTokens: tokens.count,
+      sentEmails: emails.count,
+    };
   }
 
   /** One instance at a time; a failure is logged and retried next round. */
