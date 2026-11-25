@@ -62,6 +62,19 @@ class EnvironmentVariables {
   @IsString()
   NEXT_PUBLIC_API_URL = 'http://localhost:3001';
 
+  /** Public address of this API (no trailing slash): OAuth redirect URIs are built from it. */
+  @IsString()
+  PUBLIC_API_URL = 'http://localhost:3001';
+
+  /** Google OAuth client (Google Cloud Console). Unset: Google sign-in is off (404). */
+  @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_SECRET?: string;
+
   /** Public address of the web app; links in e-mails point here (no trailing slash). */
   @IsString()
   PUBLIC_WEB_URL = 'http://localhost:3000';

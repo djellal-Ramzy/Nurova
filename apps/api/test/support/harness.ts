@@ -17,6 +17,7 @@ import { AuthSettings } from '../../src/common/security/auth-settings.js';
 import type { ValidatedEnvironment } from '../../src/config/env.config.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { EmailTransport } from '../../src/modules/email/email-transport.js';
+import { GoogleOidc } from '../../src/modules/google/google-oidc.js';
 import { MemoryEmailTransport } from './memory-email.transport.js';
 import { ownerPrisma } from './owner-prisma.js';
 
@@ -35,9 +36,11 @@ export type TestContext = {
 export const createTestApp = async (
   settingsOverrides: Partial<AuthSettings> = {},
   appOptions: AppSetupOptions = {},
+  /** Test doubles for external providers; Google stays off (404) unless one is given. */
+  doubles: { google?: GoogleOidc } = {},
 ): Promise<TestContext> => {
   const mail = new MemoryEmailTransport();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const moduleRef = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthSettings)
     .useFactory({
       factory: (config: ConfigService<ValidatedEnvironment, true>) =>
@@ -45,9 +48,10 @@ export const createTestApp = async (
       inject: [ConfigService],
     })
     .overrideProvider(EmailTransport)
-    .useValue(mail)
-    .compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>();
+    .useValue(mail);
+  const withDoubles = doubles.google ? moduleRef.overrideProvider(GoogleOidc).useValue(doubles.google) : moduleRef;
+  const compiled = await withDoubles.compile();
+  const app = compiled.createNestApplication<NestExpressApplication>();
   configureApp(app, appOptions);
   await app.init();
   return {

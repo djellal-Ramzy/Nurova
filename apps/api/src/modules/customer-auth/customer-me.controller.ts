@@ -2,7 +2,13 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPi
 import { ApiTags } from '@nestjs/swagger';
 import type { CheckYourEmailResponse, CustomerProfileResponse, SessionResponse } from '@nuvora/contracts';
 import type { AuthenticatedCustomer } from '../../common/auth/authenticated-customer.js';
-import { CurrentCustomer, CustomerAuthenticated, RequestMeta, type RequestMetadata } from '../../common/auth/decorators.js';
+import {
+  AllowDuringOnboarding,
+  CurrentCustomer,
+  CustomerAuthenticated,
+  RequestMeta,
+  type RequestMetadata,
+} from '../../common/auth/decorators.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ChangePasswordDto } from '../auth/dto/auth.dto.js';
 import { CustomerCredentialsService } from './customer-credentials.service.js';
@@ -21,6 +27,7 @@ export class CustomerMeController {
   ) {}
 
   @Get()
+  @AllowDuringOnboarding()
   async me(@CurrentCustomer() customer: AuthenticatedCustomer): Promise<CustomerProfileResponse> {
     const row = await this.prisma.customerAccount.findUniqueOrThrow({
       where: { id: customer.id },

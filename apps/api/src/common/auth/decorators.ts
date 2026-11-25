@@ -17,6 +17,7 @@ export const REQUIRED_PERMISSIONS_KEY = 'auth:requiredPermissions';
 export const AUTHENTICATED_KEY = 'auth:authenticatedOnly';
 export const AUTH_RATE_LIMITED_KEY = 'auth:rateLimited';
 export const CUSTOMER_AUTHENTICATED_KEY = 'auth:customerOnly';
+export const ALLOW_DURING_ONBOARDING_KEY = 'auth:allowDuringOnboarding';
 
 /** Opts a route out of the global access-token guard. */
 export const Public = (): CustomDecorator<string> =>
@@ -36,6 +37,13 @@ export const Authenticated = (): CustomDecorator<string> =>
  */
 export const CustomerAuthenticated = (): CustomDecorator<string> =>
   SetMetadata(CUSTOMER_AUTHENTICATED_KEY, true);
+
+/**
+ * A customer route reachable before the welcome screen (terms) is completed.
+ * Every other customer route answers 403 onboarding_required until then.
+ */
+export const AllowDuringOnboarding = (): CustomDecorator<string> =>
+  SetMetadata(ALLOW_DURING_ONBOARDING_KEY, true);
 
 /** Applies the strict per-IP sign-in limit (AUTH_RATE_LIMIT_PER_MINUTE) on top of the global one. */
 export const AuthRateLimited = (): CustomDecorator<string> =>

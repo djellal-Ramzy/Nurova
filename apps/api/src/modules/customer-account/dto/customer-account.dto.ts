@@ -1,13 +1,14 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   CUSTOMER_LOCALES,
+  TERMS_VERSION,
   type AccountAddressRequest,
   type CustomerLocale,
   type UpdateCustomerProfileRequest,
 } from '@nuvora/contracts';
 import { normalizeAlgerianPhone } from '@nuvora/validation';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Equals, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { MAX_PASSWORD_INPUT_LENGTH } from '../../auth/dto/auth.dto.js';
 
 const MAX_NAME_LENGTH = 100;
@@ -84,6 +85,21 @@ export class AccountAddressDto implements AccountAddressRequest {
 }
 
 export class UpdateAccountAddressDto extends PartialType(AccountAddressDto) {}
+
+/** The welcome screen after a first Google sign-up. */
+export class OnboardingDto {
+  @ApiProperty({ enum: [true] })
+  @Equals(true, { message: 'the terms must be accepted' })
+  acceptTerms: true;
+
+  @ApiProperty({ example: TERMS_VERSION })
+  @Equals(TERMS_VERSION, { message: 'the terms have changed: reload the page' })
+  termsVersion: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  marketingOptIn: boolean;
+}
 
 export class MarketingConsentDto {
   @ApiProperty()

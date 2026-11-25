@@ -13,6 +13,7 @@ import { AUTH_CSRF_HEADER, type CheckYourEmailResponse, type CustomerAccessToken
 import type { Request, Response } from 'express';
 import type { AuthenticatedCustomer } from '../../common/auth/authenticated-customer.js';
 import {
+  AllowDuringOnboarding,
   AuthRateLimited,
   CurrentCustomer,
   CustomerAuthenticated,
@@ -103,6 +104,7 @@ export class CustomerAuthController {
 
   @Post('logout-all')
   @CustomerAuthenticated()
+  @AllowDuringOnboarding()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Sign out every device of this account' })
   async logoutAll(

@@ -33,6 +33,9 @@ export const AUDIT_ACTIONS = [
   'customer.email_changed',
   'customer.session_revoked',
   'customer.account_deleted',
+  'customer.google_linked',
+  'customer.google_login_succeeded',
+  'customer.onboarding_completed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -69,6 +72,9 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'customer.email_changed': 'success',
   'customer.session_revoked': 'success',
   'customer.account_deleted': 'success',
+  'customer.google_linked': 'success',
+  'customer.google_login_succeeded': 'success',
+  'customer.onboarding_completed': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';

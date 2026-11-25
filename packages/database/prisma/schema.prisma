@@ -168,11 +168,12 @@ model CustomerAccount {
   updatedAt             DateTime  @updatedAt @map("updated_at")
   deletedAt             DateTime? @map("deleted_at") // anonymisé
 
-  sessions  CustomerSession[]
-  addresses AccountAddress[]
-  consents  AccountConsent[]
-  tokens    AccountToken[]
-  orders    Order[]
+  sessions   CustomerSession[]
+  addresses  AccountAddress[]
+  consents   AccountConsent[]
+  tokens     AccountToken[]
+  orders     Order[]
+  identities CustomerIdentity[]
 
   @@index([email])
   @@index([emailVerifiedAt, createdAt])
@@ -235,6 +236,23 @@ model AccountConsent {
 
   @@index([customerAccountId, createdAt])
   @@map("account_consents")
+}
+
+/// Comptes externes liés (Google). Retrouvés par `subject` (le `sub` stable
+/// de Google), jamais par e-mail.
+model CustomerIdentity {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  provider          String // google (CHECK)
+  subject           String
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  emailAtLink       String          @map("email_at_link")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  lastUsedAt        DateTime?       @map("last_used_at")
+
+  @@unique([provider, subject])
+  @@index([customerAccountId])
+  @@map("customer_identities")
 }
 
 /// Jetons à usage unique envoyés par e-mail. Seul le hash SHA-256 est stocké.

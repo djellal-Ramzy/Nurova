@@ -16,6 +16,7 @@ import { EmailModule } from './modules/email/email.module.js';
 import { AccountTokensModule } from './modules/account-tokens/account-tokens.module.js';
 import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module.js';
 import { CustomerAccountModule } from './modules/customer-account/customer-account.module.js';
+import { GoogleModule } from './modules/google/google.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -46,6 +47,7 @@ import { UsersModule } from './modules/users/users.module.js';
     // After AuthModule: its global guard runs after the rate limiter.
     CustomerAuthModule,
     CustomerAccountModule,
+    GoogleModule,
     ProductsModule,
   ],
   controllers: [AppController],

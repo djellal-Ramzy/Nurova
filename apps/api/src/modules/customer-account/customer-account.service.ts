@@ -14,7 +14,12 @@ import { AuditService } from '../audit/audit.service.js';
 import { CUSTOMER_PROFILE_SELECT, toCustomerProfile } from '../customer-auth/customer-profile.js';
 import { CustomerSessionsService } from '../customer-auth/customer-sessions.service.js';
 import { EmailService } from '../email/email.service.js';
-import type { AccountAddressDto, UpdateAccountAddressDto, UpdateCustomerProfileDto } from './dto/customer-account.dto.js';
+import type {
+  AccountAddressDto,
+  OnboardingDto,
+  UpdateAccountAddressDto,
+  UpdateCustomerProfileDto,
+} from './dto/customer-account.dto.js';
 
 const MAX_ADDRESSES = 20;
 const ORDERS_PAGE_SIZE = 20;
@@ -70,6 +75,40 @@ export class CustomerAccountService {
       },
       select: CUSTOMER_PROFILE_SELECT,
     });
+    return toCustomerProfile(row);
+  }
+
+  /**
+   * Welcome screen of a first Google sign-up: terms (and their version) and the
+   * marketing choice, recorded in the consent history. Done once.
+   */
+  async completeOnboarding(accountId: string, input: OnboardingDto, meta: RequestMetadata): Promise<CustomerProfileResponse> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.customerAccount.findUniqueOrThrow({ where: { id: accountId }, select: CUSTOMER_PROFILE_SELECT });
+      if (account.onboardingCompletedAt) return account;
+      const now = new Date();
+      await tx.accountConsent.createMany({
+        data: [
+          { customerAccountId: accountId, kind: 'terms', granted: true, policyVersion: input.termsVersion, source: 'google_signup' },
+          { customerAccountId: accountId, kind: 'marketing_email', granted: input.marketingOptIn, source: 'google_signup' },
+        ],
+      });
+      await this.audit.record(
+        { actorId: null, actorType: 'customer', action: 'customer.onboarding_completed', entityType: 'customer_account', entityId: accountId, ipAddress: meta.ipAddress },
+        tx,
+      );
+      return tx.customerAccount.update({
+        where: { id: accountId },
+        data: {
+          termsVersion: input.termsVersion,
+          termsAcceptedAt: now,
+          marketingEmailOptIn: input.marketingOptIn,
+          marketingOptInAt: input.marketingOptIn ? now : null,
+          onboardingCompletedAt: now,
+        },
+        select: CUSTOMER_PROFILE_SELECT,
+      });
+    }, TRANSACTION_OPTIONS);
     return toCustomerProfile(row);
   }
 
@@ -184,7 +223,7 @@ export class CustomerAccountService {
 
   /**
    * Anonymises the account (the row stays: orders keep pointing at it), ends
-   * every session, removes addresses and pending links, withdraws marketing
+   * every session, removes addresses, pending links and the Google link, withdraws marketing
    * consent and blanks the address in queued e-mail. The address is free to
    * register again. A last notice goes to the old address.
    */
@@ -212,6 +251,8 @@ export class CustomerAccountService {
       await this.sessions.revokeAllForAccount(customer.id, { reason: 'deleted' }, tx);
       await tx.accountAddress.deleteMany({ where: { customerAccountId: customer.id } });
       await tx.accountToken.deleteMany({ where: { customerAccountId: customer.id } });
+      // The Google account can then create a fresh customer account.
+      await tx.customerIdentity.deleteMany({ where: { customerAccountId: customer.id } });
       await tx.accountConsent.create({
         data: { customerAccountId: customer.id, kind: 'marketing_email', granted: false, source: 'account_deleted' },
       });

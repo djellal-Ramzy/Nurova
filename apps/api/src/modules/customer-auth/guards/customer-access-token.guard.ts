@@ -1,6 +1,7 @@
-import { Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthenticatedCustomer, CustomerRequest } from '../../../common/auth/authenticated-customer.js';
+import { ALLOW_DURING_ONBOARDING_KEY } from '../../../common/auth/decorators.js';
 import { resolveRouteAccess } from '../../../common/auth/route-access.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { CustomerAccessTokenService } from '../customer-access-token.service.js';
@@ -32,7 +33,19 @@ export class CustomerAccessTokenGuard implements CanActivate {
     const customer = claims ? await this.load(claims.sid, claims.sub) : null;
     if (!customer) throw new UnauthorizedException('Invalid or expired access token');
     request.customer = customer;
+    if (!customer.onboardingComplete && !this.allowedDuringOnboarding(context)) {
+      throw new ForbiddenException({ message: 'Accept the terms to continue.', code: 'onboarding_required' });
+    }
     return true;
+  }
+
+  private allowedDuringOnboarding(context: ExecutionContext): boolean {
+    return (
+      this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_DURING_ONBOARDING_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) === true
+    );
   }
 
   private async load(sessionId: string, accountId: string): Promise<AuthenticatedCustomer | null> {

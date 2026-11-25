@@ -2,12 +2,19 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPi
 import { ApiTags } from '@nestjs/swagger';
 import type { AccountAddressResponse, CustomerOrdersPage, CustomerProfileResponse } from '@nuvora/contracts';
 import type { AuthenticatedCustomer } from '../../common/auth/authenticated-customer.js';
-import { CurrentCustomer, CustomerAuthenticated, RequestMeta, type RequestMetadata } from '../../common/auth/decorators.js';
+import {
+  AllowDuringOnboarding,
+  CurrentCustomer,
+  CustomerAuthenticated,
+  RequestMeta,
+  type RequestMetadata,
+} from '../../common/auth/decorators.js';
 import { CustomerAccountService } from './customer-account.service.js';
 import {
   AccountAddressDto,
   DeleteAccountDto,
   MarketingConsentDto,
+  OnboardingDto,
   OrdersPageQuery,
   UpdateAccountAddressDto,
   UpdateCustomerProfileDto,
@@ -27,7 +34,19 @@ export class CustomerAccountController {
     return this.account.updateProfile(customer.id, input);
   }
 
+  @Post('onboarding')
+  @AllowDuringOnboarding()
+  @HttpCode(HttpStatus.OK)
+  async completeOnboarding(
+    @CurrentCustomer() customer: AuthenticatedCustomer,
+    @Body() input: OnboardingDto,
+    @RequestMeta() meta: RequestMetadata,
+  ): Promise<CustomerProfileResponse> {
+    return this.account.completeOnboarding(customer.id, input, meta);
+  }
+
   @Delete()
+  @AllowDuringOnboarding()
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteAccount(
     @CurrentCustomer() customer: AuthenticatedCustomer,
