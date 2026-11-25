@@ -9,9 +9,16 @@ import {
   Max,
   Min,
   MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 import { DEFAULT_PASSWORD_POLICY } from '@nuvora/validation';
+
+/** How e-mail leaves the API: "log" (development, nothing sent) or Brevo. */
+export enum EmailTransportKind {
+  Log = 'log',
+  Brevo = 'brevo',
+}
 
 export enum NodeEnv {
   Development = 'development',
@@ -164,6 +171,18 @@ class EnvironmentVariables {
   @Type(() => Number)
   AUTH_RATE_LIMIT_PER_MINUTE: number = DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE;
 
+  @IsEnum(EmailTransportKind, { message: 'EMAIL_TRANSPORT must be one of: log, brevo' })
+  EMAIL_TRANSPORT: EmailTransportKind = EmailTransportKind.Log;
+
+  /** Sender of every e-mail, "Name <address>". The domain must be verified with the provider. */
+  @IsString()
+  EMAIL_FROM = 'NUVORA <no-reply@localhost>';
+
+  @ValidateIf((env: EnvironmentVariables) => env.EMAIL_TRANSPORT === EmailTransportKind.Brevo)
+  @IsString({ message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })
+  @MinLength(1, { message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })
+  BREVO_API_KEY?: string;
+
   /** Express "trust proxy" value (e.g. "loopback", "1", "10.0.0.0/8"). Unset = no proxy trusted. */
   @IsOptional()
   @IsString()
@@ -210,6 +229,14 @@ export const validateEnvironment = (
     throw new Error(
       `Invalid environment configuration: ${errors.map((error) => error.toString()).join(', ')}`,
     );
+  }
+  // Production must really send: the log transport would silently drop every
+  // verification and reset e-mail.
+  if (
+    validatedConfig.NODE_ENV === NodeEnv.Production &&
+    validatedConfig.EMAIL_TRANSPORT === EmailTransportKind.Log
+  ) {
+    throw new Error('Invalid environment configuration: EMAIL_TRANSPORT=log is not allowed in production');
   }
 
   return validatedConfig;
