@@ -110,3 +110,7 @@ export type CustomerAccountsPage = {
   pageSize: number;
   total: number;
 };
+
+/** Address forms: a wilaya and its communes, names in French and Arabic. */
+export type WilayaOption = { id: number; code: string; nameFr: string; nameAr: string };
+export type CommuneOption = { id: number; nameFr: string; nameAr: string };
