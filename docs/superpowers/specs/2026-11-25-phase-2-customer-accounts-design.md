@@ -18,7 +18,8 @@ with Google must make that one click.
 Staff (owner, administrator, managers, agents) keep their separate back office
 exactly as it is: e-mail + password, accounts created by the owner, passwords
 reset by the owner on request. No Google and no self-service reset for staff
-(decided 2026-11-25: "no complications for staff").
+(decided 2026-11-25: "no complications for staff"). The **owner** alone can
+recover their own account by e-mail; by phone later, with an SMS provider.
 
 ## Goals
 
@@ -27,7 +28,7 @@ reset by the owner on request. No Google and no self-service reset for staff
    marketing-email consent.
 2. Customers can sign in (and register) with Google.
 3. Staff can support customer accounts from the back office. The owner can
-   recover a lost owner password with a server-side command.
+   recover a lost password by e-mail, with a server-side command as last resort.
 4. A provider-independent e-mail service sends: e-mail verification, password
    reset, security notifications, account notifications. Swapping providers is
    configuration, not code in the auth logic.
@@ -43,7 +44,8 @@ reset by the owner on request. No Google and no self-service reset for staff
 - Linking guest orders (needs phone verification by SMS: later, with an SMS
   provider). Phone OTP of any kind.
 - MFA for customers; changes to staff TOTP (still fail-closed).
-- Google sign-in for staff; staff self-service password reset.
+- Google sign-in for staff; self-service password reset for non-owner staff.
+- Owner recovery by phone (SMS code): needs an SMS provider, later phase.
 - Brevo bounce/complaint webhooks and campaign tooling (later phases).
 
 ## Anti-goals (would be a failure even if it "works")
@@ -128,8 +130,10 @@ fourth marker and still fails closed on none or several.
   e-mail. Customers only; adding another provider later is a new `provider`
   value.
 - **`account_tokens`**: single-use tokens: `purpose`
-  (verify_email | reset_password | change_email), the customer account, `token_hash` (SHA-256; the raw token only ever
-  travels in the e-mail link), `expires_at`, `used_at`. Customers only.
+  (verify_email | reset_password | change_email), subject = exactly one of
+  `customer_account_id` / `user_id` (CHECK; `user_id` only for the owner's
+  `reset_password`), `token_hash` (SHA-256; the raw token only ever travels in
+  the e-mail link), `expires_at`, `used_at`.
 - **E-mail outbox**: reuse `notification_messages` (channel `email`) as the
   durable queue; bodies that contain a token are blanked once sent.
 - Existing `customers.password_hash` / `customers.email` stay unused and
@@ -179,7 +183,17 @@ phone; orders of that `customers` row then appear in the history.
 - **No staff self-service password reset, no staff Google** (decided
   2026-11-25): the owner creates staff accounts and resets a staff password
   when asked, as today.
-- **Owner recovery command**: `pnpm owner:reset-password --email <owner e-mail>`
+- **Owner recovery by e-mail** (decided 2026-11-25): "Forgot password" on the
+  back-office login. Same neutral answer for every address; a link is sent
+  only when the address belongs to an active, non-deleted **owner** without
+  TOTP enabled (TOTP stays fail-closed). Link valid 30 min, single use, at
+  most 3 per hour. Completing it sets the new password (policy applies),
+  revokes every owner session with reason `password_reset`, clears nothing
+  else, sends a security notice and is audited. Any other staff member who
+  uses the page gets the same neutral answer and no e-mail: they ask the owner.
+  The owner's mailbox becomes the key to the store: the owner should protect
+  it with its own two-step verification (stated in AUTH.md).
+- **Owner recovery command** (last resort, if the mailbox is lost): `pnpm owner:reset-password --email <owner e-mail>`
   run on the server (owner DB connection, `DATABASE_MIGRATION_URL`). It asks
   for the new password interactively (never as an argument, so it stays out of
   shell history), applies the password policy, revokes every session of that

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Customers can register (e-mail or Google), verify, sign in and manage their account; staff can support customer accounts from the back office; the owner can recover a lost password from the server; all mail goes through a provider-independent e-mail service (Brevo in production).
+**Goal:** Customers can register (e-mail or Google), verify, sign in and manage their account; staff can support customer accounts from the back office; the owner can recover a lost password by e-mail (server command as last resort); all mail goes through a provider-independent e-mail service (Brevo in production).
 
 **Architecture:** Customers are a second, fully separate auth audience (own tables, tokens, cookies, route marker) built on the same primitives as staff (Argon2id, session-bound JWT, rotating refresh cookie, CSRF double submit, reserve-then-count lockout). E-mail is `EmailService` → outbox (`notification_messages`) → dispatcher → `EmailTransport` port (Log / Brevo). Google (customers only) is OIDC code + PKCE behind a `GoogleOidc` port, with a fake implementation for tests. Staff authentication is unchanged.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Single store: no `storeId`, no tenancy.
-- Staff auth unchanged: no staff Google, no staff self-service reset.
+- Staff auth unchanged except owner recovery: no staff Google; only the owner can reset their own password by e-mail.
 - TypeScript only. Repo rules enforced by hook: no magic numbers (named consts), regexes commented with match/reject examples + regex101 link, no nested ternaries, no raw loops, no `.then`, no `switch`.
 - Migrations: additive, one concern each, hand-written from `prisma migrate diff`, each with `rollback.sql`, applied with `migrate deploy` (test DB via the e2e global setup, then dev). Dev data preserved and re-counted after each.
 - Every route declares exactly one of `@Public`, `@RequirePermissions`, `@Authenticated`, `@CustomerAuthenticated` (fail closed; `route-access.spec.ts`).
@@ -100,7 +100,7 @@ export const resolveEmailLocale: (locale: string) => EmailLocale; // unknown →
 ### Task 3: Customer schema
 
 **Files:**
-- Create migrations, each with `rollback.sql`: `0007_customer_accounts` (`customer_accounts` with partial unique index on `email WHERE deleted_at IS NULL`, locale CHECK in ar/fr/en; `customer_sessions`; `account_addresses`; `account_consents` with kind CHECK in marketing_email/terms and the `forbid_mutation` row triggers + `no_truncate` trigger), `0008_account_tokens` (purpose CHECK, `token_hash` unique, FK to `customer_accounts`, `new_email` nullable), `0009_orders_customer_account` (nullable `customer_account_id`, FK added `NOT VALID` then `VALIDATE`, index).
+- Create migrations, each with `rollback.sql`: `0007_customer_accounts` (`customer_accounts` with partial unique index on `email WHERE deleted_at IS NULL`, locale CHECK in ar/fr/en; `customer_sessions`; `account_addresses`; `account_consents` with kind CHECK in marketing_email/terms and the `forbid_mutation` row triggers + `no_truncate` trigger), `0008_account_tokens` (purpose CHECK, `token_hash` unique, nullable FKs `customer_account_id` and `user_id` with CHECK exactly one, `new_email` nullable), `0009_orders_customer_account` (nullable `customer_account_id`, FK added `NOT VALID` then `VALIDATE`, index).
 - Modify: `schema.prisma`; `packages/database/src/provision-app-role.ts` (`account_consents` joins `APPEND_ONLY_TABLES`); `test/support/harness.ts` (`resetDatabase` toggles the new no-truncate trigger and truncates the new tables).
 - Test: `apps/api/test/database.e2e-spec.ts` (extend)
 
@@ -119,11 +119,12 @@ export const resolveEmailLocale: (locale: string) => EmailLocale; // unknown →
 **Interfaces — produces:**
 ```ts
 export type TokenPurpose = 'verify_email' | 'reset_password' | 'change_email';
+export type TokenSubject = { customerAccountId: string } | { userId: string };
 type Writer = Pick<Prisma.TransactionClient, 'accountToken'>;
 class AccountTokensService {
-  issue(accountId: string, purpose: TokenPurpose, ttlMs: number, options?: { newEmail?: string; tx?: Writer }): Promise<string>; // raw token; supersedes earlier unused tokens of the same account + purpose
-  consume(raw: string, purpose: TokenPurpose, tx: Writer): Promise<{ accountId: string; newEmail: string | null } | null>; // null: unknown, used, expired, superseded, other purpose
-  recentIssuedCount(accountId: string, purpose: TokenPurpose, since: Date): Promise<number>;
+  issue(subject: TokenSubject, purpose: TokenPurpose, ttlMs: number, options?: { newEmail?: string; tx?: Writer }): Promise<string>; // raw token; supersedes earlier unused tokens of the same subject + purpose
+  consume(raw: string, purpose: TokenPurpose, tx: Writer): Promise<{ subject: TokenSubject; newEmail: string | null } | null>; // null: unknown, used, expired, superseded, other purpose
+  recentIssuedCount(subject: TokenSubject, purpose: TokenPurpose, since: Date): Promise<number>;
 }
 ```
 - [ ] **Step 1: Failing tests:** `a token is consumed once` (second → null); `an expired token is refused`; `a token of another purpose is refused`; `a newer token supersedes the older one` (RF 2); `only the SHA-256 hash is stored`.
@@ -219,7 +220,16 @@ Flow cookie `nv_gflow`: HttpOnly, `SameSite=Lax` (it must survive the redirect b
 - [ ] **Step 1: Failing tests:** `resets an owner's password, revokes every session with reason password_reset and writes a system audit row (auth.password_reset)`; `refuses a non-owner account`; `refuses a password that fails the policy`; `refuses an unknown or deleted e-mail`.
 - [ ] **Step 2–4.** **Step 5: Commit** `feat(db): owner password recovery command`.
 
-### Task 13: Customer accounts in the back office
+### Task 13: Owner password reset by e-mail
+
+**Files:** Modify `apps/api/src/modules/auth/{auth.controller.ts,auth.service.ts,dto/auth.dto.ts}`, `audit.service.ts` (actions `auth.password_reset_requested`, `auth.password_reset`). Test `test/owner-password-reset.e2e-spec.ts`.
+
+**Interfaces:** `POST /api/auth/password/forgot {email}` → 202 always; `POST /api/auth/password/reset {token,newPassword}` → 204 or 400 `invalid_or_expired_token`. Both `@Public` + `@AuthRateLimited`. Link `${PUBLIC_WEB_URL}/{locale}/admin/reset-password?token=…`. Uses `AccountTokensService` with `{ userId }`.
+
+- [ ] **Step 1: Failing tests:** `the owner receives a link; the answer is 202`; `an administrator, a manager, an unknown address, a deactivated or deleted owner, and a TOTP-enabled owner all get the same 202 and no e-mail`; `at most 3 links per hour`; `reset sets the password, revokes every owner session (password_reset), sends a password_reset notice and is audited`; `the link works once`; `the new password must pass the policy`.
+- [ ] **Step 2–4.** **Step 5: Commit** `feat(auth): owner password reset by e-mail`.
+
+### Task 14: Customer accounts in the back office
 
 **Files:** Create `apps/api/src/modules/customer-accounts-admin/{customer-accounts-admin.controller.ts,customer-accounts-admin.service.ts,dto/*.ts}`. Test `test/customer-accounts-admin.e2e-spec.ts`.
 
@@ -230,14 +240,14 @@ Flow cookie `nv_gflow`: HttpOnly, `SameSite=Lax` (it must survive the redirect b
 
 ## Part E — Web app
 
-### Task 14: Customer session client
+### Task 15: Customer session client
 
 **Files:** finalise `packages/contracts/src/customer.ts`; create `apps/web/src/features/customer-auth/{session/*,api.ts,use-customer-session.ts}` with tests beside them.
 
 - [ ] **Step 1: Failing tests:** `boots by refreshing with nv_ccsrf and keeps the access token in memory only`; `a 401 triggers one refresh, then signs out`; `shares no state with the staff session store`.
 - [ ] **Step 2–4.** **Step 5: Commit** `feat(web): customer session client`.
 
-### Task 15: Storefront sign-in and registration pages
+### Task 16: Storefront sign-in and registration pages
 
 **Files:** `apps/web/src/app/[lang]/(store)/{sign-in,register,forgot-password,reset-password}/page.tsx`, `(store)/account/{verify,welcome}/page.tsx`, `features/customer-auth/components/*`, ar/fr/en dictionaries.
 
@@ -245,23 +255,23 @@ Flow cookie `nv_gflow`: HttpOnly, `SameSite=Lax` (it must survive the redirect b
 - [ ] **Step 2–4**, then a browser check (ar RTL, fr, en; light and dark): register → link in the API log → verify → signed in.
 - [ ] **Step 5: Commit** `feat(web): storefront sign-in and registration`.
 
-### Task 16: Storefront account area
+### Task 17: Storefront account area
 
 **Files:** `apps/web/src/app/[lang]/(store)/account/{page,addresses,orders,security}/page.tsx`, components; account menu in the store header.
 
 - [ ] **Step 1: Failing tests:** address form validation; orders empty state; the consent toggle calls `PUT /api/customer/me/consents/marketing-email`; deletion requires the password.
 - [ ] **Step 2–4** + browser check. **Step 5: Commit** `feat(web): customer account area`.
 
-### Task 17: Back-office customer accounts pages
+### Task 18: Back-office pages (customer accounts, owner password reset)
 
-**Files:** `apps/web/src/app/[lang]/admin/customer-accounts/{page.tsx,[id]/page.tsx}`, `features/customer-accounts/*`, admin navigation.
+**Files:** `apps/web/src/app/[lang]/admin/customer-accounts/{page.tsx,[id]/page.tsx}`, `features/customer-accounts/*`, admin navigation; `(auth)/login` ("Forgot password?" link), `(auth)/forgot-password`, `admin/reset-password`.
 
-- [ ] **Step 1: Failing tests:** the nav item shows only with `customers.read`; status and session actions hidden without `customers.write`.
+- [ ] **Step 1: Failing tests:** the nav item shows only with `customers.read`; status and session actions hidden without `customers.write`; the forgot-password page always shows the same neutral confirmation.
 - [ ] **Step 2–4** + browser check. **Step 5: Commit** `feat(web): back-office customer accounts`.
 
-### Task 18: Documentation and final verification
+### Task 19: Documentation and final verification
 
-**Files:** `docs/architecture/AUTH.md` (customer audience, customer Google, owner recovery command), `docs/architecture/EMAIL.md` (new: transports, outbox, Brevo setup with SPF/DKIM/DMARC), `.env.example`.
+**Files:** `docs/architecture/AUTH.md` (customer audience, customer Google, owner recovery by e-mail and by command, advice to protect the owner mailbox with two-step verification), `docs/architecture/EMAIL.md` (new: transports, outbox, Brevo setup with SPF/DKIM/DMARC), `.env.example`.
 
 - [ ] **Step 1:** Full verification — `apps/api`: `npx tsc --noEmit`, `npx oxlint`, `npx vitest run`, `npx vitest run --config ./vitest.config.e2e.ts`, `npx nest build`; `packages/database`: build + tsc; `apps/web`: `npx tsc --noEmit`, `npx vitest run`, `npx next build`. All green; counts recorded.
 - [ ] **Step 2:** Dev DB: all migrations applied; pre-existing row counts unchanged.
