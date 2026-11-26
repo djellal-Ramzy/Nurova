@@ -169,7 +169,8 @@ export class CategoriesService {
   /** Its own attributes and those of its ancestors; the nearest setting wins, ancestors' first. */
   async attributes(id: string): Promise<CategoryAttributeView[]> {
     const category = await this.require(this.prisma, id);
-    const lineage = lineageOf(category.path);
+    // The category itself counts even if its path were never written.
+    const lineage = [...new Set([...lineageOf(category.path), id])];
     const links = await this.prisma.categoryAttribute.findMany({
       where: { categoryId: { in: lineage } },
       include: { attribute: { include: ATTRIBUTE_INCLUDE } },

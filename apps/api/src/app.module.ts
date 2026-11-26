@@ -21,7 +21,6 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { CustomerAccountsAdminModule } from './modules/customer-accounts-admin/customer-accounts-admin.module.js';
 import { CatalogAdminModule } from './modules/catalog-admin/catalog-admin.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
-import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -56,7 +55,6 @@ import { UsersModule } from './modules/users/users.module.js';
     GeoModule,
     CatalogAdminModule,
     InventoryModule,
-    ProductsModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],
