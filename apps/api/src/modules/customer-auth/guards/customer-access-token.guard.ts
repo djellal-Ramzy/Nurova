@@ -1,12 +1,9 @@
 import { ForbiddenException, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { AuthenticatedCustomer, CustomerRequest } from '../../../common/auth/authenticated-customer.js';
+import type { CustomerRequest } from '../../../common/auth/authenticated-customer.js';
 import { ALLOW_DURING_ONBOARDING_KEY } from '../../../common/auth/decorators.js';
 import { resolveRouteAccess } from '../../../common/auth/route-access.js';
-import { PrismaService } from '../../../database/prisma.service.js';
-import { CustomerAccessTokenService } from '../customer-access-token.service.js';
-
-const BEARER_PREFIX = 'Bearer ';
+import { CustomerIdentityService } from '../customer-identity.service.js';
 
 /**
  * Global guard for @CustomerAuthenticated() routes; every other route is
@@ -17,8 +14,7 @@ const BEARER_PREFIX = 'Bearer ';
 export class CustomerAccessTokenGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly tokens: CustomerAccessTokenService,
-    private readonly prisma: PrismaService,
+    private readonly identity: CustomerIdentityService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -26,11 +22,8 @@ export class CustomerAccessTokenGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<CustomerRequest>();
     const header = request.get('authorization');
-    const token = header?.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length) : null;
-    if (!token) throw new UnauthorizedException('Authentication required');
-
-    const claims = await this.tokens.verify(token);
-    const customer = claims ? await this.load(claims.sid, claims.sub) : null;
+    if (!header) throw new UnauthorizedException('Authentication required');
+    const customer = await this.identity.fromAuthorization(header);
     if (!customer) throw new UnauthorizedException('Invalid or expired access token');
     request.customer = customer;
     if (!customer.onboardingComplete && !this.allowedDuringOnboarding(context)) {
@@ -46,21 +39,5 @@ export class CustomerAccessTokenGuard implements CanActivate {
         context.getClass(),
       ]) === true
     );
-  }
-
-  private async load(sessionId: string, accountId: string): Promise<AuthenticatedCustomer | null> {
-    const session = await this.prisma.customerSession.findFirst({
-      where: {
-        id: sessionId,
-        customerAccountId: accountId,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-        customerAccount: { isActive: true, deletedAt: null, emailVerifiedAt: { not: null } },
-      },
-      select: { customerAccount: { select: { id: true, email: true, onboardingCompletedAt: true } } },
-    });
-    if (!session) return null;
-    const account = session.customerAccount;
-    return { id: account.id, email: account.email, sessionId, onboardingComplete: account.onboardingCompletedAt !== null };
   }
 }

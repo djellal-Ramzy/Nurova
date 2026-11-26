@@ -7,6 +7,7 @@ import { CustomerAuthService } from './customer-auth.service.js';
 import { CustomerCredentialsService } from './customer-credentials.service.js';
 import { CustomerCsrfGuard } from './guards/customer-csrf.guard.js';
 import { EmailModule } from '../email/email.module.js';
+import { CustomerIdentityService } from './customer-identity.service.js';
 import { CustomerAccessTokenService } from './customer-access-token.service.js';
 import { CustomerAuthController } from './customer-auth.controller.js';
 import { CustomerGrantsService } from './customer-grants.service.js';
@@ -26,6 +27,7 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
   imports: [JwtModule.register({}), AuthModule, EmailModule, AccountTokensModule],
   controllers: [CustomerAuthController, CustomerMeController],
   providers: [
+    CustomerIdentityService,
     CustomerAccessTokenService,
     CustomerSessionsService,
     CustomerAuthCookies,
@@ -37,6 +39,7 @@ import { CustomerAccessTokenGuard } from './guards/customer-access-token.guard.j
     { provide: APP_GUARD, useClass: CustomerAccessTokenGuard },
   ],
   exports: [
+    CustomerIdentityService,
     CustomerAccessTokenService,
     CustomerSessionsService,
     CustomerAuthCookies,
