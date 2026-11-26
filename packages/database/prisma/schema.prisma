@@ -174,6 +174,7 @@ model CustomerAccount {
   tokens     AccountToken[]
   orders     Order[]
   identities CustomerIdentity[]
+  carts      Cart[]
 
   @@index([email])
   @@index([emailVerifiedAt, createdAt])
@@ -439,6 +440,8 @@ model Product {
   id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
   status      String    @default("draft") // draft | active | archived
   productType String    @default("standard") @map("product_type") // standard | bundle
+  /// Merchant-defined type ("T-shirt", "Smartphone"); filterable.
+  typeName    String?   @map("type_name")
   brand       String?
   hasVariants Boolean   @default(false) @map("has_variants")
   /// Attributs libres par catégorie (matière, garantie, volume…).
@@ -450,24 +453,26 @@ model Product {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
 
-  translations   ProductTranslation[]
-  options        ProductOption[]
-  variants       ProductVariant[]
-  media          ProductMedia[]
-  categories     ProductCategory[]
-  collections    CollectionProduct[]
-  tags           ProductTag[]
-  quantityTiers  QuantityTier[]
-  relatedFrom    RelatedProduct[]     @relation("RelatedFrom")
-  relatedTo      RelatedProduct[]     @relation("RelatedTo")
-  reviews        Review[]
-  discountScopes DiscountProduct[]
-  landingPages   LandingPage[]
-  orderItems     OrderItem[]
-  cartItems      CartItem[]
+  translations    ProductTranslation[]
+  options         ProductOption[]
+  variants        ProductVariant[]
+  media           ProductMedia[]
+  categories      ProductCategory[]
+  collections     CollectionProduct[]
+  tags            ProductTag[]
+  quantityTiers   QuantityTier[]
+  relatedFrom     RelatedProduct[]        @relation("RelatedFrom")
+  relatedTo       RelatedProduct[]        @relation("RelatedTo")
+  reviews         Review[]
+  discountScopes  DiscountProduct[]
+  landingPages    LandingPage[]
+  orderItems      OrderItem[]
+  cartItems       CartItem[]
+  attributeValues ProductAttributeValue[]
 
   @@index([status, publishedAt])
   @@index([productType])
+  @@index([typeName])
   @@index([attributes], type: Gin)
   @@map("products")
 }
@@ -497,6 +502,7 @@ model ProductOption {
   name      String // Size | Color — clé technique
   nameAr    String?              @map("name_ar")
   nameFr    String?              @map("name_fr")
+  nameEn    String?              @map("name_en")
   position  Int                  @default(0)
   values    ProductOptionValue[]
 
@@ -511,6 +517,7 @@ model ProductOptionValue {
   value     String // "M", "Black"
   valueAr   String?              @map("value_ar")
   valueFr   String?              @map("value_fr")
+  valueEn   String?              @map("value_en")
   swatchHex String?              @map("swatch_hex")
   position  Int                  @default(0)
   variants  VariantOptionValue[]
@@ -542,6 +549,8 @@ model ProductVariant {
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
   deletedAt      DateTime?     @map("deleted_at") // jamais de suppression physique après une commande
+  /// Sorted option-value ids, joined: unique per product among live variants (migration 0018).
+  combinationKey String?       @map("combination_key")
 
   optionValues   VariantOptionValue[]
   inventoryItems InventoryItem[]
@@ -585,21 +594,124 @@ model BundleItem {
   @@map("bundle_items")
 }
 
-model ProductMedia {
+/// Descriptive attribute (specifications, filters), distinct from the options
+/// that generate variants. The Arabic label is required.
+model AttributeDefinition {
   id         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  productId  String   @map("product_id") @db.Uuid
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  kind       String   @default("image") // image | video
-  storage    String   @default("local") // local | s3 | cloudinary
-  storageKey String   @map("storage_key") // chemin ou public_id
-  url        String
-  altAr      String?  @map("alt_ar")
-  altFr      String?  @map("alt_fr")
-  width      Int?
-  height     Int?
-  bytes      Int?
+  code       String   @unique // "ram", "material": technical key
+  kind       String // text | number | boolean | select | multiselect (CHECK)
+  unit       String? // "GB", "cm"
+  filterable Boolean  @default(false)
+  labelAr    String   @map("label_ar")
+  labelFr    String?  @map("label_fr")
+  labelEn    String?  @map("label_en")
   position   Int      @default(0)
+  isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  options    AttributeOption[]
+  categories CategoryAttribute[]
+  values     ProductAttributeValue[]
+
+  @@map("attribute_definitions")
+}
+
+model AttributeOption {
+  id          String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  attributeId String              @map("attribute_id") @db.Uuid
+  attribute   AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  code        String
+  labelAr     String              @map("label_ar")
+  labelFr     String?             @map("label_fr")
+  labelEn     String?             @map("label_en")
+  position    Int                 @default(0)
+
+  selections ProductAttributeValueOption[]
+
+  @@unique([attributeId, code])
+  @@map("attribute_options")
+}
+
+/// Attributes offered for a category (inherited by its sub-categories).
+model CategoryAttribute {
+  categoryId  String              @map("category_id") @db.Uuid
+  attributeId String              @map("attribute_id") @db.Uuid
+  category    Category            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  attribute   AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  isRequired  Boolean             @default(false) @map("is_required")
+  position    Int                 @default(0)
+
+  @@id([categoryId, attributeId])
+  @@index([attributeId])
+  @@map("category_attributes")
+}
+
+/// A product's value for one attribute; the column used follows the definition's kind.
+model ProductAttributeValue {
+  id           String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId    String              @map("product_id") @db.Uuid
+  attributeId  String              @map("attribute_id") @db.Uuid
+  product      Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute    AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  textAr       String?             @map("text_ar")
+  textFr       String?             @map("text_fr")
+  textEn       String?             @map("text_en")
+  numberValue  Decimal?            @map("number_value") @db.Decimal(14, 4)
+  booleanValue Boolean?            @map("boolean_value")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  options ProductAttributeValueOption[]
+
+  @@unique([productId, attributeId])
+  @@index([attributeId])
+  @@map("product_attribute_values")
+}
+
+model ProductAttributeValueOption {
+  valueId  String                @map("value_id") @db.Uuid
+  optionId String                @map("option_id") @db.Uuid
+  value    ProductAttributeValue @relation(fields: [valueId], references: [id], onDelete: Cascade)
+  option   AttributeOption       @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@id([valueId, optionId])
+  @@index([optionId])
+  @@map("product_attribute_value_options")
+}
+
+/// Every upload the API signed: only these can be attached to a product;
+/// those never attached are deleted from Cloudinary after 24 hours.
+model CloudinaryUpload {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  publicId    String    @unique @map("public_id")
+  kind        String // image | video
+  requestedBy String?   @map("requested_by") @db.Uuid
+  attachedAt  DateTime? @map("attached_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([attachedAt, createdAt])
+  @@map("cloudinary_uploads")
+}
+
+model ProductMedia {
+  id              String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind            String   @default("image") // image | video
+  storage         String   @default("local") // local | s3 | cloudinary
+  storageKey      String   @map("storage_key") // chemin ou public_id
+  url             String
+  altAr           String?  @map("alt_ar")
+  altFr           String?  @map("alt_fr")
+  altEn           String?  @map("alt_en")
+  /// Format reported by the storage provider (jpg, webp, mp4…).
+  format          String?
+  durationSeconds Decimal? @map("duration_seconds") @db.Decimal(8, 2)
+  width           Int?
+  height          Int?
+  bytes           Int?
+  position        Int      @default(0)
+  createdAt       DateTime @default(now()) @map("created_at")
 
   variantsUsing ProductVariant[] @relation("VariantImage")
 
@@ -636,6 +748,7 @@ model Category {
 
   translations CategoryTranslation[]
   products     ProductCategory[]
+  attributes   CategoryAttribute[]
 
   @@index([parentId])
   @@index([path])
@@ -999,21 +1112,25 @@ model DataSubjectRequest {
 // =====================================================================
 
 model Cart {
-  id               String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  token            String    @unique // cookie anonyme
-  customerId       String?   @map("customer_id") @db.Uuid
-  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  status           String    @default("active") // active | converted | abandoned
-  couponCode       String?   @map("coupon_code")
-  attribution      Json? // UTM, click ids capturés à la première visite
-  convertedOrderId String?   @map("converted_order_id") @db.Uuid
-  lastActivityAt   DateTime  @default(now()) @map("last_activity_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  token             String           @unique // cookie anonyme
+  customerId        String?          @map("customer_id") @db.Uuid
+  customer          Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Customer account owning the cart (it follows a signed-in customer).
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
+  status            String           @default("active") // active | converted | abandoned
+  couponCode        String?          @map("coupon_code")
+  attribution       Json? // UTM, click ids capturés à la première visite
+  convertedOrderId  String?          @map("converted_order_id") @db.Uuid
+  lastActivityAt    DateTime         @default(now()) @map("last_activity_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   items CartItem[]
 
   @@index([customerId])
+  @@index([customerAccountId])
   @@index([status, lastActivityAt])
   @@map("carts")
 }

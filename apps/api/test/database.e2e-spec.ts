@@ -65,6 +65,59 @@ describe('Database hardening (e2e)', () => {
     });
   });
 
+  describe('catalogue', () => {
+    const CATALOG_TABLES = [
+      'attribute_definitions',
+      'attribute_options',
+      'category_attributes',
+      'product_attribute_values',
+      'product_attribute_value_options',
+      'cloudinary_uploads',
+    ] as const;
+
+    const insertProduct = async (): Promise<string> => {
+      const [row] = await ctx.prisma.$queryRaw<Array<{ id: string }>>`
+        INSERT INTO products (updated_at) VALUES (now()) RETURNING id`;
+      if (!row) throw new Error('no product');
+      return row.id;
+    };
+    const insertVariant = (productId: string, sku: string, combinationKey: string, deleted: boolean) =>
+      ctx.prisma.$executeRaw`
+        INSERT INTO product_variants (product_id, sku, title, price, combination_key, updated_at, deleted_at)
+        VALUES (${productId}::uuid, ${sku}, ${sku}, 100, ${combinationKey}, now(), ${deleted ? new Date() : null})`;
+
+    it('has every new catalogue table, usable by the app role', async () => {
+      const rows = await ctx.prisma.$queryRaw<Array<{ name: string; usable: boolean }>>`
+        SELECT tablename AS name, has_table_privilege(current_user, quote_ident(tablename), 'SELECT, INSERT, UPDATE, DELETE') AS usable
+          FROM pg_tables WHERE schemaname = 'public'`;
+      const usable = rows.filter((row) => row.usable).map((row) => row.name);
+      expect(CATALOG_TABLES.filter((table) => !usable.includes(table))).toEqual([]);
+    });
+
+    it('refuses two live variants with the same option combination, but a deleted one frees it', async () => {
+      const productId = await insertProduct();
+      await insertVariant(productId, 'SKU-OLD', 'a|b', true);
+      await insertVariant(productId, 'SKU-1', 'a|b', false);
+      await expect(insertVariant(productId, 'SKU-2', 'a|b', false)).rejects.toThrow(UNIQUE_VIOLATION);
+    });
+
+    it('has the default stock location', async () => {
+      const [main] = await ctx.prisma.$queryRaw<Array<{ count: number }>>`
+        SELECT count(*)::int AS count FROM inventory_locations WHERE code = 'MAIN' AND is_default`;
+      expect(main?.count).toBe(1);
+    });
+
+    it('labels options, values and media in English too', async () => {
+      const columns = await ctx.prisma.$queryRaw<Array<{ name: string }>>`
+        SELECT table_name || '.' || column_name AS name FROM information_schema.columns
+         WHERE (table_name, column_name) IN (('product_options', 'name_en'), ('product_option_values', 'value_en'),
+               ('product_media', 'alt_en'), ('products', 'type_name'), ('carts', 'customer_account_id'),
+               ('product_media', 'format'))`;
+      const expectedColumns = 6;
+      expect(columns).toHaveLength(expectedColumns);
+    });
+  });
+
   describe('append-only tables', () => {
     it.each(APPEND_ONLY_TABLES)('refuses TRUNCATE on %s, even for the table owner', async (table) => {
       await expect(ownerPrisma().$executeRawUnsafe(`TRUNCATE TABLE ${table}`)).rejects.toThrow('append-only');
