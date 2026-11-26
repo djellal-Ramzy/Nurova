@@ -7,6 +7,7 @@ import { InventoryService } from '../../inventory/inventory.service.js';
 import { conflictOnDuplicate } from '../catalog-errors.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import type { CreateProductDto, ProductCategoryDto, ProductTranslationDto, UpdateProductDto } from './products.dto.js';
+import { offeredAttributeIds } from './offered-attributes.js';
 import { PRODUCT_INCLUDE, toAdminProduct } from './product-view.js';
 
 type Tx = Prisma.TransactionClient;
@@ -212,11 +213,8 @@ export class ProductsService {
     await tx.productCategory.deleteMany({ where: { productId } });
     await tx.productCategory.createMany({ data: categoryIds.map((categoryId) => ({ productId, categoryId, isPrimary: categoryId === primaryId })) });
 
-    const lineage = [...new Set(categories.flatMap((category) => [...category.path.split('/').filter(Boolean), category.id]))];
-    const offered = await tx.categoryAttribute.findMany({ where: { categoryId: { in: lineage } }, select: { attributeId: true } });
-    await tx.productAttributeValue.deleteMany({
-      where: { productId, attributeId: { notIn: offered.map((link) => link.attributeId) } },
-    });
+    const offered = await offeredAttributeIds(tx, categories);
+    await tx.productAttributeValue.deleteMany({ where: { productId, attributeId: { notIn: [...offered] } } });
   }
 
   private async writeRelated(tx: Tx, productId: string, relatedIds: readonly string[]): Promise<void> {

@@ -1,5 +1,6 @@
 import { PRODUCT_STATUSES, type AdminProduct, type InventoryLevel, type ProductStatus, type ProductTranslationFields } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
+import { toAttributeKind } from '../attributes/attribute-view.js';
 
 const ARABIC = { locale: 'ar' } as const;
 const PRICE_DECIMALS = 2;
@@ -17,6 +18,10 @@ export const PRODUCT_INCLUDE = {
     include: { related: { select: { id: true, status: true, translations: { where: ARABIC, select: { title: true } } } } },
   },
   options: { orderBy: { position: 'asc' }, include: { values: { orderBy: { position: 'asc' } } } },
+  attributeValues: {
+    orderBy: { attribute: { position: 'asc' } },
+    include: { attribute: { select: { code: true, kind: true } }, options: { select: { optionId: true } } },
+  },
   variants: {
     where: { deletedAt: null },
     orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
@@ -98,6 +103,17 @@ export const toAdminProduct = (row: ProductRow, levels: Map<string, InventoryLev
       swatchHex: value.swatchHex,
       position: value.position,
     })),
+  })),
+  attributeValues: row.attributeValues.map((value) => ({
+    attributeId: value.attributeId,
+    code: value.attribute.code,
+    kind: toAttributeKind(value.attribute.kind),
+    textAr: value.textAr,
+    textFr: value.textFr,
+    textEn: value.textEn,
+    number: value.numberValue?.toString() ?? null,
+    boolean: value.booleanValue,
+    optionIds: value.options.map((option) => option.optionId),
   })),
   variants: row.variants.map((variant) => {
     const inventory = levels.get(variant.id);

@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AdminProduct, AdminProductsPage, BulkStatusResult } from '@nuvora/contracts';
 import { CONTENT_LOCALES, type ContentLocale } from '@nuvora/validation';
 import { RequirePermissions } from '../../../common/auth/decorators.js';
+import { ProductAttributeValuesDto } from './attribute-values.dto.js';
+import { AttributeValuesService } from './attribute-values.service.js';
 import { BulkIdsDto, BulkStatusDto, CreateProductDto, ProductsQuery, ProductTranslationDto, UpdateProductDto } from './products.dto.js';
 import { ProductsListService } from './products-list.service.js';
 import { ProductsService } from './products.service.js';
@@ -20,6 +22,7 @@ export class ProductsController {
   constructor(
     private readonly products: ProductsService,
     private readonly productsList: ProductsListService,
+    private readonly attributeValues: AttributeValuesService,
   ) {}
 
   @Get()
@@ -81,6 +84,12 @@ export class ProductsController {
   @RequirePermissions('products.write')
   async removeTranslation(@Param('id', ParseUUIDPipe) id: string, @Param('locale') locale: string): Promise<AdminProduct> {
     return this.products.removeTranslation(id, toLocale(locale));
+  }
+
+  @Put(':id/attributes')
+  @RequirePermissions('products.write')
+  async putAttributes(@Param('id', ParseUUIDPipe) id: string, @Body() input: ProductAttributeValuesDto): Promise<AdminProduct> {
+    return this.attributeValues.replace(id, input.values);
   }
 
   @Post(':id/publish')

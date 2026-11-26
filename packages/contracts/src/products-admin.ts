@@ -1,3 +1,4 @@
+import type { AttributeKind } from './catalog-admin.js';
 import type { InventoryLevel } from './inventory.js';
 
 /** Products as the back office sees them. Prices are decimal strings ("1500.00"). */
@@ -88,6 +89,20 @@ export type AdminVariant = {
   inventory: InventoryLevel;
 };
 
+/** A product's value for one attribute; only the field matching the kind is set. */
+export type AdminAttributeValue = {
+  attributeId: string;
+  code: string;
+  kind: AttributeKind;
+  textAr: string | null;
+  textFr: string | null;
+  textEn: string | null;
+  /** Decimal string. */
+  number: string | null;
+  boolean: boolean | null;
+  optionIds: string[];
+};
+
 export type AdminProduct = {
   id: string;
   status: ProductStatus;
@@ -103,6 +118,7 @@ export type AdminProduct = {
   related: { id: string; title: string; status: ProductStatus }[];
   options: AdminOption[];
   variants: AdminVariant[];
+  attributeValues: AdminAttributeValue[];
 };
 
 /** Why a product cannot be published yet. */
