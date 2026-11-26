@@ -2,6 +2,7 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ValidatedEnvironment } from '../../config/env.config.js';
 import { CloudinaryMediaStorage } from './cloudinary-media-storage.js';
+import { MediaCleanupService } from './media-cleanup.service.js';
 import { DisabledMediaStorage, MediaStorage } from './media-storage.js';
 
 /** Cloudinary when all three settings are present; otherwise media endpoints answer 503. */
@@ -17,7 +18,7 @@ const storageFrom = (config: ConfigService<ValidatedEnvironment, true>): MediaSt
 };
 
 @Module({
-  providers: [{ provide: MediaStorage, useFactory: storageFrom, inject: [ConfigService] }],
-  exports: [MediaStorage],
+  providers: [{ provide: MediaStorage, useFactory: storageFrom, inject: [ConfigService] }, MediaCleanupService],
+  exports: [MediaStorage, MediaCleanupService],
 })
 export class MediaModule {}

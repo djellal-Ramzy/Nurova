@@ -1,3 +1,5 @@
+import { MediaStorage } from '../../src/modules/media/media-storage.js';
+import { FakeMediaStorage } from './fake-media-storage.js';
 import { HttpStatus, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -37,7 +39,7 @@ export const createTestApp = async (
   settingsOverrides: Partial<AuthSettings> = {},
   appOptions: AppSetupOptions = {},
   /** Test doubles for external providers; Google stays off (404) unless one is given. */
-  doubles: { google?: GoogleOidc } = {},
+  doubles: { google?: GoogleOidc; media?: MediaStorage } = {},
 ): Promise<TestContext> => {
   const mail = new MemoryEmailTransport();
   const moduleRef = Test.createTestingModule({ imports: [AppModule] })
@@ -48,7 +50,10 @@ export const createTestApp = async (
       inject: [ConfigService],
     })
     .overrideProvider(EmailTransport)
-    .useValue(mail);
+    .useValue(mail)
+    // Never a real Cloudinary account: the in-memory fake unless the test brings its own.
+    .overrideProvider(MediaStorage)
+    .useValue(doubles.media ?? new FakeMediaStorage());
   const withDoubles = doubles.google ? moduleRef.overrideProvider(GoogleOidc).useValue(doubles.google) : moduleRef;
   const compiled = await withDoubles.compile();
   const app = compiled.createNestApplication<NestExpressApplication>();

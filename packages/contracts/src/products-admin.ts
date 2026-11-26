@@ -103,6 +103,40 @@ export type AdminAttributeValue = {
   optionIds: string[];
 };
 
+export type MediaKindKey = 'image' | 'video';
+
+/** Delivery URLs by size; for a video, `poster` is its first frame. */
+export type MediaUrls = { thumbnail: string; medium: string; large: string; original: string; poster: string | null };
+
+export type AdminMedia = {
+  id: string;
+  kind: MediaKindKey;
+  publicId: string;
+  urls: MediaUrls;
+  altAr: string | null;
+  altFr: string | null;
+  altEn: string | null;
+  format: string | null;
+  width: number | null;
+  height: number | null;
+  bytes: number | null;
+  durationSeconds: number | null;
+  /** 0 is the featured media (thumbnail, first in the gallery). */
+  position: number;
+};
+
+/** What the browser needs to upload straight to Cloudinary; send `params`, `signature` and `api_key` with the file. */
+export type MediaSignature = {
+  publicId: string;
+  cloudName: string;
+  apiKey: string;
+  resourceType: MediaKindKey;
+  uploadUrl: string;
+  params: Record<string, string | number>;
+  signature: string;
+  maxBytes: number;
+};
+
 export type AdminProduct = {
   id: string;
   status: ProductStatus;
@@ -119,6 +153,7 @@ export type AdminProduct = {
   options: AdminOption[];
   variants: AdminVariant[];
   attributeValues: AdminAttributeValue[];
+  media: AdminMedia[];
 };
 
 /** Why a product cannot be published yet. */

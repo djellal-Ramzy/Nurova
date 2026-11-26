@@ -4,6 +4,8 @@ import type { ContentLocale } from '@nuvora/validation';
 import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { InventoryService } from '../../inventory/inventory.service.js';
+import { MediaStorage } from '../../media/media-storage.js';
+import { mediaUrlsOf } from '../../media/media-urls.js';
 import { conflictOnDuplicate } from '../catalog-errors.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import type { CreateProductDto, ProductCategoryDto, ProductTranslationDto, UpdateProductDto } from './products.dto.js';
@@ -54,13 +56,14 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly categories: CategoriesService,
+    private readonly storage: MediaStorage,
   ) {}
 
   async get(id: string): Promise<AdminProduct> {
     const row = await this.prisma.product.findFirst({ where: { id, deletedAt: null }, include: PRODUCT_INCLUDE });
     if (!row) throw new NotFoundException('Product not found');
     const levels = await this.inventory.levels(row.variants.map((variant) => variant.id));
-    return toAdminProduct(row, levels);
+    return toAdminProduct(row, levels, (media) => mediaUrlsOf(this.storage, media));
   }
 
   async create(input: CreateProductDto): Promise<AdminProduct> {

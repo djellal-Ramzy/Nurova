@@ -1,4 +1,4 @@
-import { PRODUCT_STATUSES, type AdminProduct, type InventoryLevel, type ProductStatus, type ProductTranslationFields } from '@nuvora/contracts';
+import { PRODUCT_STATUSES, type AdminProduct, type InventoryLevel, type MediaUrls, type ProductStatus, type ProductTranslationFields } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
 import { toAttributeKind } from '../attributes/attribute-view.js';
 
@@ -18,6 +18,7 @@ export const PRODUCT_INCLUDE = {
     include: { related: { select: { id: true, status: true, translations: { where: ARABIC, select: { title: true } } } } },
   },
   options: { orderBy: { position: 'asc' }, include: { values: { orderBy: { position: 'asc' } } } },
+  media: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] },
   attributeValues: {
     orderBy: { attribute: { position: 'asc' } },
     include: { attribute: { select: { code: true, kind: true } }, options: { select: { optionId: true } } },
@@ -66,7 +67,10 @@ const translationsOf = (row: ProductRow): AdminProduct['translations'] => {
   return { ar: arabic, ...optional };
 };
 
-export const toAdminProduct = (row: ProductRow, levels: Map<string, InventoryLevel>): AdminProduct => ({
+/** Builds the delivery URLs of one media row (see mediaUrlsOf). */
+export type MediaUrlBuilder = (media: ProductRow['media'][number]) => MediaUrls;
+
+export const toAdminProduct = (row: ProductRow, levels: Map<string, InventoryLevel>, urlsOf: MediaUrlBuilder): AdminProduct => ({
   id: row.id,
   status: toStatus(row.status),
   typeName: row.typeName,
@@ -103,6 +107,21 @@ export const toAdminProduct = (row: ProductRow, levels: Map<string, InventoryLev
       swatchHex: value.swatchHex,
       position: value.position,
     })),
+  })),
+  media: row.media.map((media) => ({
+    id: media.id,
+    kind: media.kind === 'video' ? 'video' : 'image',
+    publicId: media.storageKey,
+    urls: urlsOf(media),
+    altAr: media.altAr,
+    altFr: media.altFr,
+    altEn: media.altEn,
+    format: media.format,
+    width: media.width,
+    height: media.height,
+    bytes: media.bytes,
+    durationSeconds: media.durationSeconds === null ? null : Number(media.durationSeconds),
+    position: media.position,
   })),
   attributeValues: row.attributeValues.map((value) => ({
     attributeId: value.attributeId,

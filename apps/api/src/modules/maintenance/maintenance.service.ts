@@ -10,6 +10,7 @@ import type { ValidatedEnvironment } from '../../config/env.config.js';
 import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ABANDONED_ATTEMPT_MS } from '../auth/login-attempts.service.js';
+import { MediaCleanupService } from '../media/media-cleanup.service.js';
 
 export type PurgeResult = {
   sessions: number;
@@ -62,6 +63,7 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<ValidatedEnvironment, true>,
+    private readonly mediaCleanup: MediaCleanupService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -145,9 +147,22 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
         },
         { timeout: PURGE_TIMEOUT_MS },
       );
-      if (result) this.logger.log(`Purged ${result.sessions} sessions and ${result.authAttempts} sign-in attempts; settled ${result.abandonedAttempts} abandoned attempts`);
+      if (!result) return;
+      this.logger.log(`Purged ${result.sessions} sessions and ${result.authAttempts} sign-in attempts; settled ${result.abandonedAttempts} abandoned attempts`);
     } catch (error: unknown) {
       this.logger.error('Maintenance purge failed', error instanceof Error ? error.stack : String(error));
+      return;
+    }
+    await this.purgeMedia();
+  }
+
+  /** Outside the database transaction: it calls the storage provider. Only the round holding the lock runs it. */
+  private async purgeMedia(): Promise<void> {
+    try {
+      const removed = await this.mediaCleanup.purgeOrphans(new Date());
+      if (removed > 0) this.logger.log(`Removed ${removed} abandoned media uploads`);
+    } catch (error: unknown) {
+      this.logger.error('Media clean-up failed', error instanceof Error ? error.stack : String(error));
     }
   }
 }
