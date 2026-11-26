@@ -18,7 +18,7 @@ type Call = { url: string; init: RequestInit };
 const fakeFetch = (respond: (call: Call) => Response) => {
   const calls: Call[] = [];
   const impl = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
-    const call = { url: String(input), init };
+    const call = { url: input instanceof Request ? input.url : input.toString(), init };
     calls.push(call);
     return respond(call);
   };
@@ -92,7 +92,7 @@ describe('CloudinaryMediaStorage', () => {
     const fake = fakeFetch(() => json({ result: 'ok' }));
     await storage(fake.impl).destroy('video', 'nuvora/v');
     expect(fake.calls[0].url).toBe('https://api.cloudinary.com/v1_1/demo/video/destroy');
-    const body = new URLSearchParams(String(fake.calls[0].init.body));
+    const body = new URLSearchParams(typeof fake.calls[0].init.body === 'string' ? fake.calls[0].init.body : '');
     expect(body.get('public_id')).toBe('nuvora/v');
     expect(body.get('signature')).toBe(signParams({ public_id: 'nuvora/v', timestamp: NOW_SECONDS }, CONFIG.apiSecret));
     expect(body.get('api_secret')).toBeNull();
