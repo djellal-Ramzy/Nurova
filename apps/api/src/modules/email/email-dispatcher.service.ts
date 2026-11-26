@@ -38,7 +38,11 @@ type ClaimedRow = {
   locale: string;
   renderedBody: string;
   attemptCount: number;
+  scheduledAt: Date;
 };
+
+/** UPDATE … RETURNING has no order: deliver by schedule, so a newer link never arrives before an older one. */
+const bySchedule = (a: ClaimedRow, b: ClaimedRow): number => a.scheduledAt.getTime() - b.scheduledAt.getTime() || a.id.localeCompare(b.id);
 
 type Outcome = keyof DispatchResult;
 
@@ -82,7 +86,7 @@ export class EmailDispatcherService implements OnApplicationBootstrap, OnApplica
   }
 
   async dispatchDue(now: Date): Promise<DispatchResult> {
-    const rows = await this.claim(now);
+    const rows = (await this.claim(now)).toSorted(bySchedule);
     const outcomes = await rows.reduce<Promise<Outcome[]>>(async (previous, row) => {
       const done = await previous;
       return [...done, await this.deliver(row, now)];
@@ -108,7 +112,8 @@ export class EmailDispatcherService implements OnApplicationBootstrap, OnApplica
               LIMIT ${BATCH_SIZE}
                 FOR UPDATE SKIP LOCKED)
       RETURNING id, event_key AS "eventKey", recipient, locale,
-                rendered_body AS "renderedBody", attempt_count AS "attemptCount"`;
+                rendered_body AS "renderedBody", attempt_count AS "attemptCount",
+                scheduled_at AS "scheduledAt"`;
   }
 
   private async deliver(row: ClaimedRow, now: Date): Promise<Outcome> {

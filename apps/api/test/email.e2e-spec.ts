@@ -34,6 +34,19 @@ describe('E-mail outbox (e2e)', () => {
   const onlyRow = async () => ctx.prisma.notificationMessage.findFirstOrThrow({ where: { channel: 'email' } });
   const runAt = (offsetMs: number) => dispatcher.dispatchDue(new Date(Date.now() + offsetMs));
 
+  it('delivers in the order the messages were scheduled', async () => {
+    // Queued in reverse: the row stored first is scheduled last.
+    await email.sendVerification({ email: ADDRESS, locale: 'fr' }, `${LINK}-second`);
+    await email.sendVerification({ email: ADDRESS, locale: 'fr' }, `${LINK}-first`);
+    const [storedFirst, storedSecond] = await ctx.prisma.notificationMessage.findMany({ where: { channel: 'email' }, orderBy: { createdAt: 'asc' } });
+    const base = new Date();
+    await ctx.prisma.notificationMessage.update({ where: { id: storedFirst.id }, data: { scheduledAt: new Date(base.getTime() + MS_PER_MINUTE) } });
+    await ctx.prisma.notificationMessage.update({ where: { id: storedSecond.id }, data: { scheduledAt: base } });
+
+    await runAt(LATER_MS);
+    expect(ctx.mail.sent.map((sent) => ctx.mail.linkIn(sent))).toEqual([`${LINK}-first`, `${LINK}-second`]);
+  });
+
   it('queues without sending', async () => {
     await email.sendVerification({ email: ADDRESS, locale: 'fr' }, LINK);
     expect(ctx.mail.sent).toHaveLength(0);
