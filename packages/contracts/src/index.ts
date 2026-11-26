@@ -10,3 +10,4 @@ export * from './customer.js';
 export * from './inventory.js';
 export * from './catalog-admin.js';
 export * from './products-admin.js';
+export * from './catalog-public.js';
