@@ -16,6 +16,56 @@ export const API_ERROR_CODES = [
   'already_verified',
   'invalid_unsubscribe_link',
   'verification_password_mismatch',
+  'slug_taken',
+  'code_taken',
+  'publish_requirements',
+  'insufficient_stock',
+  'delta_or_set_to',
+  'category_cycle',
+  'category_not_empty',
+  'duplicate_attribute',
+  'unknown_attribute',
+  'options_not_allowed',
+  'duplicate_option_code',
+  'attribute_in_use',
+  'option_in_use',
+  'arabic_required',
+  'unknown_locale',
+  'several_primary',
+  'duplicate_category',
+  'unknown_category',
+  'related_self',
+  'unknown_product',
+  'no_variants',
+  'duplicate_option',
+  'option_without_values',
+  'duplicate_value',
+  'duplicate_value_ref',
+  'default_variant_only',
+  'invalid_combination',
+  'duplicate_combination',
+  'sku_taken',
+  'duplicate_variant',
+  'unknown_option',
+  'unknown_value',
+  'unknown_variant',
+  'unknown_media',
+  'dropped_variant_has_stock',
+  'inventory_adjust_required',
+  'wrong_kind',
+  'attribute_not_offered',
+  'unknown_upload',
+  'already_attached',
+  'foreign_folder',
+  'upload_missing',
+  'format_not_allowed',
+  'too_large',
+  'media_order_mismatch',
+  'media_storage_disabled',
+  'not_for_sale',
+  'out_of_stock',
+  'line_limit',
+  'csrf',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
@@ -44,6 +94,8 @@ type ApiErrorDetails = {
   messages: readonly string[];
   code: ApiErrorCode | null;
   violations: readonly PasswordViolation[];
+  /** Extra fields of the error body (e.g. `missing` of publish_requirements, `skus`). */
+  extras?: Readonly<Record<string, unknown>>;
 };
 
 /** Every failed API call surfaces as this error, never as a silent fallback. */
@@ -52,6 +104,7 @@ export class ApiError extends Error {
   readonly messages: readonly string[];
   readonly code: ApiErrorCode | null;
   readonly violations: readonly PasswordViolation[];
+  readonly extras: Readonly<Record<string, unknown>>;
 
   constructor(details: ApiErrorDetails, options?: { cause?: unknown }) {
     super(details.messages.join(' ') || `HTTP ${details.status}`, options);
@@ -60,6 +113,13 @@ export class ApiError extends Error {
     this.messages = details.messages;
     this.code = details.code;
     this.violations = details.violations;
+    this.extras = details.extras ?? {};
+  }
+
+  /** A string-list extra of the body, e.g. `listExtra('missing')`; empty when absent. */
+  listExtra(key: string): string[] {
+    const value = this.extras[key];
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
   }
 
   get isNetworkError(): boolean {
@@ -99,6 +159,7 @@ export const parseApiError = (status: number, body: unknown): ApiError => {
     messages: readMessages(body.message),
     code: isApiErrorCode(body.code) ? body.code : null,
     violations,
+    extras: body,
   });
 };
 

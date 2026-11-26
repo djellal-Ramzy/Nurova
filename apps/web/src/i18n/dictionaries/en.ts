@@ -1,3 +1,4 @@
+import { catalogEn } from './catalog/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
 import type { PlannedModuleArea, PlannedModuleKey } from '@/config/capabilities';
 
@@ -67,10 +68,6 @@ const permissions = {
 } satisfies Record<PermissionKey, string>;
 
 const plannedModules = {
-  products: {
-    name: 'Products',
-    summary: 'Products, options, variants, media and bundles.',
-  },
   categories: {
     name: 'Categories and collections',
     summary: 'The catalogue tree, curated collections and tags.',
@@ -670,10 +667,61 @@ export const en = {
       password_unchanged: 'The new password must differ from the current one.',
       password_policy: 'This password does not meet the password rules.',
       mfa_unsupported: 'This account requires two-step verification, which is not available yet.',
+      slug_taken: 'This link name (slug) is already used in this language. Choose another one.',
+      code_taken: 'This code is already used.',
+      publish_requirements: 'This product cannot be published yet: complete what is listed.',
+      insufficient_stock: 'Not enough stock for this change.',
+      delta_or_set_to: 'Enter either a change or a new quantity.',
+      category_cycle: 'A category cannot be moved under itself or one of its sub-categories.',
+      category_not_empty: 'This category has sub-categories or products.',
+      duplicate_attribute: 'An attribute is listed twice.',
+      unknown_attribute: 'This attribute no longer exists.',
+      options_not_allowed: 'Only list attributes have options.',
+      duplicate_option_code: 'Two options have the same code.',
+      attribute_in_use: 'Products use this attribute: deactivate it instead.',
+      option_in_use: 'Products use this option.',
+      arabic_required: 'The Arabic text is required.',
+      unknown_locale: 'Unknown language.',
+      several_primary: 'Only one category can be the main one.',
+      duplicate_category: 'A category is listed twice.',
+      unknown_category: 'This category no longer exists.',
+      related_self: 'A product cannot be related to itself.',
+      unknown_product: 'This product no longer exists.',
+      no_variants: 'A product needs at least one variant.',
+      duplicate_option: 'Two options have the same name.',
+      option_without_values: 'Every option needs at least one value.',
+      duplicate_value: 'An option lists the same value twice.',
+      duplicate_value_ref: 'Two values share a reference.',
+      default_variant_only: 'Without options, a product has exactly one variant.',
+      invalid_combination: 'Each variant needs exactly one value of each option.',
+      duplicate_combination: 'The same combination appears twice.',
+      sku_taken: 'This SKU is already used.',
+      duplicate_variant: 'A variant appears twice.',
+      unknown_option: 'This option no longer exists. Reload the product.',
+      unknown_value: 'This option value no longer exists. Reload the product.',
+      unknown_variant: 'This variant no longer exists. Reload the product.',
+      unknown_media: 'This image does not belong to the product.',
+      dropped_variant_has_stock: 'Removed variants still have stock. Set their stock to zero first.',
+      inventory_adjust_required: 'Changing stock needs the "Adjust stock" permission.',
+      wrong_kind: 'This value does not match the attribute type.',
+      attribute_not_offered: 'None of the product categories offers this attribute.',
+      unknown_upload: 'This file was not uploaded through NUVORA. Upload it again.',
+      already_attached: 'This file is already attached.',
+      foreign_folder: 'This file is outside the store’s media folder.',
+      upload_missing: 'The upload did not finish. Try again.',
+      format_not_allowed: 'This file format is not accepted.',
+      too_large: 'This file is too large.',
+      media_order_mismatch: 'The gallery changed meanwhile. Reload the product.',
+      media_storage_disabled: 'Media uploads are not configured yet (Cloudinary).',
+      not_for_sale: 'This item is not for sale.',
+      out_of_stock: 'Not enough stock for this quantity.',
+      line_limit: 'You can buy at most 20 of one item.',
+      csrf: 'Your session needs refreshing. Reload the page.',
     },
   },
 
   admin: {
+    catalog: catalogEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',
@@ -713,6 +761,7 @@ export const en = {
     brand: 'Nuvora back office',
     nav: {
       customerAccounts: 'Customer accounts',
+      products: 'Products',
       workspace: 'Workspace',
       team: 'Team',
       store: 'Store',
@@ -944,6 +993,7 @@ export const en = {
         users: 'Users',
         roles: 'Roles and permissions',
         account: 'Account and sessions',
+        products: 'Products and variants',
       },
       open: 'Open',
       detailLead:

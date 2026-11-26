@@ -13,7 +13,7 @@ import type { PermissionKey } from '@nuvora/contracts';
  */
 
 export const STOREFRONT_FEATURES = {
-  /** Needs a public (unauthenticated) catalogue API. GET /api/products is staff-only and returns 500. */
+  /** The public catalogue API exists (/api/catalog); the storefront pages arrive with the shop listing. */
   catalog: false,
   /** Needs a search endpoint over product translations. */
   search: false,
@@ -43,20 +43,6 @@ type PlannedModule = {
  * have no working controller in apps/api yet.
  */
 export const PLANNED_ADMIN_MODULES = {
-  products: {
-    area: 'catalog',
-    models: [
-      'Product',
-      'ProductTranslation',
-      'ProductOption',
-      'ProductOptionValue',
-      'ProductVariant',
-      'ProductMedia',
-      'BundleItem',
-      'QuantityTier',
-    ],
-    permissions: ['products.read', 'products.write', 'products.publish', 'products.delete'],
-  },
   categories: {
     area: 'catalog',
     models: ['Category', 'CategoryTranslation', 'Collection', 'CollectionTranslation', 'Tag'],
@@ -138,4 +124,4 @@ export const isPlannedModuleKey = (value: string): value is PlannedModuleKey =>
   value in PLANNED_ADMIN_MODULES;
 
 /** Back-office areas that are fully wired to the API. */
-export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account'] as const;
+export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products'] as const;

@@ -45,6 +45,7 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'overview', path: '', icon: LayoutDashboardIcon, label: (c) => c.nav.overview, permissions: [] },
   { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
   { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
+  { key: 'products', path: '/products', icon: PackageIcon, label: (c) => c.nav.products, permissions: ['products.read'] },
   {
     key: 'customerAccounts',
     path: '/customer-accounts',
@@ -71,7 +72,6 @@ export const MODULES_NAV: AdminNavItem = {
 };
 
 export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
-  products: PackageIcon,
   categories: FolderTreeIcon,
   inventory: BoxesIcon,
   orders: ShoppingCartIcon,

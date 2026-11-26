@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, ShieldCheckIcon, UserRoundIcon, UsersIcon, type LucideIcon } from 'lucide-react';
+import { CheckCircle2Icon, ShieldCheckIcon, UserRoundIcon, UsersIcon, type LucideIcon, PackageIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -25,12 +25,14 @@ const LIVE_ICONS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], LucideIco
   users: UsersIcon,
   roles: ShieldCheckIcon,
   account: UserRoundIcon,
+  products: PackageIcon,
 };
 
 const LIVE_PATHS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], string>> = {
   users: '/admin/users',
   roles: '/admin/roles',
   account: '/admin/account',
+  products: '/admin/products',
 };
 
 export default async function ModulesPage(props: LocaleParams): Promise<ReactNode> {

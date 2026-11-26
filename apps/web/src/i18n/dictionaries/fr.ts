@@ -1,3 +1,4 @@
+import { catalogFr } from './catalog/fr';
 import type { Dictionary } from './en';
 
 export const fr = {
@@ -533,10 +534,61 @@ export const fr = {
       password_policy: 'Ce mot de passe ne respecte pas les règles de mot de passe.',
       mfa_unsupported:
         "Ce compte exige la validation en deux étapes, qui n'est pas encore disponible.",
+      slug_taken: 'Ce nom de lien (slug) est déjà utilisé dans cette langue. Choisissez-en un autre.',
+      code_taken: 'Ce code est déjà utilisé.',
+      publish_requirements: 'Ce produit ne peut pas encore être publié : complétez les éléments indiqués.',
+      insufficient_stock: 'Stock insuffisant pour cette modification.',
+      delta_or_set_to: 'Indiquez soit une variation, soit une nouvelle quantité.',
+      category_cycle: 'Une catégorie ne peut pas être déplacée sous elle-même ou sous une de ses sous-catégories.',
+      category_not_empty: 'Cette catégorie contient des sous-catégories ou des produits.',
+      duplicate_attribute: 'Un attribut figure deux fois.',
+      unknown_attribute: 'Cet attribut n’existe plus.',
+      options_not_allowed: 'Seuls les attributs à choix ont des options.',
+      duplicate_option_code: 'Deux options ont le même code.',
+      attribute_in_use: 'Des produits utilisent cet attribut : désactivez-le plutôt.',
+      option_in_use: 'Des produits utilisent cette option.',
+      arabic_required: 'Le texte arabe est obligatoire.',
+      unknown_locale: 'Langue inconnue.',
+      several_primary: 'Une seule catégorie peut être principale.',
+      duplicate_category: 'Une catégorie figure deux fois.',
+      unknown_category: 'Cette catégorie n’existe plus.',
+      related_self: 'Un produit ne peut pas être associé à lui-même.',
+      unknown_product: 'Ce produit n’existe plus.',
+      no_variants: 'Un produit a besoin d’au moins une variante.',
+      duplicate_option: 'Deux options ont le même nom.',
+      option_without_values: 'Chaque option a besoin d’au moins une valeur.',
+      duplicate_value: 'Une option contient deux fois la même valeur.',
+      duplicate_value_ref: 'Deux valeurs partagent une référence.',
+      default_variant_only: 'Sans option, un produit a exactement une variante.',
+      invalid_combination: 'Chaque variante a besoin d’exactement une valeur de chaque option.',
+      duplicate_combination: 'La même combinaison apparaît deux fois.',
+      sku_taken: 'Cette référence (SKU) est déjà utilisée.',
+      duplicate_variant: 'Une variante apparaît deux fois.',
+      unknown_option: 'Cette option n’existe plus. Rechargez le produit.',
+      unknown_value: 'Cette valeur n’existe plus. Rechargez le produit.',
+      unknown_variant: 'Cette variante n’existe plus. Rechargez le produit.',
+      unknown_media: 'Cette image n’appartient pas au produit.',
+      dropped_variant_has_stock: 'Des variantes supprimées ont encore du stock. Mettez-le d’abord à zéro.',
+      inventory_adjust_required: 'Modifier le stock nécessite la permission « Ajuster le stock ».',
+      wrong_kind: 'Cette valeur ne correspond pas au type de l’attribut.',
+      attribute_not_offered: 'Aucune catégorie du produit ne propose cet attribut.',
+      unknown_upload: 'Ce fichier n’a pas été envoyé via NUVORA. Envoyez-le à nouveau.',
+      already_attached: 'Ce fichier est déjà attaché.',
+      foreign_folder: 'Ce fichier est hors du dossier média de la boutique.',
+      upload_missing: 'L’envoi n’a pas abouti. Réessayez.',
+      format_not_allowed: 'Ce format de fichier n’est pas accepté.',
+      too_large: 'Ce fichier est trop volumineux.',
+      media_order_mismatch: 'La galerie a changé entre-temps. Rechargez le produit.',
+      media_storage_disabled: 'L’envoi de médias n’est pas encore configuré (Cloudinary).',
+      not_for_sale: 'Cet article n’est pas en vente.',
+      out_of_stock: 'Stock insuffisant pour cette quantité.',
+      line_limit: 'Vous pouvez acheter au plus 20 unités d’un même article.',
+      csrf: 'Votre session doit être actualisée. Rechargez la page.',
     },
   },
 
   admin: {
+    catalog: catalogFr,
     customerAccounts: {
       title: 'Comptes clients',
       lead: 'Comptes de la boutique. Les invités qui commandent sans compte n’apparaissent pas ici.',
@@ -576,6 +628,7 @@ export const fr = {
     brand: 'Espace de gestion Nuvora',
     nav: {
       customerAccounts: 'Comptes clients',
+      products: 'Produits',
       workspace: 'Espace de travail',
       team: 'Équipe',
       store: 'Boutique',
@@ -869,6 +922,7 @@ export const fr = {
         users: 'Utilisateurs',
         roles: 'Rôles et permissions',
         account: 'Compte et sessions',
+        products: 'Produits et variantes',
       },
       open: 'Ouvrir',
       detailLead:
@@ -887,10 +941,6 @@ export const fr = {
         operations: 'Exploitation',
       },
       items: {
-        products: {
-          name: 'Produits',
-          summary: 'Produits, options, variantes, médias et lots.',
-        },
         categories: {
           name: 'Catégories et collections',
           summary: "L'arborescence du catalogue, les collections et les étiquettes.",
