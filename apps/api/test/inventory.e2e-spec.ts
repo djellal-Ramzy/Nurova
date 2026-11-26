@@ -4,7 +4,8 @@ import { InventoryService } from '../src/modules/inventory/inventory.service.js'
 import { bearer, createTestApp, createUser, login, resetDatabase, type TestContext } from './support/harness.js';
 
 const CONCURRENT_ADJUSTMENTS = 10;
-const TEST_WILAYA_ID = 99;
+/** Not an official code (1-58), and not the id other suites use as unknown (99). */
+const TEST_WILAYA_ID = 90;
 /** A wilaya only the reservation tests use; the reference data may be empty. */
 const TEST_WILAYA = { id: TEST_WILAYA_ID, code: String(TEST_WILAYA_ID), nameFr: 'Test', nameAr: 'اختبار' };
 
@@ -36,6 +37,9 @@ describe('Inventory (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Reference data survives resets: another suite treats this id as unknown.
+    await resetDatabase(ctx.prisma);
+    await ctx.prisma.wilaya.deleteMany({ where: { id: TEST_WILAYA_ID } });
     await ctx.app.close();
   });
 
