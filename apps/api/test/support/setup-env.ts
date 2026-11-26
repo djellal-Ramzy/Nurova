@@ -23,5 +23,9 @@ process.env.EMAIL_TRANSPORT = 'log';
 // Google stays off unless a test installs the fake: never the developer's real client from .env.
 process.env.GOOGLE_CLIENT_ID = '';
 process.env.GOOGLE_CLIENT_SECRET = '';
+// Media storage is the in-memory fake (installed by createTestApp), never a real Cloudinary account.
+process.env.CLOUDINARY_CLOUD_NAME = '';
+process.env.CLOUDINARY_API_KEY = '';
+process.env.CLOUDINARY_API_SECRET = '';
 
 afterAll(disconnectOwnerPrisma);

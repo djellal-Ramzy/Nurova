@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -217,6 +218,25 @@ class EnvironmentVariables {
   @IsString({ message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })
   @MinLength(1, { message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })
   BREVO_API_KEY?: string;
+
+  /** Cloudinary account for product media. Without all three, media endpoints answer 503. */
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_CLOUD_NAME?: string;
+
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_KEY?: string;
+
+  /** Server only: never sent to the browser. */
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_SECRET?: string;
+
+  // Folder of every upload: letters, digits, "_" and "-", optionally nested with "/". Matches "nuvora", "nuvora/prod"; rejects "/nuvora", "nuvora/", "a b".
+  // https://regex101.com/?flavor=javascript&regex=%5E%5BA-Za-z0-9_-%5D%2B%28%2F%5BA-Za-z0-9_-%5D%2B%29*%24&flags=gm&testString=nuvora%0Anuvora%2Fprod%0A%2Fnuvora%0Anuvora%2F%0Aa%20b
+  @Matches(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, { message: 'CLOUDINARY_FOLDER must be a folder path like "nuvora" or "nuvora/prod"' })
+  CLOUDINARY_FOLDER = 'nuvora';
 
   /** Express "trust proxy" value (e.g. "loopback", "1", "10.0.0.0/8"). Unset = no proxy trusted. */
   @IsOptional()
