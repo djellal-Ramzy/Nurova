@@ -6,4 +6,6 @@ export { MANUAL_FAMILY, ManualProviderAdapter } from './core/manual-provider-ada
 export * from './core/provider-adapter.js';
 export { ProviderHttpClient, ProviderHttpClientFactory, ProviderHttpError, type HttpTransport, type ProviderHttpRequest, type ProviderHttpResponse } from './core/provider-http-client.js';
 export { ProviderRegistry, type AdapterTarget } from './core/provider-registry.js';
+export { ConnectionContextFactory, type ConnectionCall, type ConnectionRow } from './connections/connection-context.factory.js';
+export { ShippingConnectionsService, type ConnectionActor } from './connections/connections.service.js';
 export { ShippingModule } from './shipping.module.js';

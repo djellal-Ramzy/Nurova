@@ -68,3 +68,64 @@ export const SHIPPING_OPERATIONS = [
   'handleWebhook',
 ] as const;
 export type ShippingOperation = (typeof SHIPPING_OPERATIONS)[number];
+
+// ---------------------------------------------------------------------
+// Settings → Shipping Providers (back office)
+// ---------------------------------------------------------------------
+
+/** A field of a provider's connection form; secret fields are write-only. */
+export type ShippingCredentialField = { key: string; label: string; secret: boolean; required: boolean };
+
+/** One catalogue provider as the owner browses it. */
+export type ShippingProviderItem = {
+  id: string;
+  code: string;
+  name: string;
+  integrationMode: IntegrationMode;
+  catalogueStatus: CatalogueStatus;
+  website: string | null;
+  /** "manual" always; "api" once an adapter for this provider exists. */
+  connectionModes: ConnectionMode[];
+  /** Fields to connect through the API (empty when only manual is possible). */
+  credentialFields: ShippingCredentialField[];
+  /** What the API adapter can do; null when there is none. */
+  operations: Record<ShippingOperation, boolean> | null;
+  apiDeliveryModes: DeliveryMode[] | null;
+};
+
+export type ShippingConnectionView = {
+  id: string;
+  provider: { id: string; code: string; name: string };
+  label: string;
+  connectionMode: ConnectionMode;
+  status: ConnectionStatus;
+  enabledModes: DeliveryMode[];
+  isDefault: boolean;
+  fromWilayaId: number | null;
+  lastTestedAt: string | null;
+  lastError: string | null;
+  disconnectedAt: string | null;
+  createdAt: string;
+  /** Each value reduced to its last 4 characters at most; only for staff allowed to manage integrations. Never the secrets themselves. */
+  maskedCredentials: Record<string, string> | null;
+};
+
+export type CreateShippingConnectionRequest = {
+  providerId: string;
+  label: string;
+  connectionMode: ConnectionMode;
+  enabledModes?: DeliveryMode[];
+  fromWilayaId?: number | null;
+  /** API connections only, by credential field key. */
+  credentials?: Record<string, string>;
+};
+
+export type UpdateShippingConnectionRequest = {
+  label?: string;
+  enabledModes?: DeliveryMode[];
+  fromWilayaId?: number | null;
+  /** false disables the connection; true re-enables it (an API connection must be tested again). */
+  enabled?: boolean;
+};
+
+export type RotateShippingCredentialsRequest = { credentials: Record<string, string> };

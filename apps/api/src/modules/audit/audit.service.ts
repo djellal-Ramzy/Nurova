@@ -43,6 +43,12 @@ export const AUDIT_ACTIONS = [
   'customer.verification_resent',
   'settings.updated',
   'order.status_changed',
+  'shipping.connection_created',
+  'shipping.connection_updated',
+  'shipping.connection_tested',
+  'shipping.credentials_rotated',
+  'shipping.default_changed',
+  'shipping.connection_disconnected',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -89,6 +95,12 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'customer.verification_resent': 'success',
   'settings.updated': 'success',
   'order.status_changed': 'success',
+  'shipping.connection_created': 'success',
+  'shipping.connection_updated': 'success',
+  'shipping.connection_tested': 'success',
+  'shipping.credentials_rotated': 'success',
+  'shipping.default_changed': 'success',
+  'shipping.connection_disconnected': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
@@ -100,7 +112,8 @@ export type AuditEntityType =
   | 'route'
   | 'customer_account'
   | 'settings'
-  | 'order';
+  | 'order'
+  | 'shipping_connection';
 
 export type AuditActor = {
   actorId: string | null;
