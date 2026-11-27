@@ -68,14 +68,6 @@ const permissions = {
 } satisfies Record<PermissionKey, string>;
 
 const plannedModules = {
-  categories: {
-    name: 'Categories and collections',
-    summary: 'The catalogue tree, curated collections and tags.',
-  },
-  inventory: {
-    name: 'Inventory',
-    summary: 'Stock per location, movements and reservations.',
-  },
   orders: {
     name: 'Orders',
     summary: 'Guest carts, the confirmation queue, invoices and returns.',
@@ -762,6 +754,8 @@ export const en = {
     nav: {
       customerAccounts: 'Customer accounts',
       products: 'Products',
+      categories: 'Categories',
+      attributes: 'Attributes',
       workspace: 'Workspace',
       team: 'Team',
       store: 'Store',
@@ -994,6 +988,8 @@ export const en = {
         roles: 'Roles and permissions',
         account: 'Account and sessions',
         products: 'Products and variants',
+        categories: 'Categories',
+        attributes: 'Attributes and specifications',
       },
       open: 'Open',
       detailLead:

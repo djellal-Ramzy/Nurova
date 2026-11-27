@@ -629,6 +629,8 @@ export const fr = {
     nav: {
       customerAccounts: 'Comptes clients',
       products: 'Produits',
+      categories: 'Catégories',
+      attributes: 'Attributs',
       workspace: 'Espace de travail',
       team: 'Équipe',
       store: 'Boutique',
@@ -923,6 +925,8 @@ export const fr = {
         roles: 'Rôles et permissions',
         account: 'Compte et sessions',
         products: 'Produits et variantes',
+        categories: 'Catégories',
+        attributes: 'Attributs et caractéristiques',
       },
       open: 'Ouvrir',
       detailLead:
@@ -941,14 +945,6 @@ export const fr = {
         operations: 'Exploitation',
       },
       items: {
-        categories: {
-          name: 'Catégories et collections',
-          summary: "L'arborescence du catalogue, les collections et les étiquettes.",
-        },
-        inventory: {
-          name: 'Stock',
-          summary: 'Stock par emplacement, mouvements et réservations.',
-        },
         orders: {
           name: 'Commandes',
           summary: 'Paniers invités, file de confirmation, factures et retours.',

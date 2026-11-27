@@ -1,8 +1,8 @@
 'use client';
 
-import type { AdminMedia } from '@nuvora/contracts';
+import type { AdminMedia, InventoryLevel } from '@nuvora/contracts';
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
+import { StockDialog } from './stock-dialog';
 import { syncMatrix, type EditorOption, type EditorValue, type MatrixRow } from '../../editor/matrix';
 
 const MAX_OPTIONS = 3;
@@ -28,8 +29,10 @@ type VariantsCardProps = {
   options: EditorOption[];
   rows: MatrixRow[];
   media: readonly AdminMedia[];
-  /** On-hand stock of saved variants, by id. */
-  onHand: ReadonlyMap<string, number>;
+  /** Stock of saved variants, by id. */
+  levels: ReadonlyMap<string, InventoryLevel>;
+  /** Called after a stock change made from the stock dialog. */
+  onStockChanged: () => void;
   stock: 'edit' | 'read' | 'none';
   skuPrefix: string;
   onChange: (options: EditorOption[], rows: MatrixRow[]) => void;
@@ -40,9 +43,12 @@ const newKey = (): string => crypto.randomUUID();
 const newValue = (): EditorValue => ({ key: newKey(), value: '', valueAr: '', valueFr: '', valueEn: '', swatchHex: '' });
 
 /** Options (with their values) and the matrix of combinations: one row per variant to sell. */
-export const VariantsCard = ({ options, rows, media, onHand, stock, skuPrefix, onChange }: VariantsCardProps): ReactNode => {
+export const VariantsCard = ({ options, rows, media, levels, stock, skuPrefix, onChange, onStockChanged }: VariantsCardProps): ReactNode => {
   const { t, locale } = useI18n();
   const copy = t.admin.catalog.editor.variants;
+  const stockCopy = t.admin.catalog.stock;
+  const [stockOf, setStockOf] = useState<MatrixRow | null>(null);
+  const onHand = (id: string): number => levels.get(id)?.onHand ?? 0;
   const defaults = { price: rows[0]?.price ?? '', skuPrefix };
 
   const setOptions = (next: EditorOption[]): void => onChange(next, syncMatrix(next, rows, defaults));
@@ -184,14 +190,19 @@ export const VariantsCard = ({ options, rows, media, onHand, stock, skuPrefix, o
                           dir="ltr"
                           inputMode="numeric"
                           className="h-8 w-20"
-                          placeholder={row.id ? formatNumber(locale, onHand.get(row.id) ?? 0) : '0'}
+                          placeholder={row.id ? formatNumber(locale, onHand(row.id)) : '0'}
                           value={row.stock}
                           disabled={!row.enabled}
                           onChange={(event) => setRow(row.key, { stock: event.target.value.replace(NON_DIGITS, '') })}
                         />
                       ) : (
-                        <span className="tabular-nums">{row.id ? formatNumber(locale, onHand.get(row.id) ?? 0) : '—'}</span>
+                        <span className="tabular-nums">{row.id ? formatNumber(locale, onHand(row.id)) : '—'}</span>
                       )}
+                      {row.id ? (
+                        <Button type="button" size="xs" variant="link" onClick={() => setStockOf(row)}>
+                          {stockCopy.open}
+                        </Button>
+                      ) : null}
                     </TableCell>
                   )}
                   <TableCell>
@@ -210,6 +221,16 @@ export const VariantsCard = ({ options, rows, media, onHand, stock, skuPrefix, o
         </div>
         {stock === 'edit' ? <p className="text-xs text-muted-foreground">{copy.stockHint}</p> : null}
         {stock === 'read' ? <p className="text-xs text-muted-foreground">{copy.stockReadOnly}</p> : null}
+        {stockOf?.id && levels.get(stockOf.id) ? (
+          <StockDialog
+            variantId={stockOf.id}
+            variantTitle={stockOf.combination.map(labelOf).join(' / ') || stockOf.sku}
+            level={levels.get(stockOf.id) ?? { variantId: stockOf.id, onHand: 0, reserved: 0, available: 0, lowStockThreshold: null }}
+            canAdjust={stock === 'edit'}
+            onClose={() => setStockOf(null)}
+            onChanged={onStockChanged}
+          />
+        ) : null}
       </CardContent>
     </Card>
   );

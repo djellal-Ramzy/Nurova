@@ -171,7 +171,7 @@ const ProductEditor = ({ id }: { id: string | null }): ReactNode => {
   if (id && product.error) return <QueryError error={product.error} onRetry={() => void product.refetch()} />;
 
   const current = product.data ?? null;
-  const onHand = new Map((current?.variants ?? []).map((variant) => [variant.id, variant.inventory.onHand]));
+  const levels = new Map((current?.variants ?? []).map((variant) => [variant.id, variant.inventory]));
   const canSave = actions.edit && dirty && !saving && Boolean(draft.translations.ar?.title.trim()) && Boolean(draft.translations.ar?.slug.trim());
 
   return (
@@ -204,7 +204,8 @@ const ProductEditor = ({ id }: { id: string | null }): ReactNode => {
               options={draft.options}
               rows={draft.rows}
               media={current.media}
-              onHand={onHand}
+              levels={levels}
+              onStockChanged={() => void product.refetch()}
               stock={stock}
               skuPrefix={draft.translations.fr?.slug || draft.translations.en?.slug || draft.translations.ar?.slug || ''}
               onChange={(options, rows) => setDraft((previous) => ({ ...previous, options, rows }))}

@@ -2,7 +2,6 @@ import type { PermissionKey } from '@nuvora/contracts';
 import {
   BarChart3Icon,
   BellIcon,
-  BoxesIcon,
   CreditCardIcon,
   FileTextIcon,
   FolderTreeIcon,
@@ -14,6 +13,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   ShoppingCartIcon,
+  SlidersHorizontalIcon,
   SmileIcon,
   StarIcon,
   TicketPercentIcon,
@@ -46,6 +46,8 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
   { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
   { key: 'products', path: '/products', icon: PackageIcon, label: (c) => c.nav.products, permissions: ['products.read'] },
+  { key: 'categories', path: '/categories', icon: FolderTreeIcon, label: (c) => c.nav.categories, permissions: ['products.read'] },
+  { key: 'attributes', path: '/attributes', icon: SlidersHorizontalIcon, label: (c) => c.nav.attributes, permissions: ['products.read'] },
   {
     key: 'customerAccounts',
     path: '/customer-accounts',
@@ -72,8 +74,6 @@ export const MODULES_NAV: AdminNavItem = {
 };
 
 export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
-  categories: FolderTreeIcon,
-  inventory: BoxesIcon,
   orders: ShoppingCartIcon,
   customers: UsersIcon,
   shipping: TruckIcon,

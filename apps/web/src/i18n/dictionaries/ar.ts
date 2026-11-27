@@ -620,6 +620,8 @@ export const ar = {
     nav: {
       customerAccounts: 'حسابات العملاء',
       products: 'المنتجات',
+      categories: 'الفئات',
+      attributes: 'الخصائص',
       workspace: 'مساحة العمل',
       team: 'الفريق',
       store: 'المتجر',
@@ -910,6 +912,8 @@ export const ar = {
         roles: 'الأدوار والصلاحيات',
         account: 'الحساب والجلسات',
         products: 'المنتجات والنسخ',
+        categories: 'الفئات',
+        attributes: 'الخصائص والمواصفات',
       },
       open: 'فتح',
       detailLead:
@@ -928,14 +932,6 @@ export const ar = {
         operations: 'التشغيل',
       },
       items: {
-        categories: {
-          name: 'الفئات والمجموعات',
-          summary: 'شجرة التشكيلة والمجموعات المختارة والوسوم.',
-        },
-        inventory: {
-          name: 'المخزون',
-          summary: 'المخزون حسب الموقع، والحركات والحجوزات.',
-        },
         orders: {
           name: 'الطلبات',
           summary: 'سلال الزوار وقائمة التأكيد والفواتير والمرتجعات.',

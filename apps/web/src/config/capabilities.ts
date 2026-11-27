@@ -43,16 +43,6 @@ type PlannedModule = {
  * have no working controller in apps/api yet.
  */
 export const PLANNED_ADMIN_MODULES = {
-  categories: {
-    area: 'catalog',
-    models: ['Category', 'CategoryTranslation', 'Collection', 'CollectionTranslation', 'Tag'],
-    permissions: ['products.read', 'products.write'],
-  },
-  inventory: {
-    area: 'catalog',
-    models: ['InventoryLocation', 'InventoryItem', 'StockMovement', 'StockReservation'],
-    permissions: ['inventory.read', 'inventory.adjust'],
-  },
   orders: {
     area: 'sales',
     models: ['Cart', 'CartItem', 'Order', 'OrderItem', 'OrderStatusHistory', 'Invoice', 'Return'],
@@ -124,4 +114,4 @@ export const isPlannedModuleKey = (value: string): value is PlannedModuleKey =>
   value in PLANNED_ADMIN_MODULES;
 
 /** Back-office areas that are fully wired to the API. */
-export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products'] as const;
+export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products', 'categories', 'attributes'] as const;

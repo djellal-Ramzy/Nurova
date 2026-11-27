@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, ShieldCheckIcon, UserRoundIcon, UsersIcon, type LucideIcon, PackageIcon } from 'lucide-react';
+import { CheckCircle2Icon, ShieldCheckIcon, UserRoundIcon, UsersIcon, type LucideIcon, PackageIcon, FolderTreeIcon, SlidersHorizontalIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -26,6 +26,8 @@ const LIVE_ICONS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], LucideIco
   roles: ShieldCheckIcon,
   account: UserRoundIcon,
   products: PackageIcon,
+  categories: FolderTreeIcon,
+  attributes: SlidersHorizontalIcon,
 };
 
 const LIVE_PATHS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], string>> = {
@@ -33,6 +35,8 @@ const LIVE_PATHS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], string>> 
   roles: '/admin/roles',
   account: '/admin/account',
   products: '/admin/products',
+  categories: '/admin/categories',
+  attributes: '/admin/attributes',
 };
 
 export default async function ModulesPage(props: LocaleParams): Promise<ReactNode> {
