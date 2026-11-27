@@ -82,7 +82,7 @@ export const resetDatabase = async (_appClient?: PrismaService): Promise<void> =
     // CASCADE also empties what references users or customer accounts (stock movements, order history,
     // customer sessions, addresses, consents, account tokens, orders).
     prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions, customer_accounts, customers, products, categories, attribute_definitions, tags, carts, cloudinary_uploads, integration_credentials RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE audit_logs, sessions, role_permissions, users, roles, permissions, customer_accounts, customers, products, categories, attribute_definitions, tags, carts, cloudinary_uploads, integration_credentials, outbox_messages RESTART IDENTITY CASCADE',
     ),
     ...toggle('ENABLE'),
   ]);

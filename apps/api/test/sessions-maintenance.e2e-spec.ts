@@ -225,5 +225,24 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
       const remaining = (await ctx.prisma.notificationMessage.findMany({ where: { channel: 'email' }, select: { id: true } })).map((row) => row.id);
       expect(remaining.sort()).toEqual([queued.id, recent.id].sort());
     });
+
+    it('deletes done outbox messages after 14 days, keeps pending and dead ones', async () => {
+      const DONE_OUTBOX_DAYS = 14;
+      const now = new Date();
+      const message = (status: string, createdAt: Date) =>
+        ctx.prisma.outboxMessage.create({
+          data: { topic: 'test.topic', aggregateType: 'test', aggregateId: randomUUID(), payload: {}, status, createdAt, processedAt: status === 'done' ? createdAt : null },
+          select: { id: true },
+        });
+      await message('done', daysAgo(DONE_OUTBOX_DAYS + 1, now));
+      const pending = await message('pending', daysAgo(DONE_OUTBOX_DAYS + 1, now));
+      const dead = await message('dead', daysAgo(DONE_OUTBOX_DAYS + 1, now));
+      const recent = await message('done', daysAgo(1, now));
+
+      expect((await purge(now)).doneOutboxMessages).toBe(1);
+      const remaining = (await ctx.prisma.outboxMessage.findMany({ select: { id: true } })).map((row) => row.id);
+      const ids = (list: bigint[]) => list.map(String).toSorted((a, b) => a.localeCompare(b));
+      expect(ids(remaining)).toEqual(ids([pending.id, dead.id, recent.id]));
+    });
   });
 });

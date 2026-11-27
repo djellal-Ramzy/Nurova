@@ -20,11 +20,12 @@ export type PurgeResult = {
   customerSessions: number;
   accountTokens: number;
   sentEmails: number;
+  doneOutboxMessages: number;
 };
 
 type Writer = Pick<
   Prisma.TransactionClient,
-  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage'
+  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage'
 >;
 
 /** Same lock name on every instance: only one of them purges per round. */
@@ -39,6 +40,8 @@ const UNVERIFIED_ACCOUNT_DAYS = 7;
 const SPENT_TOKEN_DAYS = 1;
 /** Delivery history of sent or abandoned e-mail. */
 const SENT_EMAIL_DAYS = 30;
+/** Finished background tasks; pending and dead ones stay until handled. */
+const DONE_OUTBOX_DAYS = 14;
 
 /**
  * Deletes rows that no longer serve any purpose:
@@ -46,6 +49,7 @@ const SENT_EMAIL_DAYS = 30;
  *   audit log keeps the sign-in history);
  * - sign-in attempts older than AUTH_ATTEMPT_RETENTION_DAYS (at least the
  *   90-day "known client" window, or owners would lose that protection).
+ * - outbox messages done more than DONE_OUTBOX_DAYS ago;
  * - customer accounts never verified within UNVERIFIED_ACCOUNT_DAYS (their
  *   address becomes free again), ended customer sessions, account tokens
  *   used or expired more than a day ago, sent or dead e-mail rows older than
@@ -105,7 +109,10 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
       data: { outcome: 'error' },
     });
     const customers = await this.purgeCustomers(writer, now, sessionCutoff);
-    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers };
+    const outbox = await writer.outboxMessage.deleteMany({
+      where: { status: 'done', processedAt: { lt: new Date(now.getTime() - DONE_OUTBOX_DAYS * MS_PER_DAY) } },
+    });
+    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count };
   }
 
   private async purgeCustomers(
