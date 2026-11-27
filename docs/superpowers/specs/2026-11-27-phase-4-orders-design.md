@@ -133,9 +133,14 @@ Rules:
 | `confirmation` | `expiryHours` (72), `maxCallAttempts` (4), `callLockMinutes` (10), `callbackReminderMinutes` (15) |
 | `phone_verification` | `mode`: `off \| optional \| required_for_risk` (`off`), `riskThreshold` (`medium`), `codeTtlMinutes` (10), `maxAttempts` (5), `resendSeconds` (60), `maxSendsPerOrder` (3), `maxSendsPerPhonePerDay` (5) |
 | `auto_confirmation` | `enabled` (false), `maxTotal` ("15000.00"), `maxRiskLevel` (`low`), `minDeliveredOrders` (2), `requirePhoneVerified` (false) |
-| `shipping` | `customerSelectsProvider` (false), `defaultConnectionId` (null), `defaultParcelWeightGrams` (1000), `rateMaxAgeHours` (168 = 7 days). Stale provider rates are always hidden from checkout until a successful sync (no "warn" mode) |
+| `shipping` | `customerSelectsProvider` (false), `defaultParcelWeightGrams` (1000), `rateMaxAgeHours` (168 = 7 days). Stale provider rates are always hidden from checkout until a successful sync (no "warn" mode). The default provider is the connection's own `is_default` flag (§5.2), not a setting, so there is one source of truth |
 | `privacy` | `storeIpHash` (true), `ipHashRetentionDays` (90, applies only when hashing is on), `userAgentRetentionDays` (90) |
-| `notifications` | per channel `enabled` (false), `connectionId` (null). SMS and WhatsApp have no provider: they stay disabled and cannot be enabled until a provider connection exists |
+| `notifications` | `smsEnabled`, `whatsappEnabled` (false), `smsConnectionId`, `whatsappConnectionId` (null). SMS and WhatsApp have no provider: they stay disabled and cannot be enabled until a provider connection exists |
+
+Definitions (kind, default, limits) live in `@nuvora/contracts` (`STORE_SETTINGS`)
+and are shared by the API and the admin forms. `GET /settings`,
+`GET /settings/:namespace`, `PUT /settings/:namespace` (any subset of fields;
+`400 invalid_settings` with one message per field, nothing saved).
 
 Settled defaults (your answers): expiry 72 h, default weight 1000 g, rate
 freshness 7 days with stale rates hidden, IP hash retention 90 days,
@@ -530,7 +535,7 @@ Rules:
   affected connections). No option at all → "delivery is not available to
   this commune yet" + contact link; the order can't be placed.
 - **Customer choice**: `customerSelectsProvider = false` → the routing rules
-  (`shipping_rules`, then `defaultConnectionId`) pick one connection per
+  (`shipping_rules`, then the default connection) pick one connection per
   method and the customer chooses only home vs stop desk; `true` → the
   customer sees each available provider × method with its fee. The choice is
   re-validated when the order is placed.

@@ -25,6 +25,7 @@ import { CatalogPublicModule } from './modules/catalog-public/catalog-public.mod
 import { CartModule } from './modules/cart/cart.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { IntegrationsModule } from './modules/integrations/integrations.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -42,6 +43,7 @@ import { UsersModule } from './modules/users/users.module.js';
     PrismaModule,
     SecurityModule,
     IntegrationsModule,
+    SettingsModule,
     AuditModule,
     // Registers the global AccessTokenGuard + PermissionsGuard.
     AuthModule,
