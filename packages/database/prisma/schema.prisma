@@ -46,21 +46,22 @@ model User {
   updatedAt    DateTime  @updatedAt @map("updated_at")
   deletedAt    DateTime? @map("deleted_at")
 
-  sessions             Session[]
-  authAttempts         AuthAttempt[]
-  auditLogs            AuditLog[]
-  orderStatusChanges   OrderStatusHistory[]
-  verificationAttempts VerificationAttempt[]
-  assignedOrders       Order[]               @relation("OrderAssignedAgent")
-  orderNotes           OrderNote[]
-  customerNotes        CustomerNote[]
-  stockMovements       StockMovement[]
-  watchlistEntries     WatchlistEntry[]
-  payoutsReconciled    Payout[]
-  reviewsModerated     Review[]
-  adminNotifications   AdminNotification[]
-  returnsProcessed     Return[]
-  accountTokens        AccountToken[]
+  sessions                  Session[]
+  authAttempts              AuthAttempt[]
+  auditLogs                 AuditLog[]
+  orderStatusChanges        OrderStatusHistory[]
+  verificationAttempts      VerificationAttempt[]
+  assignedOrders            Order[]                   @relation("OrderAssignedAgent")
+  orderNotes                OrderNote[]
+  customerNotes             CustomerNote[]
+  stockMovements            StockMovement[]
+  watchlistEntries          WatchlistEntry[]
+  payoutsReconciled         Payout[]
+  reviewsModerated          Review[]
+  adminNotifications        AdminNotification[]
+  returnsProcessed          Return[]
+  accountTokens             AccountToken[]
+  confirmedLocationMappings ProviderLocationMapping[]
 
   @@index([roleId])
   @@map("users")
@@ -389,47 +390,73 @@ model Commune {
 }
 
 /// Correspondance entre notre référentiel et les identifiants propres à
-/// chaque transporteur. Jamais de correspondance par nom.
+/// chaque transporteur — et sa couverture : pas de ligne, ou
+/// is_deliverable = false, signifie « non desservi ». Jamais confirmée sur un
+/// simple nom (match_method = name_suggestion reste « suggested »).
 model ProviderLocationMapping {
-  id           String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId   String           @map("provider_id") @db.Uuid
-  provider     DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  wilayaId     Int?             @map("wilaya_id")
-  wilaya       Wilaya?          @relation(fields: [wilayaId], references: [id])
-  communeId    Int?             @map("commune_id")
-  commune      Commune?         @relation(fields: [communeId], references: [id])
-  externalCode String           @map("external_code")
-  externalName String?          @map("external_name")
-  syncedAt     DateTime         @default(now()) @map("synced_at")
+  id               String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId       String                   @map("provider_id") @db.Uuid
+  provider         DeliveryProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  /// Set when the ids or coverage belong to one connection (manual connections, per-account ids).
+  accountId        String?                  @map("account_id") @db.Uuid
+  account          DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  wilayaId         Int?                     @map("wilaya_id")
+  wilaya           Wilaya?                  @relation(fields: [wilayaId], references: [id])
+  communeId        Int?                     @map("commune_id")
+  commune          Commune?                 @relation(fields: [communeId], references: [id])
+  externalCode     String                   @map("external_code")
+  externalName     String?                  @map("external_name")
+  status           String                   @default("suggested") // suggested | confirmed | rejected
+  matchMethod      String                   @default("manual") @map("match_method") // code | name_suggestion | manual
+  source           String                   @default("manual") // provider_api | provider_file | manual
+  isDeliverable    Boolean?                 @map("is_deliverable")
+  supportsHome     Boolean?                 @map("supports_home")
+  supportsStopDesk Boolean?                 @map("supports_stop_desk")
+  confirmedById    String?                  @map("confirmed_by_id") @db.Uuid
+  confirmedBy      User?                    @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+  syncRunId        BigInt?                  @map("sync_run_id")
+  syncRun          ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+  syncedAt         DateTime                 @default(now()) @map("synced_at")
 
-  /// NULLS NOT DISTINCT (migration 0002)
-  @@unique([providerId, wilayaId, communeId], map: "provider_location_mappings_scope_unique")
+  /// NULLS NOT DISTINCT (migration 0023)
+  @@unique([providerId, accountId, wilayaId, communeId], map: "provider_location_mappings_scope_unique")
   @@index([providerId, wilayaId])
   @@index([communeId])
+  @@index([accountId])
+  @@index([confirmedById])
+  @@index([syncRunId])
   @@map("provider_location_mappings")
 }
 
-/// Bureaux stop desk d'un transporteur, synchronisés depuis son API.
+/// Bureaux stop desk d'un transporteur (synchronisés, importés ou saisis).
 model StopDesk {
-  id         String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId String           @map("provider_id") @db.Uuid
-  provider   DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  externalId String           @map("external_id")
-  wilayaId   Int              @map("wilaya_id")
-  wilaya     Wilaya           @relation(fields: [wilayaId], references: [id])
-  communeId  Int?             @map("commune_id")
-  commune    Commune?         @relation(fields: [communeId], references: [id])
+  id         String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId String                   @map("provider_id") @db.Uuid
+  provider   DeliveryProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  accountId  String?                  @map("account_id") @db.Uuid
+  account    DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId String                   @map("external_id")
+  wilayaId   Int                      @map("wilaya_id")
+  wilaya     Wilaya                   @relation(fields: [wilayaId], references: [id])
+  communeId  Int?                     @map("commune_id")
+  commune    Commune?                 @relation(fields: [communeId], references: [id])
   name       String
   address    String?
-  isActive   Boolean          @default(true) @map("is_active")
-  syncedAt   DateTime         @default(now()) @map("synced_at")
+  isActive   Boolean                  @default(true) @map("is_active")
+  source     String                   @default("manual") // provider_api | provider_file | manual
+  syncRunId  BigInt?                  @map("sync_run_id")
+  syncRun    ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+  syncedAt   DateTime                 @default(now()) @map("synced_at")
 
   orders    Order[]
   shipments Shipment[]
 
-  @@unique([providerId, externalId])
+  /// NULLS NOT DISTINCT (migration 0023)
+  @@unique([providerId, accountId, externalId], map: "stop_desks_scope_unique")
   @@index([providerId, wilayaId, isActive])
   @@index([communeId])
+  @@index([accountId])
+  @@index([syncRunId])
   @@map("stop_desks")
 }
 
@@ -1416,20 +1443,33 @@ model Invoice {
 //  8. LIVRAISON
 // =====================================================================
 
+/// A provider of the catalogue (seeded from the code catalogue at start-up,
+/// never deleted). The owner's accounts with it are DeliveryProviderAccount.
 model DeliveryProvider {
-  id                  String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  code                String   @unique // yalidine | guepex | zr_express | noest | maystro | dhd | manual
+  id                  String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  code                String    @unique // catalogue code: yalidine | zr_express | maystro | noest | guepex | ems_champion | …
   name                String
-  apiFamily           String   @map("api_family") // yalidine | ecotrack | procolis | zr_new | noest | maystro | manual
-  baseUrl             String?  @map("base_url") // tenant Ecotrack ou hôte réseau Yalidine
-  supportsStopDesk    Boolean  @default(true) @map("supports_stop_desk")
-  supportsExchange    Boolean  @default(false) @map("supports_exchange")
-  twoPhaseDispatch    Boolean  @default(false) @map("two_phase_dispatch") // créer puis valider
-  cancelWindowMinutes Int?     @map("cancel_window_minutes")
-  volumetricDivisor   Int?     @map("volumetric_divisor")
-  isActive            Boolean  @default(true) @map("is_active")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  /// Adapter family serving it once its docs are reviewed; "none" until then (manual only).
+  apiFamily           String    @map("api_family")
+  /// This provider's own API host within its family (e.g. an EcoTrack instance), from reviewed docs only.
+  baseUrl             String?   @map("base_url")
+  integrationMode     String    @default("direct") @map("integration_mode") // direct | aggregator | manual
+  catalogueStatus     String    @default("listed") @map("catalogue_status") // listed | docs_pending | docs_reviewed | adapter_available | retired
+  website             String?
+  /// Public tracking page with "{tracking}" in place of the number, when known.
+  trackingUrlTemplate String?   @map("tracking_url_template")
+  /// False once the code catalogue no longer lists it; its history stays.
+  isSupported         Boolean   @default(true) @map("is_supported")
+  docsReviewedAt      DateTime? @map("docs_reviewed_at")
+  adapterVersion      String?   @map("adapter_version")
+  supportsStopDesk    Boolean   @default(true) @map("supports_stop_desk")
+  supportsExchange    Boolean   @default(false) @map("supports_exchange")
+  twoPhaseDispatch    Boolean   @default(false) @map("two_phase_dispatch") // créer puis valider
+  cancelWindowMinutes Int?      @map("cancel_window_minutes")
+  volumetricDivisor   Int?      @map("volumetric_divisor")
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   accounts         DeliveryProviderAccount[]
   rates            ShippingRate[]
@@ -1444,27 +1484,68 @@ model DeliveryProvider {
   @@map("delivery_providers")
 }
 
-/// Plusieurs comptes par transporteur (un par dépôt / point d'expédition).
+/// The owner's connection to a provider (several per provider allowed, e.g.
+/// one per depot). Never deleted: disconnecting destroys the credential and
+/// keeps the row, so shipments and history still point at it.
 model DeliveryProviderAccount {
-  id           String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId   String                @map("provider_id") @db.Uuid
-  provider     DeliveryProvider      @relation(fields: [providerId], references: [id])
-  credentialId String                @map("credential_id") @db.Uuid
-  credential   IntegrationCredential @relation(fields: [credentialId], references: [id])
-  label        String
-  fromWilayaId Int?                  @map("from_wilaya_id")
-  isDefault    Boolean               @default(false) @map("is_default")
-  isActive     Boolean               @default(true) @map("is_active")
-  createdAt    DateTime              @default(now()) @map("created_at")
-  updatedAt    DateTime              @updatedAt @map("updated_at")
+  id                   String                 @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId           String                 @map("provider_id") @db.Uuid
+  provider             DeliveryProvider       @relation(fields: [providerId], references: [id])
+  /// Null for manual connections and once disconnected (CHECK, migration 0023).
+  credentialId         String?                @map("credential_id") @db.Uuid
+  credential           IntegrationCredential? @relation(fields: [credentialId], references: [id], onDelete: Restrict)
+  label                String
+  connectionMode       String                 @default("manual") @map("connection_mode") // manual | api
+  status               String                 @default("untested") // untested | connected | failing | disabled | disconnected
+  enabledModes         String[]               @default(["home", "stop_desk"]) @map("enabled_modes")
+  settings             Json                   @default("{}")
+  /// Capabilities this account reported (when the provider documents per-account options).
+  capabilitiesSnapshot Json?                  @map("capabilities_snapshot")
+  fromWilayaId         Int?                   @map("from_wilaya_id")
+  isDefault            Boolean                @default(false) @map("is_default")
+  isActive             Boolean                @default(true) @map("is_active")
+  lastTestedAt         DateTime?              @map("last_tested_at")
+  lastError            String?                @map("last_error")
+  disconnectedAt       DateTime?              @map("disconnected_at")
+  /// SHA-256 of the secret part of our webhook URL, for providers without signatures.
+  webhookTokenHash     String?                @unique @map("webhook_token_hash")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
 
-  shipments Shipment[]
-  rates     ShippingRate[]
-  orders    Order[]
+  shipments        Shipment[]
+  rates            ShippingRate[]
+  orders           Order[]
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  syncRuns         ShippingSyncRun[]
+  webhookEvents    WebhookEvent[]
 
   @@index([providerId, isActive])
   @@index([credentialId])
   @@map("delivery_provider_accounts")
+}
+
+/// One location / stop desk / rate synchronisation or file import of a
+/// connection. The last "succeeded" run of a kind is its last good sync.
+model ShippingSyncRun {
+  id         BigInt                  @id @default(autoincrement())
+  accountId  String                  @map("account_id") @db.Uuid
+  account    DeliveryProviderAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind       String // locations | stop_desks | rates
+  trigger    String // schedule | manual | file_import
+  status     String                  @default("running") // running | succeeded | partial | failed
+  fileName   String?                 @map("file_name")
+  counts     Json?
+  error      String?
+  startedAt  DateTime                @default(now()) @map("started_at")
+  finishedAt DateTime?               @map("finished_at")
+
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  rates            ShippingRate[]
+
+  @@index([accountId, kind, startedAt])
+  @@map("shipping_sync_runs")
 }
 
 /// Grille : transporteur × wilaya × mode × tranche de poids.
@@ -1484,8 +1565,12 @@ model ShippingRate {
   extraPerKg     Decimal?                 @map("extra_per_kg") @db.Decimal(10, 2)
   returnCost     Decimal?                 @map("return_cost") @db.Decimal(10, 2)
   codFeePct      Decimal?                 @map("cod_fee_pct") @db.Decimal(5, 2)
-  source         String                   @default("manual") // manual | api_sync
+  source         String                   @default("manual") // api_sync | provider_file | manual
   syncedAt       DateTime?                @map("synced_at")
+  /// Provider-synchronised rates only: hidden from checkout after this until the next successful sync.
+  staleAfter     DateTime?                @map("stale_after")
+  syncRunId      BigInt?                  @map("sync_run_id")
+  syncRun        ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
   isActive       Boolean                  @default(true) @map("is_active")
   updatedAt      DateTime                 @updatedAt @map("updated_at")
 
@@ -1493,6 +1578,7 @@ model ShippingRate {
   @@unique([providerId, accountId, wilayaId, deliveryMode, maxWeightGrams], map: "shipping_rates_scope_unique")
   @@index([wilayaId, deliveryMode, isActive])
   @@index([accountId])
+  @@index([syncRunId])
   @@map("shipping_rates")
 }
 
@@ -1528,8 +1614,20 @@ model Shipment {
   kind                String                   @default("delivery") // delivery | exchange | reship
   trackingNumber      String?                  @map("tracking_number")
   externalId          String?                  @map("external_id")
-  status              String                   @default("draft") // draft | created | validated | picked_up | in_transit | at_hub | out_for_delivery | delivered | failed | returning | returned | cancelled
+  /// Provider-independent (CHECK, migration 0023; spec §8.4); separate from the order status.
+  status              String                   @default("pending_creation") // pending_creation | creation_failed | creation_unknown | created | handed_over | in_transit | out_for_delivery | delivery_failed | delivered | returning | returned_to_sender | cancelled
   rawStatus           String?                  @map("raw_status") // statut brut du transporteur, pour l'audit
+  /// The real carrier when it differs from the provider (aggregator, manual).
+  carrierName         String?                  @map("carrier_name")
+  trackingUrl         String?                  @map("tracking_url")
+  createdVia          String                   @default("api") @map("created_via") // api | manual
+  weightSource        String?                  @map("weight_source") // variants | default | mixed | manual
+  /// Customer shipping fee at order time.
+  feeSnapshot         Decimal?                 @map("fee_snapshot") @db.Decimal(12, 2)
+  /// What was sent to the provider (redacted), for support and retries.
+  requestSnapshot     Json?                    @map("request_snapshot")
+  nextPollAt          DateTime?                @map("next_poll_at")
+  lastEventAt         DateTime?                @map("last_event_at")
   deliveryMode        String                   @map("delivery_mode")
   stopDeskId          String?                  @map("stop_desk_id") @db.Uuid
   stopDesk            StopDesk?                @relation(fields: [stopDeskId], references: [id])
@@ -2239,22 +2337,26 @@ model IdempotencyKey {
 
 /// Webhooks entrants (transporteurs, passerelle de paiement, WhatsApp).
 model WebhookEvent {
-  id          BigInt            @id @default(autoincrement())
+  id          BigInt                   @id @default(autoincrement())
   source      String // yalidine | chargily | whatsapp | ...
-  providerId  String?           @map("provider_id") @db.Uuid
-  provider    DeliveryProvider? @relation(fields: [providerId], references: [id])
-  externalId  String?           @map("external_id")
-  signatureOk Boolean           @map("signature_ok")
+  providerId  String?                  @map("provider_id") @db.Uuid
+  provider    DeliveryProvider?        @relation(fields: [providerId], references: [id])
+  /// The shipping connection the webhook URL belongs to.
+  accountId   String?                  @map("account_id") @db.Uuid
+  account     DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  externalId  String?                  @map("external_id")
+  signatureOk Boolean                  @map("signature_ok")
   headers     Json?
   payload     Json
-  status      String            @default("received") // received | processed | ignored | failed
+  status      String                   @default("received") // received | processed | ignored | failed
   error       String?
-  receivedAt  DateTime          @default(now()) @map("received_at")
-  processedAt DateTime?         @map("processed_at")
+  receivedAt  DateTime                 @default(now()) @map("received_at")
+  processedAt DateTime?                @map("processed_at")
 
   @@unique([source, externalId])
   @@index([status, receivedAt])
   @@index([providerId])
+  @@index([accountId])
   @@index([receivedAt], type: Brin, map: "webhook_events_received_brin")
   @@map("webhook_events")
 }

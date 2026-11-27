@@ -14,3 +14,4 @@ export * from './catalog-public.js';
 export * from './cart.js';
 export * from './settings.js';
 export * from './orders.js';
+export * from './shipping.js';

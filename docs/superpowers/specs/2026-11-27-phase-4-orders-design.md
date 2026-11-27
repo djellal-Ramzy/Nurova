@@ -241,8 +241,14 @@ send count, timestamps; partial unique one active per order).
   `+ website text NULL`, `+ tracking_url_template text NULL`,
   `+ is_supported bool` (false when the code no longer ships its adapter;
   history kept), `+ docs_reviewed_at`, `+ adapter_version text`. Rows upserted
-  from the code catalogue at boot; never deleted.
-- `delivery_provider_accounts` (= connections): `+ status`
+  from the code catalogue at boot; never deleted. `api_family` is `none`
+  until the provider's docs are reviewed (manual connections only); the
+  unverified family leads stay as comments in `shipping/catalogue.ts`. An
+  "Other carrier" entry covers carriers outside the catalogue.
+- `delivery_provider_accounts` (= connections): `+ connection_mode`
+  (`manual | api`: a connection to any provider is either recorded by hand or
+  worked through its adapter; CHECK: an API connection holds a credential
+  until disconnected), `+ status`
   (`untested | connected | failing | disabled | disconnected`),
   `+ enabled_modes text[] DEFAULT '{home,stop_desk}'`, `+ settings jsonb`,
   `+ capabilities_snapshot jsonb`, `+ last_tested_at`, `+ last_error`,
@@ -275,6 +281,12 @@ send count, timestamps; partial unique one active per order).
   index `(account_id, kind, started_at)`. "Last successful sync" per
   connection and kind = latest `succeeded` run (shown in admin and used by
   freshness checks).
+
+Implemented in migration `0023_shipping_integration`. The unique indexes of
+`provider_location_mappings` and `stop_desks` now include `account_id`
+(NULLS NOT DISTINCT), so a manual connection holds its own coverage and
+stop desks. Unknown carrier statuses map to null in the adapter; the staff
+alert for them is raised where events are ingested (task E3).
 
 **`returns_approval`** — `returns`: `+ approved_by_id`, `+ approved_at`
 (inspection and approval are separate steps).

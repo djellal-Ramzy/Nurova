@@ -28,6 +28,7 @@ import { IntegrationsModule } from './modules/integrations/integrations.module.j
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { OutboxModule } from './modules/outbox/outbox.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { ShippingModule } from './modules/shipping/shipping.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -69,6 +70,7 @@ import { UsersModule } from './modules/users/users.module.js';
     CartModule,
     InventoryModule,
     OrdersModule,
+    ShippingModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],
