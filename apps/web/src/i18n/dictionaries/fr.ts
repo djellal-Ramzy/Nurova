@@ -1,10 +1,11 @@
-import { productFr, shopFr } from './storefront/fr';
+import { cartFr, productFr, shopFr } from './storefront/fr';
 import { catalogFr } from './catalog/fr';
 import type { Dictionary } from './en';
 
 export const fr = {
   shop: shopFr,
   product: productFr,
+  cart: cartFr,
   meta: {
     title: 'Nuvora — Une boutique choisie avec soin, des prix en dinars',
     description:

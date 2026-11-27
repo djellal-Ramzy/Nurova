@@ -1,4 +1,4 @@
-import type { ProductCopy, ShopCopy } from './en';
+import type { CartCopy, ProductCopy, ShopCopy } from './en';
 
 /** Storefront shop copy. */
 export const shopFr = {
@@ -67,3 +67,24 @@ export const productFr = {
   discount: '−{percent} %',
   gallery: 'Images du produit',
 } satisfies ProductCopy;
+
+export const cartFr = {
+  title: 'Votre panier',
+  lead: 'Les prix sont vérifiés à nouveau au moment de la commande.',
+  empty: 'Votre panier est vide.',
+  continue: 'Continuer mes achats',
+  subtotal: 'Sous-total',
+  items: '{count} articles',
+  checkout: 'Commander',
+  checkoutSoon: 'La commande en ligne ouvre bientôt. Votre panier est conservé sur cet appareil et dans votre compte.',
+  fixIssues: 'Certains articles demandent votre attention avant de commander.',
+  unavailable: 'N’est plus disponible',
+  reduced: 'Réduit à la quantité en stock',
+  remove: 'Retirer',
+  quantity: 'Quantité',
+  decrease: 'Un de moins',
+  increase: 'Un de plus',
+  open: 'Panier, {count} articles',
+  openEmpty: 'Panier',
+  loading: 'Chargement de votre panier…',
+} satisfies CartCopy;

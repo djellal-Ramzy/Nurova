@@ -17,8 +17,8 @@ export const STOREFRONT_FEATURES = {
   catalog: true,
   /** Search runs through the public catalogue (q on /api/catalog/products). */
   search: true,
-  /** Needs the guest cart API (carts / cart_items tables exist, no module). */
-  cart: false,
+  /** The cart API exists (/api/cart: cookie cart, account cart, claim). */
+  cart: true,
   /** Needs checkout, shipping-rate and payment-method endpoints. */
   checkout: false,
   /** Needs an order lookup endpoint with its verification mechanism. */

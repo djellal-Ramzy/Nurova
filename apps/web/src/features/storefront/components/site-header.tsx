@@ -1,4 +1,4 @@
-import { PackageSearchIcon, ShoppingBagIcon, UserRoundIcon } from 'lucide-react';
+import { PackageSearchIcon, UserRoundIcon } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { LogoLink } from '@/components/brand/logo';
@@ -8,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { localizePath, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
+import { CartButton } from '@/features/cart/components/cart-button';
 import { MobileNav } from './mobile-nav';
 import { StoreNavLinks } from './store-nav-links';
 
@@ -49,20 +50,7 @@ export const SiteHeader = ({ locale, t }: SiteHeaderProps): ReactNode => (
           </TooltipTrigger>
           <TooltipContent>{t.nav.trackOrder}</TooltipContent>
         </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Link
-                href={localizePath(locale, '/cart')}
-                aria-label={t.unavailable.cartTitle}
-                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-              />
-            }
-          >
-            <ShoppingBagIcon />
-          </TooltipTrigger>
-          <TooltipContent>{t.unavailable.cartTitle}</TooltipContent>
-        </Tooltip>
+        <CartButton />
         <Tooltip>
           <TooltipTrigger
             render={

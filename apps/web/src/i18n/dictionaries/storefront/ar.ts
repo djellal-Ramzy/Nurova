@@ -1,4 +1,4 @@
-import type { ProductCopy, ShopCopy } from './en';
+import type { CartCopy, ProductCopy, ShopCopy } from './en';
 
 /** Storefront shop copy. */
 export const shopAr = {
@@ -67,3 +67,24 @@ export const productAr = {
   discount: '−{percent}٪',
   gallery: 'صور المنتج',
 } satisfies ProductCopy;
+
+export const cartAr = {
+  title: 'سلتك',
+  lead: 'يُعاد التحقق من الأسعار عند الطلب.',
+  empty: 'سلتك فارغة.',
+  continue: 'متابعة التسوق',
+  subtotal: 'المجموع الفرعي',
+  items: '{count} قطعة',
+  checkout: 'إتمام الطلب',
+  checkoutSoon: 'الطلب عبر الإنترنت يُفتح قريباً. سلتك محفوظة على هذا الجهاز وفي حسابك.',
+  fixIssues: 'بعض المنتجات تحتاج إلى انتباهك قبل الطلب.',
+  unavailable: 'لم يعد متوفراً',
+  reduced: 'خُفّضت الكمية إلى المتوفر',
+  remove: 'إزالة',
+  quantity: 'الكمية',
+  decrease: 'إنقاص واحد',
+  increase: 'زيادة واحد',
+  open: 'السلة، {count} قطعة',
+  openEmpty: 'السلة',
+  loading: 'جارٍ تحميل سلتك…',
+} satisfies CartCopy;

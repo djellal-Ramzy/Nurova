@@ -69,3 +69,26 @@ export const productEn = {
 };
 
 export type ProductCopy = typeof productEn;
+
+export const cartEn = {
+  title: 'Your cart',
+  lead: 'Prices are checked again when you order.',
+  empty: 'Your cart is empty.',
+  continue: 'Continue shopping',
+  subtotal: 'Subtotal',
+  items: '{count} items',
+  checkout: 'Checkout',
+  checkoutSoon: 'Online checkout opens soon. Your cart is kept on this device and in your account.',
+  fixIssues: 'Some items need your attention before you can order.',
+  unavailable: 'No longer available',
+  reduced: 'Reduced to what is in stock',
+  remove: 'Remove',
+  quantity: 'Quantity',
+  decrease: 'One less',
+  increase: 'One more',
+  open: 'Cart, {count} items',
+  openEmpty: 'Cart',
+  loading: 'Loading your cart…',
+};
+
+export type CartCopy = typeof cartEn;
