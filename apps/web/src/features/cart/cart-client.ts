@@ -1,0 +1,43 @@
+import { AUTH_CSRF_HEADER, type CartView } from '@nuvora/contracts';
+import type { ContentLocale } from '@nuvora/validation';
+import { parseCookies } from '@/features/auth/session/csrf';
+import { customerAuthorizedRequest, customerSessionStore } from '@/features/customer-auth/session/customer-session-store';
+import { httpRequest, type RequestOptions } from '@/services/api/http';
+
+/** Readable cart CSRF cookie set by GET /api/cart (double submit on every change). */
+const CART_CSRF_COOKIE = 'nv_cart_csrf';
+
+export const readCartCsrf = (cookieHeader: string): string | null => parseCookies(cookieHeader).get(CART_CSRF_COOKIE) ?? null;
+
+const currentCsrf = (): string | null => (typeof document === 'undefined' ? null : readCartCsrf(document.cookie));
+
+/**
+ * Cart calls carry the cart cookie; a signed-in customer's calls also carry
+ * their access token, so the account cart is used.
+ */
+const cartRequest = <T>(path: string, options: RequestOptions): Promise<T> => {
+  const request = { ...options, withCredentials: true };
+  return customerSessionStore.getSnapshot().status === 'authenticated' ? customerAuthorizedRequest<T>(path, request) : httpRequest<T>(path, request);
+};
+
+/** The cart as it is now (also hands the browser its CSRF token). */
+export const getCart = (locale: ContentLocale): Promise<CartView> => cartRequest('/cart', { query: { locale } });
+
+/** Changes need the CSRF header: a first visit fetches the cart once to receive the token. */
+const change = async <T>(path: string, options: RequestOptions, locale: ContentLocale): Promise<T> => {
+  if (!currentCsrf()) await getCart(locale);
+  const token = currentCsrf();
+  return cartRequest<T>(path, { ...options, query: { locale }, headers: { ...(options.headers ?? {}), ...(token ? { [AUTH_CSRF_HEADER]: token } : {}) } });
+};
+
+export const addToCart = (line: { variantId: string; quantity: number }, locale: ContentLocale): Promise<CartView> =>
+  change('/cart/items', { method: 'POST', body: line }, locale);
+
+export const setCartQuantity = (lineId: string, quantity: number, locale: ContentLocale): Promise<CartView> =>
+  change(`/cart/items/${encodeURIComponent(lineId)}`, { method: 'PATCH', body: { quantity } }, locale);
+
+export const removeCartLine = (lineId: string, locale: ContentLocale): Promise<CartView> =>
+  change(`/cart/items/${encodeURIComponent(lineId)}`, { method: 'DELETE' }, locale);
+
+/** After a customer session starts: the guest cart joins the account cart. */
+export const claimCart = (locale: ContentLocale): Promise<CartView> => change('/cart/claim', { method: 'POST' }, locale);

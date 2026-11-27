@@ -33,3 +33,39 @@ export const shopEn = {
 };
 
 export type ShopCopy = typeof shopEn;
+
+export const productEn = {
+  addToCart: 'Add to cart',
+  adding: 'Adding…',
+  added: 'Added to your cart.',
+  viewCart: 'View cart',
+  soldOut: 'Sold out',
+  unavailable: 'This combination is not available.',
+  choose: 'Choose: {option}',
+  quantity: 'Quantity',
+  decrease: 'One less',
+  increase: 'One more',
+  inStock: 'In stock',
+  lowStock: 'Only a few left',
+  sku: 'SKU',
+  description: 'Description',
+  specifications: 'Specifications',
+  yes: 'Yes',
+  no: 'No',
+  related: 'You may also like',
+  recentlyViewed: 'Recently viewed',
+  deliveryTitle: 'Delivery and returns',
+  deliveryBody: 'Cash on delivery across Algeria. See delivery times, fees and our return policy.',
+  deliveryLink: 'Delivery and returns',
+  previousImage: 'Previous image',
+  nextImage: 'Next image',
+  enlarge: 'Enlarge the image',
+  close: 'Close',
+  image: 'Image {index} of {count}',
+  video: 'Video',
+  fallbackNotice: 'This product is not translated yet: its texts are shown in Arabic.',
+  discount: '−{percent}%',
+  gallery: 'Product images',
+};
+
+export type ProductCopy = typeof productEn;

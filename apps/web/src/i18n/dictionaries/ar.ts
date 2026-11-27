@@ -1,9 +1,10 @@
-import { shopAr } from './storefront/ar';
+import { productAr, shopAr } from './storefront/ar';
 import { catalogAr } from './catalog/ar';
 import type { Dictionary } from './en';
 
 export const ar = {
   shop: shopAr,
+  product: productAr,
   meta: {
     title: 'نوفورا — متجر بعناية، وأسعار بالدينار',
     description:

@@ -1,4 +1,4 @@
-import type { ShopCopy } from './en';
+import type { ProductCopy, ShopCopy } from './en';
 
 /** Storefront shop copy. */
 export const shopAr = {
@@ -33,3 +33,37 @@ export const shopAr = {
   home: 'الرئيسية',
   searchResults: 'نتائج البحث عن «{q}»',
 } satisfies ShopCopy;
+
+export const productAr = {
+  addToCart: 'أضف إلى السلة',
+  adding: 'جارٍ الإضافة…',
+  added: 'تمت الإضافة إلى سلتك.',
+  viewCart: 'عرض السلة',
+  soldOut: 'نفد',
+  unavailable: 'هذه التركيبة غير متوفرة.',
+  choose: 'اختر: {option}',
+  quantity: 'الكمية',
+  decrease: 'إنقاص واحد',
+  increase: 'زيادة واحد',
+  inStock: 'متوفر',
+  lowStock: 'بقيت قطع قليلة',
+  sku: 'المرجع',
+  description: 'الوصف',
+  specifications: 'المواصفات',
+  yes: 'نعم',
+  no: 'لا',
+  related: 'قد يعجبك أيضاً',
+  recentlyViewed: 'شاهدتها مؤخراً',
+  deliveryTitle: 'التوصيل والإرجاع',
+  deliveryBody: 'الدفع عند الاستلام في كل أنحاء الجزائر. اطّلع على آجال التوصيل ورسومه وسياسة الإرجاع.',
+  deliveryLink: 'التوصيل والإرجاع',
+  previousImage: 'الصورة السابقة',
+  nextImage: 'الصورة التالية',
+  enlarge: 'تكبير الصورة',
+  close: 'إغلاق',
+  image: 'الصورة {index} من {count}',
+  video: 'فيديو',
+  fallbackNotice: 'لم يُترجم هذا المنتج بعد: تُعرض نصوصه بالعربية.',
+  discount: '−{percent}٪',
+  gallery: 'صور المنتج',
+} satisfies ProductCopy;

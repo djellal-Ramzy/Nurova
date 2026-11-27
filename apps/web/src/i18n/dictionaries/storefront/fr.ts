@@ -1,4 +1,4 @@
-import type { ShopCopy } from './en';
+import type { ProductCopy, ShopCopy } from './en';
 
 /** Storefront shop copy. */
 export const shopFr = {
@@ -33,3 +33,37 @@ export const shopFr = {
   home: 'Accueil',
   searchResults: 'Résultats pour « {q} »',
 } satisfies ShopCopy;
+
+export const productFr = {
+  addToCart: 'Ajouter au panier',
+  adding: 'Ajout…',
+  added: 'Ajouté à votre panier.',
+  viewCart: 'Voir le panier',
+  soldOut: 'Épuisé',
+  unavailable: 'Cette combinaison n’est pas disponible.',
+  choose: 'Choisir : {option}',
+  quantity: 'Quantité',
+  decrease: 'Un de moins',
+  increase: 'Un de plus',
+  inStock: 'En stock',
+  lowStock: 'Plus que quelques pièces',
+  sku: 'Réf.',
+  description: 'Description',
+  specifications: 'Caractéristiques',
+  yes: 'Oui',
+  no: 'Non',
+  related: 'Vous aimerez aussi',
+  recentlyViewed: 'Vus récemment',
+  deliveryTitle: 'Livraison et retours',
+  deliveryBody: 'Paiement à la livraison partout en Algérie. Consultez les délais, les frais et notre politique de retour.',
+  deliveryLink: 'Livraison et retours',
+  previousImage: 'Image précédente',
+  nextImage: 'Image suivante',
+  enlarge: 'Agrandir l’image',
+  close: 'Fermer',
+  image: 'Image {index} sur {count}',
+  video: 'Vidéo',
+  fallbackNotice: 'Ce produit n’est pas encore traduit : ses textes sont affichés en arabe.',
+  discount: '−{percent} %',
+  gallery: 'Images du produit',
+} satisfies ProductCopy;
