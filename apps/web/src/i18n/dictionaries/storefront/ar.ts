@@ -29,6 +29,7 @@ export const shopAr = {
   allProducts: 'كل المنتجات',
   from: 'ابتداءً من {price}',
   soldOut: 'نفد',
+  discount: '−{percent}٪',
   breadcrumbs: 'مسار التصفح',
   home: 'الرئيسية',
   searchResults: 'نتائج البحث عن «{q}»',

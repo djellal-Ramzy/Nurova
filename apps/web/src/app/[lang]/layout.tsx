@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, IBM_Plex_Sans_Arabic, Instrument_Sans, JetBrains_Mono } from 'next/font/google';
+import { Cairo, JetBrains_Mono, Manrope, Sora } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@/components/theme/theme-provider';
 import { DirectionProvider } from '@/components/ui/direction';
@@ -13,17 +13,17 @@ import { resolveLocale, type LocaleParams } from '@/i18n/server';
 import { cn } from '@/lib/utils';
 import '../globals.css';
 
-/** Design system faces: Bricolage Grotesque (display), Instrument Sans (text), JetBrains Mono (code). */
-const display = Bricolage_Grotesque({ subsets: ['latin', 'latin-ext'], variable: '--font-display', display: 'swap' });
-const text = Instrument_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font-text', display: 'swap' });
+/** Design system faces: Sora (display), Manrope (text), JetBrains Mono (code). */
+const display = Sora({ subsets: ['latin', 'latin-ext'], variable: '--font-display', display: 'swap' });
+const text = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-text', display: 'swap' });
 const code = JetBrains_Mono({ subsets: ['latin'], variable: '--font-code', display: 'swap' });
 
 /**
- * The design system's faces carry no Arabic glyphs. IBM Plex Sans Arabic sits
- * next in every font stack, so Arabic text renders in it while Latin words and
- * digits inside Arabic sentences keep the brand faces.
+ * The design system's faces carry no Arabic glyphs. Cairo sits next in every
+ * font stack, so Arabic text renders in it while Latin words and digits inside
+ * Arabic sentences keep the brand faces.
  */
-const arabic = IBM_Plex_Sans_Arabic({
+const arabic = Cairo({
   subsets: ['arabic'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-arabic',
@@ -33,10 +33,10 @@ const arabic = IBM_Plex_Sans_Arabic({
 export const generateStaticParams = (): Array<{ lang: string }> => LOCALES.map((lang) => ({ lang }));
 
 export const viewport: Viewport = {
-  // surface in each theme (design system tokens).
+  // nav-deep in each theme: the browser chrome continues the header band.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f5f1e9' },
-    { media: '(prefers-color-scheme: dark)', color: '#0c1615' },
+    { media: '(prefers-color-scheme: light)', color: '#131921' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0f14' },
   ],
 };
 

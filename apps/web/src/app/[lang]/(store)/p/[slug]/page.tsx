@@ -1,4 +1,5 @@
 import type { PublicProductCard, PublicProductDetail } from '@nuvora/contracts';
+import { ChevronRightIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -68,17 +69,17 @@ const ProductContent = async ({ params, searchParams }: ProductParams): Promise<
   const url = new URL(productPathOf(locale, own), siteConfig.url).toString();
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 pb-28 pt-6 sm:px-6 md:pb-16">
+    <div className="mx-auto flex max-w-7xl flex-col gap-14 px-4 pb-28 pt-6 sm:px-6 md:pb-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd(product, url)) }} />
       <nav aria-label={t.shop.breadcrumbs} className="text-sm text-muted-foreground">
         <ol className="flex flex-wrap items-center gap-1">
-          <li><Link href={localizePath(locale, '/')} className="hover:underline">{t.shop.home}</Link></li>
-          <li aria-hidden>/</li>
-          <li><Link href={localizePath(locale, '/shop')} className="hover:underline">{t.shop.title}</Link></li>
+          <li><Link href={localizePath(locale, '/')} className="text-link hover:text-link-hover hover:underline">{t.shop.home}</Link></li>
+          <li aria-hidden><ChevronRightIcon className="size-3.5 rtl:rotate-180" /></li>
+          <li><Link href={localizePath(locale, '/shop')} className="text-link hover:text-link-hover hover:underline">{t.shop.title}</Link></li>
           {product.breadcrumbs.map((crumb) => (
             <li key={crumb.slug} className="flex items-center gap-1">
-              <span aria-hidden>/</span>
-              <Link href={categoryPath(locale, crumb.slug)} className="hover:underline">{crumb.name}</Link>
+              <ChevronRightIcon aria-hidden className="size-3.5 rtl:rotate-180" />
+              <Link href={categoryPath(locale, crumb.slug)} className="text-link hover:text-link-hover hover:underline">{crumb.name}</Link>
             </li>
           ))}
         </ol>

@@ -28,6 +28,7 @@ import { fill, formatDateTime, formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import { AdminPageHeader } from '../components/admin-page-header';
 import { roleLabel } from '../labels';
+import { CatalogInsights } from './catalog-insights';
 
 /** One user per page is enough: only `meta.totalItems` is read. */
 const COUNT_ONLY_QUERY = { page: 1, pageSize: 1 } as const;
@@ -115,6 +116,8 @@ export const OverviewScreen = (): ReactNode => {
           }
         />
       </section>
+
+      <CatalogInsights />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

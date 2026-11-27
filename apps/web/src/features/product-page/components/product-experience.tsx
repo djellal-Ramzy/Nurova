@@ -64,8 +64,8 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
   const status = (): { text: string; tone: string } => {
     if (!variant) return { text: copy.unavailable, tone: 'text-muted-foreground' };
     if (!variant.available) return { text: copy.soldOut, tone: 'text-destructive' };
-    if (variant.lowStock) return { text: copy.lowStock, tone: 'text-amber-600 dark:text-amber-400' };
-    return { text: copy.inStock, tone: 'text-emerald-700 dark:text-emerald-400' };
+    if (variant.lowStock) return { text: copy.lowStock, tone: 'text-warning' };
+    return { text: copy.inStock, tone: 'text-success' };
   };
   const state = status();
 
@@ -86,9 +86,9 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
           <h1 className="type-h1 text-balance" lang={product.contentLocale} dir={contentDir}>{product.title}</h1>
           {product.contentLocale === locale ? null : <p className="text-xs text-muted-foreground">{copy.fallbackNotice}</p>}
           <p className="flex flex-wrap items-baseline gap-3 tabular-nums">
-            <span className="text-2xl font-semibold">{price === null ? '—' : formatPrice(locale, price)}</span>
+            <span className={cn('font-heading text-3xl font-semibold', discount === null ? 'text-foreground' : 'text-deal')}>{price === null ? '—' : formatPrice(locale, price)}</span>
             {compareAt !== null && discount !== null ? <s className="text-muted-foreground">{formatPrice(locale, compareAt)}</s> : null}
-            {discount !== null ? <Badge>{fill(copy.discount, { percent: formatNumber(locale, discount) })}</Badge> : null}
+            {discount !== null ? <Badge className="rounded-sm bg-deal text-white">{fill(copy.discount, { percent: formatNumber(locale, discount) })}</Badge> : null}
           </p>
           {product.shortDescription ? <p className="text-muted-foreground text-pretty" lang={product.contentLocale} dir={contentDir}>{product.shortDescription}</p> : null}
         </div>

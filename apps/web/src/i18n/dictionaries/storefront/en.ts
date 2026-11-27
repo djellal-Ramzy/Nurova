@@ -27,6 +27,7 @@ export const shopEn = {
   allProducts: 'All products',
   from: 'From {price}',
   soldOut: 'Sold out',
+  discount: '−{percent}%',
   breadcrumbs: 'Breadcrumbs',
   home: 'Home',
   searchResults: 'Results for “{q}”',

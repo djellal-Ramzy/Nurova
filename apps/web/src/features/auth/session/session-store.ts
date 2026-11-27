@@ -24,7 +24,10 @@ type Listener = () => void;
 
 const REFRESH_LOCK = 'nuvora:auth-refresh';
 
-let state: SessionState = { status: 'unknown' };
+/** One shared object: useSyncExternalStore requires a stable server snapshot. */
+const UNKNOWN_STATE: SessionState = { status: 'unknown' };
+
+let state: SessionState = UNKNOWN_STATE;
 const listeners = new Set<Listener>();
 
 const setState = (next: SessionState): void => {
@@ -34,7 +37,7 @@ const setState = (next: SessionState): void => {
 
 export const sessionStore = {
   getSnapshot: (): SessionState => state,
-  getServerSnapshot: (): SessionState => ({ status: 'unknown' }),
+  getServerSnapshot: (): SessionState => UNKNOWN_STATE,
   subscribe: (listener: Listener): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);

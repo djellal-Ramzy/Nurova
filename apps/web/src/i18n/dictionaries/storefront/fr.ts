@@ -29,6 +29,7 @@ export const shopFr = {
   allProducts: 'Tous les produits',
   from: 'À partir de {price}',
   soldOut: 'Épuisé',
+  discount: '−{percent} %',
   breadcrumbs: 'Fil d’Ariane',
   home: 'Accueil',
   searchResults: 'Résultats pour « {q} »',

@@ -6,67 +6,88 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Nuvora design system tokens (https://claude.ai/artifact/EnW7yQS4X4NRZ7Qz6yG1uD),
- * values copied exactly from its tokens.json, light then dark.
+ * Nuvora design system tokens (retail system: navy navigation, white content,
+ * yellow and orange pill actions), light then dark.
  *
- * The Nuvora names (--surface, --ink, --primary, --accent …) are the source.
+ * The Nuvora names (--surface, --ink, --nv-primary …) are the source.
  * shadcn's semantic names (--background, --card, --muted …) are aliases onto
  * them, so every generated component follows the system in both themes.
- * shadcn's own "--accent" means "hover wash"; Nuvora's dawn accent is exposed
- * as --dawn to avoid the clash.
+ * shadcn's own "--accent" means "hover wash"; the brand orange is exposed as
+ * --dawn to avoid the clash.
  */
 
 :root {
-  /* Brand colours: fixed across themes; logo and marketing grounds only, never UI chrome. */
-  --brand-spruce: #0f1d1c;
-  --brand-aurora: #0b6e62;
-  --brand-dawn: #f0a23b;
-  --brand-bone: #f5f1e9;
+  /* Logo and marketing grounds: fixed across themes. */
+  --brand-spruce: #131921;
+  --brand-aurora: #232f3e;
+  --brand-dawn: #ff9900;
+  --brand-bone: #ffffff;
 
-  --surface: #f5f1e9;
-  --surface-raised: #fbf9f5;
-  --surface-sunken: #ece6db;
-  --ink: #0f1d1c;
-  --ink-muted: #566562;
-  --line: #dcd6cb;
-  --line-strong: #7c8782;
-  --nv-primary: #0b6e62;
-  --primary-hover: #08584e;
-  --primary-soft: #d7eee8;
-  --primary-ink: #07463e;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eaeded;
+  --ink: #0f1111;
+  --ink-muted: #565959;
+  --line: #d5d9d9;
+  --line-strong: #888c8c;
+  /* Navy carries text-safe UI accents: active states, selected rows, solid buttons. */
+  --nv-primary: #232f3e;
+  --primary-hover: #131921;
+  --primary-soft: #e7ecf2;
+  --primary-ink: #232f3e;
   --on-primary: #ffffff;
-  --dawn: #f0a23b;
-  --on-dawn: #2b1a03;
-  --dawn-ink: #8f4f06;
-  --focus: #0b6e62;
-  --success: #1d6b3a;
+  /* Navigation bands. */
+  --nav-deep: #131921;
+  --squid-ink: #232f3e;
+  --on-squid-ink: #ffffff;
+  /* Pill buttons: yellow for the primary action, orange for the single strongest one. */
+  --action: #ffd814;
+  --action-hover: #f7ca00;
+  --buy: #ffa41c;
+  --buy-hover: #fa8900;
+  --on-action: #0f1111;
+  /* Brand orange: fills, badges, active underline. Fails as text on white. */
+  --dawn: #ff9900;
+  --on-dawn: #0f1111;
+  --dawn-ink: #c7511f;
+  --link: #007185;
+  --link-hover: #c7511f;
+  --deal: #cc0c39;
+  --focus: #007185;
+  --success: #007600;
   --warning: #8f4f06;
-  --danger: #b42318;
+  --danger: #cc0c39;
   --on-danger: #ffffff;
-  --shadow-1: 0 1px 2px rgba(15, 29, 28, 0.08), 0 1px 1px rgba(15, 29, 28, 0.04);
-  --shadow-2: 0 8px 24px rgba(15, 29, 28, 0.12), 0 2px 6px rgba(15, 29, 28, 0.06);
+  --shadow-1: 0 1px 2px rgba(15, 17, 17, 0.08), 0 1px 1px rgba(15, 17, 17, 0.04);
+  --shadow-2: 0 8px 24px rgba(15, 17, 17, 0.12), 0 2px 6px rgba(15, 17, 17, 0.06);
 }
 
 .dark {
-  --surface: #0c1615;
-  --surface-raised: #14211f;
-  --surface-sunken: #08100f;
-  --ink: #eef2ef;
-  --ink-muted: #9aa9a5;
-  --line: #26332f;
-  --line-strong: #66756f;
-  --nv-primary: #3cc4ae;
-  --primary-hover: #5fd4c0;
-  --primary-soft: #123a34;
-  --primary-ink: #9fe6d8;
-  --on-primary: #04201b;
-  --dawn: #f4b259;
-  --on-dawn: #2b1a03;
-  --dawn-ink: #f4b259;
-  --focus: #5fd4c0;
-  --success: #5cc98a;
+  --surface: #131921;
+  --surface-raised: #232f3e;
+  --surface-sunken: #0f141a;
+  --ink: #f3f3f3;
+  --ink-muted: #b6bdbd;
+  --line: #3a4553;
+  --line-strong: #8d9696;
+  --nv-primary: #ffd814;
+  --primary-hover: #f7ca00;
+  --primary-soft: #2c3a4b;
+  --primary-ink: #ffe680;
+  --on-primary: #0f1111;
+  --nav-deep: #0b0f14;
+  --squid-ink: #37475a;
+  --on-squid-ink: #ffffff;
+  --dawn: #ff9900;
+  --on-dawn: #0f1111;
+  --dawn-ink: #ffb27a;
+  --link: #5cc8db;
+  --link-hover: #ffb27a;
+  --deal: #ff7a8f;
+  --focus: #5cc8db;
+  --success: #5fcb5f;
   --warning: #f4b259;
-  --danger: #ff8a7a;
+  --danger: #ff7a8f;
   --on-danger: #2a0703;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.6);
@@ -105,13 +126,31 @@
   --sidebar-border: var(--line);
   --sidebar-ring: var(--focus);
 
-  /* Radius: badges 6px, buttons and inputs 10px, cards and dialogs 16px. */
-  --radius: 10px;
+  /* Radius: inputs 6px, cards and tiles 8px, dialogs 12px; buttons are pills. */
+  --radius: 8px;
+}
+
+/*
+ * Font order per script. next/font adds a metric-matched local fallback
+ * ("Instrument Sans Fallback", "Bricolage Grotesque Fallback") right after
+ * each Latin face. Those fallbacks are local Arial with no unicode-range, and
+ * Arial has Arabic glyphs, so with Latin faces first Arabic text was drawn in
+ * Arial and Cairo never loaded. Arabic pages therefore lead with Cairo; Latin
+ * pages keep the brand faces and fall back to Cairo for Arabic snippets.
+ */
+:root {
+  --font-stack-text: var(--font-text), var(--font-arabic);
+  --font-stack-heading: var(--font-display), var(--font-arabic), var(--font-text);
+}
+
+:root:lang(ar) {
+  --font-stack-text: var(--font-arabic), var(--font-text);
+  --font-stack-heading: var(--font-arabic), var(--font-display);
 }
 
 @theme inline {
-  --font-sans: var(--font-text), var(--font-arabic), system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-heading: var(--font-display), var(--font-arabic), var(--font-text), system-ui, sans-serif;
+  --font-sans: var(--font-stack-text), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: var(--font-stack-heading), system-ui, sans-serif;
   --font-mono: var(--font-code), ui-monospace, 'SF Mono', Menlo, monospace;
 
   --color-background: var(--background);
@@ -150,6 +189,17 @@
   --color-brand-aurora: var(--brand-aurora);
   --color-brand-dawn: var(--brand-dawn);
   --color-brand-bone: var(--brand-bone);
+  --color-nav-deep: var(--nav-deep);
+  --color-squid-ink: var(--squid-ink);
+  --color-on-squid-ink: var(--on-squid-ink);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-buy: var(--buy);
+  --color-buy-hover: var(--buy-hover);
+  --color-on-action: var(--on-action);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-deal: var(--deal);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -163,7 +213,7 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: var(--radius);
-  --radius-xl: 16px;
+  --radius-xl: 12px;
   --radius-2xl: 20px;
   --radius-3xl: 24px;
   --radius-4xl: 999px;
@@ -174,7 +224,7 @@
   --shadow-lg: var(--shadow-2);
 }
 
-/* Type scale from the design system (display + headings in Bricolage Grotesque). */
+/* Type scale from the design system (display + headings in Sora; Arabic in Cairo). */
 @utility type-display-xl {
   font-family: var(--font-heading);
   font-size: 64px;
@@ -244,6 +294,8 @@
   /* Arabic script needs more leading than Latin at the same size. */
   :lang(ar) {
     line-height: 1.75;
+    /* Tracking breaks the joins between Arabic letters. */
+    letter-spacing: normal;
   }
 
   h1,

@@ -9,13 +9,13 @@ import { FOOTER_GROUPS } from '../navigation';
 type SiteFooterProps = { locale: Locale; t: Dictionary; year: number };
 
 /**
- * The footer sits on the brand-spruce ground in both themes (a marketing
- * ground), so it always uses the reversed logo and bone text. The `dark`
+ * The footer sits on the squid-ink ground in both themes (design system
+ * navigation band), so it always uses the reversed logo and bone text. The `dark`
  * class re-themes the controls inside it to their dark-surface versions.
  */
 export const SiteFooter = ({ locale, t, year }: SiteFooterProps): ReactNode => (
-  <footer className="dark mt-24 border-t border-border bg-brand-spruce text-brand-bone">
-    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+  <footer className="dark mt-16 bg-squid-ink text-brand-bone">
+    <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
       <div className="flex flex-col items-start gap-4">
         <LogoLink href={localizePath(locale, '/')} label={t.common.home} tone="reversed" size={28} />
         <p className="max-w-xs text-sm text-brand-bone/75">{t.footer.tagline}</p>
@@ -43,7 +43,7 @@ export const SiteFooter = ({ locale, t, year }: SiteFooterProps): ReactNode => (
       ))}
     </div>
     <div className="border-t border-white/10">
-      <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-brand-bone/65 sm:px-6">
+      <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-brand-bone/65 sm:px-6">
         <span className="tabular">© {year}</span> {t.footer.rights}
       </p>
     </div>
