@@ -1,6 +1,6 @@
 import { PackageSearchIcon, ShoppingBagIcon, UserRoundIcon } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { LogoLink } from '@/components/brand/logo';
 import { LanguageSwitcher } from '@/components/i18n/language-switcher';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
@@ -22,12 +22,17 @@ export const SiteHeader = ({ locale, t }: SiteHeaderProps): ReactNode => (
       <LogoLink href={localizePath(locale, '/')} label={t.common.home} size={HEADER_LOGO_HEIGHT} collapseOnMobile />
 
       <nav aria-label={t.nav.primary} className="ms-6 hidden md:block">
-        <StoreNavLinks />
+        {/* They read the address: on dynamic pages (a product, a category) it is known only at request time. */}
+        <Suspense fallback={<span className="block h-9 w-72" />}>
+          <StoreNavLinks />
+        </Suspense>
       </nav>
 
       <div className="ms-auto flex items-center gap-1">
         <div className="hidden sm:block">
-          <LanguageSwitcher />
+          <Suspense fallback={<span className="block size-9" />}>
+            <LanguageSwitcher />
+          </Suspense>
         </div>
         <ThemeToggle />
         <Tooltip>

@@ -14,9 +14,9 @@ import type { PermissionKey } from '@nuvora/contracts';
 
 export const STOREFRONT_FEATURES = {
   /** The public catalogue API exists (/api/catalog); the storefront pages arrive with the shop listing. */
-  catalog: false,
-  /** Needs a search endpoint over product translations. */
-  search: false,
+  catalog: true,
+  /** Search runs through the public catalogue (q on /api/catalog/products). */
+  search: true,
   /** Needs the guest cart API (carts / cart_items tables exist, no module). */
   cart: false,
   /** Needs checkout, shipping-rate and payment-method endpoints. */

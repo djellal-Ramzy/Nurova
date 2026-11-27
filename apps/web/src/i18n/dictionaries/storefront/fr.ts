@@ -1,0 +1,35 @@
+import type { ShopCopy } from './en';
+
+/** Storefront shop copy. */
+export const shopFr = {
+  title: 'Boutique',
+  lead: 'Tout ce que nous vendons, prix en dinars.',
+  search: 'Rechercher dans la boutique',
+  searchAction: 'Rechercher',
+  filters: 'Filtres',
+  sort: 'Trier',
+  sorts: {
+    newest: 'Nouveautés',
+    price_asc: 'Prix croissant',
+    price_desc: 'Prix décroissant',
+  },
+  price: 'Prix (DZD)',
+  priceMin: 'De',
+  priceMax: 'À',
+  apply: 'Appliquer',
+  inStock: 'En stock uniquement',
+  clear: 'Tout effacer',
+  results: '{count} produits',
+  empty: 'Pas encore de produit. Revenez bientôt.',
+  emptyFiltered: 'Aucun produit ne correspond. Essayez avec moins de filtres.',
+  previous: 'Précédent',
+  next: 'Suivant',
+  page: 'Page {page} sur {pages}',
+  categories: 'Catégories',
+  allProducts: 'Tous les produits',
+  from: 'À partir de {price}',
+  soldOut: 'Épuisé',
+  breadcrumbs: 'Fil d’Ariane',
+  home: 'Accueil',
+  searchResults: 'Résultats pour « {q} »',
+} satisfies ShopCopy;

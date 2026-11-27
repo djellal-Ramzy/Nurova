@@ -2,7 +2,7 @@
 
 import { MenuIcon, PackageSearchIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { LanguageSwitcher } from '@/components/i18n/language-switcher';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -29,7 +29,9 @@ export const MobileNav = (): ReactNode => {
           <SheetTitle>{t.nav.primary}</SheetTitle>
         </SheetHeader>
         <nav aria-label={t.nav.primary} className="px-4">
-          <StoreNavLinks orientation="vertical" onNavigate={close} />
+          <Suspense>
+            <StoreNavLinks orientation="vertical" onNavigate={close} />
+          </Suspense>
         </nav>
         <Separator />
         <div className="flex flex-col items-start gap-3 px-4">
@@ -41,7 +43,9 @@ export const MobileNav = (): ReactNode => {
             <PackageSearchIcon aria-hidden className="size-4" />
             {t.nav.trackOrder}
           </Link>
-          <LanguageSwitcher variant="outline" align="start" />
+          <Suspense>
+            <LanguageSwitcher variant="outline" align="start" />
+          </Suspense>
         </div>
       </SheetContent>
     </Sheet>

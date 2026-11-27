@@ -1,0 +1,35 @@
+/** Storefront shop copy (English). The other languages must match this shape. */
+export const shopEn = {
+  title: 'Shop',
+  lead: 'Everything we sell, priced in dinars.',
+  search: 'Search the shop',
+  searchAction: 'Search',
+  filters: 'Filters',
+  sort: 'Sort',
+  sorts: {
+    newest: 'Newest',
+    price_asc: 'Price, low to high',
+    price_desc: 'Price, high to low',
+  },
+  price: 'Price (DZD)',
+  priceMin: 'From',
+  priceMax: 'To',
+  apply: 'Apply',
+  inStock: 'In stock only',
+  clear: 'Clear all',
+  results: '{count} products',
+  empty: 'No product yet. Come back soon.',
+  emptyFiltered: 'No product matches. Try fewer filters.',
+  previous: 'Previous',
+  next: 'Next',
+  page: 'Page {page} of {pages}',
+  categories: 'Categories',
+  allProducts: 'All products',
+  from: 'From {price}',
+  soldOut: 'Sold out',
+  breadcrumbs: 'Breadcrumbs',
+  home: 'Home',
+  searchResults: 'Results for “{q}”',
+};
+
+export type ShopCopy = typeof shopEn;

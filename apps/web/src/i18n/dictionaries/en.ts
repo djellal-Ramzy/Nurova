@@ -1,3 +1,4 @@
+import { shopEn } from './storefront/en';
 import { catalogEn } from './catalog/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
 import type { PlannedModuleArea, PlannedModuleKey } from '@/config/capabilities';
@@ -126,6 +127,7 @@ const plannedAreas = {
 } satisfies Record<PlannedModuleArea, string>;
 
 export const en = {
+  shop: shopEn,
   meta: {
     title: 'Nuvora — A considered store, priced in dinars',
     description:

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { LogoLink } from '@/components/brand/logo';
 import { LanguageSwitcher } from '@/components/i18n/language-switcher';
 import { localizePath, type Locale } from '@/i18n/config';
@@ -19,7 +19,9 @@ export const SiteFooter = ({ locale, t, year }: SiteFooterProps): ReactNode => (
       <div className="flex flex-col items-start gap-4">
         <LogoLink href={localizePath(locale, '/')} label={t.common.home} tone="reversed" size={28} />
         <p className="max-w-xs text-sm text-brand-bone/75">{t.footer.tagline}</p>
-        <LanguageSwitcher variant="outline" align="start" />
+        <Suspense fallback={<span className="block h-9 w-32" />}>
+          <LanguageSwitcher variant="outline" align="start" />
+        </Suspense>
       </div>
 
       {FOOTER_GROUPS.map((group) => (

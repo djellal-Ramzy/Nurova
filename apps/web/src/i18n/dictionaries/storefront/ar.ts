@@ -1,0 +1,35 @@
+import type { ShopCopy } from './en';
+
+/** Storefront shop copy. */
+export const shopAr = {
+  title: 'المتجر',
+  lead: 'كل ما نبيعه، بأسعار بالدينار.',
+  search: 'ابحث في المتجر',
+  searchAction: 'بحث',
+  filters: 'الفلاتر',
+  sort: 'الترتيب',
+  sorts: {
+    newest: 'الأحدث',
+    price_asc: 'السعر: من الأقل إلى الأعلى',
+    price_desc: 'السعر: من الأعلى إلى الأقل',
+  },
+  price: 'السعر (دج)',
+  priceMin: 'من',
+  priceMax: 'إلى',
+  apply: 'تطبيق',
+  inStock: 'المتوفر فقط',
+  clear: 'مسح الكل',
+  results: '{count} منتج',
+  empty: 'لا توجد منتجات بعد. عد قريباً.',
+  emptyFiltered: 'لا يوجد منتج مطابق. جرّب فلاتر أقل.',
+  previous: 'السابق',
+  next: 'التالي',
+  page: 'الصفحة {page} من {pages}',
+  categories: 'الفئات',
+  allProducts: 'كل المنتجات',
+  from: 'ابتداءً من {price}',
+  soldOut: 'نفد',
+  breadcrumbs: 'مسار التصفح',
+  home: 'الرئيسية',
+  searchResults: 'نتائج البحث عن «{q}»',
+} satisfies ShopCopy;
