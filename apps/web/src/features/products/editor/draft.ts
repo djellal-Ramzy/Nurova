@@ -1,6 +1,6 @@
 import type { AdminProduct, AttributeKind, ProductTranslationFields } from '@nuvora/contracts';
 import { CONTENT_LOCALES, type ContentLocale } from '@nuvora/validation';
-import type { AttributeValueInput, ProductPatch, TranslationInput } from './api';
+import type { AttributeValueInput, CreateProductInput, ProductPatch, TranslationInput } from './api';
 import { fromProduct, type EditorOption, type MatrixRow } from './matrix';
 
 export type TranslationDraft = { title: string; slug: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string };
@@ -127,9 +127,34 @@ export const toProductPatch = (draft: ProductDraft): ProductPatch => ({
   related: draft.related.map((item) => item.id),
 });
 
-/** The values worth sending: a value left empty is no value. */
-export const toAttributeInputs = (attributes: Readonly<Record<string, AttributeDraft>>, kinds: ReadonlyMap<string, AttributeKind>): AttributeValueInput[] =>
-  Object.entries(attributes).flatMap(([attributeId, value]): AttributeValueInput[] => {
+/** POST /api/products body: Arabic and every other language already typed, never copied. */
+export const toCreateInput = (draft: ProductDraft): CreateProductInput => {
+  const patch = toProductPatch(draft);
+  const optional = Object.fromEntries(
+    (['fr', 'en'] as const).flatMap((locale) => {
+      const fields = draft.translations[locale];
+      return fields ? [[locale, toTranslationInput(fields)]] : [];
+    }),
+  );
+  return {
+    translations: { ar: toTranslationInput(draft.translations.ar ?? EMPTY_TRANSLATION), ...optional },
+    typeName: patch.typeName,
+    brand: patch.brand,
+  };
+};
+
+/**
+ * The values worth sending: a value left empty is no value, and only
+ * attributes the product's categories offer (a category change drops the others).
+ */
+export const toAttributeInputs = (
+  attributes: Readonly<Record<string, AttributeDraft>>,
+  kinds: ReadonlyMap<string, AttributeKind>,
+  offered: ReadonlySet<string>,
+): AttributeValueInput[] =>
+  Object.entries(attributes)
+    .filter(([attributeId]) => offered.has(attributeId))
+    .flatMap(([attributeId, value]): AttributeValueInput[] => {
     const kind = kinds.get(attributeId);
     if (kind === 'text') {
       if (!value.textAr.trim()) return [];

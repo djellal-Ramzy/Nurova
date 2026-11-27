@@ -3,7 +3,7 @@ import type { ContentLocaleKey, PublicCategoryLink, PublicCategoryNode, PublicCa
 import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
 import { toAttributeKind } from '../catalog-admin/attributes/attribute-view.js';
-import { alternatesOf, pick, pickRow } from './localize.js';
+import { alternatesOf, pick, pickRow, preferLocale } from './localize.js';
 
 const PATH_SEPARATOR = '/';
 
@@ -52,9 +52,13 @@ export class PublicCategoriesService {
     return (byParent.get(null) ?? []).flatMap(build);
   }
 
-  /** An active category by its slug in any language, whose ancestors are all active too. */
-  async findActive(slug: string): Promise<{ id: string; path: string } | null> {
-    const match = await this.prisma.categoryTranslation.findFirst({ where: { slug, category: { isActive: true } }, select: { category: { select: { id: true, path: true } } } });
+  /** An active category by its slug (requested language first, then Arabic), whose ancestors are all active too. */
+  async findActive(slug: string, locale: ContentLocaleKey): Promise<{ id: string; path: string } | null> {
+    const matches = await this.prisma.categoryTranslation.findMany({
+      where: { slug, category: { isActive: true } },
+      select: { locale: true, category: { select: { id: true, path: true } } },
+    });
+    const match = preferLocale(locale, matches);
     if (!match) return null;
     const lineage = lineageOf(match.category.path);
     const inactive = await this.prisma.category.count({ where: { id: { in: lineage }, isActive: false } });
@@ -62,7 +66,7 @@ export class PublicCategoriesService {
   }
 
   async page(slug: string, locale: ContentLocaleKey): Promise<PublicCategoryPage> {
-    const found = await this.findActive(slug);
+    const found = await this.findActive(slug, locale);
     if (!found) throw new NotFoundException('Category not found');
     const [category, children, links] = await Promise.all([
       this.prisma.category.findUniqueOrThrow({ where: { id: found.id }, select: CATEGORY_SELECT }),

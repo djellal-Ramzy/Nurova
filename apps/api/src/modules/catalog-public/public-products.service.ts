@@ -6,7 +6,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
 import { toAttributeKind } from '../catalog-admin/attributes/attribute-view.js';
-import { alternatesOf, pick, pickRow } from './localize.js';
+import { alternatesOf, pick, pickRow, preferLocale } from './localize.js';
 import { ProductCardsService } from './product-cards.service.js';
 import { PublicCategoriesService } from './public-categories.service.js';
 import { DEFAULT_PUBLIC_PAGE_SIZE, type PublicProductsQuery } from './public-query.dto.js';
@@ -74,7 +74,7 @@ export class PublicProductsService {
     const pageSize = query.pageSize ?? DEFAULT_PUBLIC_PAGE_SIZE;
     const where: Prisma.Sql[] = [];
     if (query.category) {
-      const category = await this.categories.findActive(query.category);
+      const category = await this.categories.findActive(query.category, locale);
       if (!category) return { items: [], total: 0, page, pageSize };
       where.push(Prisma.sql`EXISTS (
         SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id
@@ -97,10 +97,15 @@ export class PublicProductsService {
   }
 
   async detail(slug: string, locale: ContentLocaleKey): Promise<PublicProductDetail> {
-    const match = await this.prisma.productTranslation.findFirst({
-      where: { slug, product: { status: 'active', deletedAt: null, publishedAt: { lte: new Date() } } },
-      select: { productId: true },
+    // Visible, and with something to sell: a product whose variants are all inactive is hidden like in the list.
+    const matches = await this.prisma.productTranslation.findMany({
+      where: {
+        slug,
+        product: { status: 'active', deletedAt: null, publishedAt: { lte: new Date() }, variants: { some: { deletedAt: null, isActive: true } } },
+      },
+      select: { productId: true, locale: true },
     });
+    const match = preferLocale(locale, matches);
     if (!match) throw new NotFoundException('Product not found');
     const product = await this.prisma.product.findUniqueOrThrow({ where: { id: match.productId }, include: DETAIL_INCLUDE });
     const chosen = pickRow(locale, product.translations);

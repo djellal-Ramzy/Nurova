@@ -19,6 +19,13 @@ export const pickRow = <T extends { locale: string }>(
 
 const CONTENT_LOCALE_KEYS: readonly ContentLocaleKey[] = ['ar', 'fr', 'en'];
 
+/**
+ * Among rows sharing a slug (slugs are unique per language only), the one in
+ * `locale`, else the Arabic one, else any.
+ */
+export const preferLocale = <T extends { locale: string }>(locale: ContentLocaleKey, rows: readonly T[]): T | undefined =>
+  rows.find((row) => row.locale === locale) ?? rows.find((row) => row.locale === 'ar') ?? rows[0];
+
 /** Slugs of the languages a product or category is written in (hreflang). */
 export const alternatesOf = (rows: readonly { locale: string; slug: string }[]): Partial<Record<ContentLocaleKey, string>> =>
   Object.fromEntries(

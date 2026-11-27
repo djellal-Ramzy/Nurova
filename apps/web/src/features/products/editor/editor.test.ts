@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { EMPTY_ATTRIBUTE, EMPTY_TRANSLATION, emptyDraft, toAttributeInputs, toCreateInput } from './draft';
 import { combinationsOf, syncMatrix, toVariantsPayload, type EditorOption, type MatrixRow } from './matrix';
 import { publishProblems } from './publish';
 import { slugify } from './slug';
@@ -104,5 +105,26 @@ describe('slugs', () => {
   test('Latin, lowercase, hyphenated, without accents', () => {
     expect(slugify('  Robe d’été — Édition 2026!  ')).toBe('robe-d-ete-edition-2026');
     expect(slugify('فستان صيفي')).toBe('');
+  });
+});
+
+describe('saving the product draft', () => {
+  test('a new product is created with every language typed before the first save', () => {
+    const draft = emptyDraft();
+    draft.translations.ar = { ...EMPTY_TRANSLATION, title: 'قميص', slug: 'qamis' };
+    draft.translations.fr = { ...EMPTY_TRANSLATION, title: 'Chemise', slug: 'chemise' };
+    expect(toCreateInput(draft).translations).toEqual({
+      ar: { title: 'قميص', slug: 'qamis', description: null, shortDescription: null, seoTitle: null, seoDescription: null },
+      fr: { title: 'Chemise', slug: 'chemise', description: null, shortDescription: null, seoTitle: null, seoDescription: null },
+    });
+  });
+
+  test('only attributes the categories offer are sent', () => {
+    const attributes = { kept: { ...EMPTY_ATTRIBUTE, textAr: 'قطن' }, dropped: { ...EMPTY_ATTRIBUTE, textAr: 'كتان' } };
+    const kinds = new Map([
+      ['kept', 'text' as const],
+      ['dropped', 'text' as const],
+    ]);
+    expect(toAttributeInputs(attributes, kinds, new Set(['kept']))).toEqual([{ attributeId: 'kept', textAr: 'قطن' }]);
   });
 });

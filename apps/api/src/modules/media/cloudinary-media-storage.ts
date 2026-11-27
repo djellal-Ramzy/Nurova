@@ -80,8 +80,9 @@ export class CloudinaryMediaStorage extends MediaStorage {
     };
   }
 
+  /** The public id's folders stay path segments ("nuvora/abc"), each part encoded on its own. */
   async lookup(kind: MediaKind, publicId: string): Promise<StoredResource | null> {
-    const url = `${API_BASE}/${this.config.cloudName}/resources/${kind}/upload/${encodeURIComponent(publicId)}`;
+    const url = `${API_BASE}/${this.config.cloudName}/resources/${kind}/upload/${publicId.split('/').map(encodeURIComponent).join('/')}`;
     const credentials = Buffer.from(`${this.config.apiKey}:${this.config.apiSecret}`).toString('base64');
     const response = await this.request('lookup', url, { method: 'GET', headers: { authorization: `Basic ${credentials}` } });
     if (response.status === HttpStatus.NOT_FOUND) return null;

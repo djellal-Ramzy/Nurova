@@ -188,6 +188,27 @@ describe('Public catalogue (e2e)', () => {
     expect((await detail('robe').expect(HttpStatus.OK)).body.related.map((card: { slug: string }) => card.slug)).toEqual(['jupe']);
   });
 
+  it('resolves a slug in the requested language first, then Arabic', async () => {
+    // A slug is unique per language only: two products may share it across languages.
+    await product('chemise-blanche', 'قميص أبيض');
+    await product('qamis', 'قميص آخر', { fr: { title: 'Chemise blanche', slug: 'chemise-blanche' } });
+    expect((await detail('chemise-blanche', 'fr').expect(HttpStatus.OK)).body).toMatchObject({ title: 'Chemise blanche', canonicalSlug: 'chemise-blanche' });
+    expect((await detail('chemise-blanche', 'ar').expect(HttpStatus.OK)).body).toMatchObject({ title: 'قميص أبيض', canonicalSlug: 'chemise-blanche' });
+
+    const arabicOnly = await category('robes', 'فساتين');
+    const other = (await http().post('/api/categories').set('Authorization', manager).send({ translations: { ar: { name: 'أخرى', slug: 'autres' }, fr: { name: 'Robes', slug: 'robes' } } }).expect(HttpStatus.CREATED)).body as { id: string };
+    expect(arabicOnly.id).not.toBe(other.id);
+    expect((await http().get('/api/catalog/categories/robes').query({ locale: 'fr' }).expect(HttpStatus.OK)).body.name).toBe('Robes');
+    expect((await http().get('/api/catalog/categories/robes').query({ locale: 'ar' }).expect(HttpStatus.OK)).body.name).toBe('فساتين');
+  });
+
+  it('hides a published product that has no active variant left', async () => {
+    const shirt = await product('chemise', 'قميص');
+    await http().patch(`/api/variants/${shirt.variants[0].id}`).set('Authorization', manager).send({ isActive: false }).expect(HttpStatus.OK);
+    await detail('chemise').expect(HttpStatus.NOT_FOUND);
+    expect(slugs(await list())).toEqual([]);
+  });
+
   it('is public and cacheable', async () => {
     await product('robe', 'فستان');
     const response = await http().get('/api/catalog/products').expect(HttpStatus.OK);

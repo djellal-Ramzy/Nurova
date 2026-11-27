@@ -37,8 +37,13 @@ export type AttributeValueInput = {
 
 export const getProduct = (id: string): Promise<AdminProduct> => authorizedRequest(`/products/${segment(id)}`);
 
-export const createProduct = (body: { translations: { ar: TranslationInput } } & ProductPatch): Promise<AdminProduct> =>
-  authorizedRequest('/products', { method: 'POST', body: { translations: body.translations, typeName: body.typeName, brand: body.brand } });
+export type CreateProductInput = {
+  translations: { ar: TranslationInput } & Partial<Record<'fr' | 'en', TranslationInput>>;
+  typeName?: string | null;
+  brand?: string | null;
+};
+
+export const createProduct = (body: CreateProductInput): Promise<AdminProduct> => authorizedRequest('/products', { method: 'POST', body });
 
 export const updateProduct = (id: string, patch: ProductPatch): Promise<AdminProduct> =>
   authorizedRequest(`/products/${segment(id)}`, { method: 'PATCH', body: patch });

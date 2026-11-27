@@ -233,6 +233,17 @@ describe('Cart (e2e)', () => {
       expect(viewOf(await phone.get()).lines).toHaveLength(merged.lines.length);
     });
 
+    it('an expired or invalid customer token is refused, not served a guest cart', async () => {
+      const shirt = await product('chemise');
+      const shopper = browser();
+      await shopper.get();
+      shopper.signIn('Bearer expired.or.forged');
+      const refused = await shopper.add(shirt.variants[0].id, 1).expect(HttpStatus.UNAUTHORIZED);
+      expect(refused.body.code).toBe('invalid_token');
+      expect(shopper.cookies.has(CART_COOKIE)).toBe(false);
+      expect(await ctx.prisma.cart.count()).toBe(0);
+    });
+
     it('claim needs a customer session', async () => {
       const shopper = browser();
       await shopper.get();

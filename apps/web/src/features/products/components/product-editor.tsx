@@ -36,6 +36,7 @@ import {
   emptyDraft,
   isDirty,
   toAttributeInputs,
+  toCreateInput,
   toProductPatch,
   toTranslationInput,
   type ProductDraft,
@@ -125,9 +126,8 @@ const ProductEditor = ({ id }: { id: string | null }): ReactNode => {
     setSaving(true);
     try {
       if (!id) {
-        const arabic = draft.translations.ar;
-        if (!arabic) return;
-        const created = await createProduct({ translations: { ar: toTranslationInput(arabic) }, ...toProductPatch(draft) });
+        if (!draft.translations.ar) return;
+        const created = await createProduct(toCreateInput(draft));
         const withRest = await updateProduct(created.id, toProductPatch(draft));
         showProduct(withRest);
         setSaved(draft);
@@ -144,7 +144,12 @@ const ProductEditor = ({ id }: { id: string | null }): ReactNode => {
         ...(changed.organization ? [() => updateProduct(id, toProductPatch(draft))] : []),
         ...(changed.matrix ? [() => saveVariants(id, toVariantsPayload(draft.options, draft.rows, { includeStock: stock === 'edit' }))] : []),
         ...(changed.attributes
-          ? [() => putAttributeValues(id, toAttributeInputs(draft.attributes, new Map((attributes.data ?? []).map((attribute) => [attribute.id, attribute.kind]))))]
+          ? [() => putAttributeValues(id, toAttributeInputs(
+                draft.attributes,
+                new Map((attributes.data ?? []).map((attribute) => [attribute.id, attribute.kind])),
+                new Set(offered.map((entry) => entry.attribute.id)),
+              ),
+            )]
           : []),
       ];
       const last = await steps.reduce<Promise<AdminProduct | null>>(async (previous, step) => {
@@ -172,7 +177,9 @@ const ProductEditor = ({ id }: { id: string | null }): ReactNode => {
 
   const current = product.data ?? null;
   const levels = new Map((current?.variants ?? []).map((variant) => [variant.id, variant.inventory]));
-  const canSave = actions.edit && dirty && !saving && Boolean(draft.translations.ar?.title.trim()) && Boolean(draft.translations.ar?.slug.trim());
+  // What the categories offer must be known before specifications are saved against it.
+  const offerKnown = offeredQueries.every((query) => query.isSuccess);
+  const canSave = actions.edit && dirty && !saving && offerKnown && Boolean(draft.translations.ar?.title.trim()) && Boolean(draft.translations.ar?.slug.trim());
 
   return (
     <div className="flex flex-col gap-6">

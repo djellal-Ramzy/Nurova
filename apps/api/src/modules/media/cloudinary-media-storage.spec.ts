@@ -76,7 +76,7 @@ describe('CloudinaryMediaStorage', () => {
       durationSeconds: null,
       secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/nuvora/abc.webp',
     });
-    expect(fake.calls[0].url).toBe('https://api.cloudinary.com/v1_1/demo/resources/image/upload/nuvora%2Fabc');
+    expect(fake.calls[0].url).toBe('https://api.cloudinary.com/v1_1/demo/resources/image/upload/nuvora/abc');
     const expectedAuth = `Basic ${Buffer.from(`${CONFIG.apiKey}:${CONFIG.apiSecret}`).toString('base64')}`;
     expect(new Headers(fake.calls[0].init.headers).get('authorization')).toBe(expectedAuth);
   });

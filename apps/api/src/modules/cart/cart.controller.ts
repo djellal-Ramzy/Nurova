@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { ApiHeader, ApiTags } from '@nestjs/swagger';
 import { AUTH_CSRF_HEADER, type CartView } from '@nuvora/contracts';
 import type { Request, Response } from 'express';
@@ -83,7 +83,14 @@ export class CartController {
     return this.views.view(cartId, query.locale ?? 'ar');
   }
 
+  /**
+   * A customer token that does not verify (usually expired) is refused with
+   * 401, so the client refreshes it: it must never silently become a guest cart.
+   */
   private async owner(request: Request): Promise<CartOwner> {
-    return { customer: await this.identity.fromAuthorization(request.get('authorization')), token: this.cookies.readToken(request) };
+    const header = request.get('authorization');
+    const customer = header ? await this.identity.fromAuthorization(header) : null;
+    if (header && !customer) throw new UnauthorizedException({ message: 'Invalid or expired access token', code: 'invalid_token' });
+    return { customer, token: this.cookies.readToken(request) };
   }
 }
