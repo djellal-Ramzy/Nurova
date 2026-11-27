@@ -27,5 +27,8 @@ process.env.GOOGLE_CLIENT_SECRET = '';
 process.env.CLOUDINARY_CLOUD_NAME = '';
 process.env.CLOUDINARY_API_KEY = '';
 process.env.CLOUDINARY_API_SECRET = '';
+// A fixed test keyring for integration credentials (never a real key).
+process.env.INTEGRATIONS_ENCRYPTION_KEYS = JSON.stringify({ 1: Buffer.alloc(32, 7).toString('base64') });
+process.env.INTEGRATIONS_ENCRYPTION_ACTIVE_KEY = '1';
 
 afterAll(disconnectOwnerPrisma);

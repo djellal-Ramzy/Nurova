@@ -24,7 +24,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "credentials:reencrypt": "node dist/cli/reencrypt-credentials.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

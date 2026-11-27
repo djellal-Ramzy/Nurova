@@ -14,6 +14,7 @@ import {
   validateSync,
 } from 'class-validator';
 import { DEFAULT_PASSWORD_POLICY } from '@nuvora/validation';
+import { parseKeyring } from '../modules/integrations/secret-box.js';
 
 /** How e-mail leaves the API: "log" (development, nothing sent) or Brevo. */
 export enum EmailTransportKind {
@@ -238,6 +239,21 @@ class EnvironmentVariables {
   @Matches(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, { message: 'CLOUDINARY_FOLDER must be a folder path like "nuvora" or "nuvora/prod"' })
   CLOUDINARY_FOLDER = 'nuvora';
 
+  /**
+   * Keys that encrypt integration credentials at rest (carriers, later SMS):
+   * JSON {"<version>": "<base64 of 32 random bytes>"}. Required in
+   * production. Keep old versions after a rotation until every credential
+   * is re-encrypted (`pnpm --filter @nuvora/api credentials:reencrypt`).
+   */
+  @IsOptional()
+  @IsString()
+  INTEGRATIONS_ENCRYPTION_KEYS?: string;
+
+  /** Version in INTEGRATIONS_ENCRYPTION_KEYS used for new encryptions. */
+  @IsOptional()
+  @IsString()
+  INTEGRATIONS_ENCRYPTION_ACTIVE_KEY?: string;
+
   /** Express "trust proxy" value (e.g. "loopback", "1", "10.0.0.0/8"). Unset = no proxy trusted. */
   @IsOptional()
   @IsString()
@@ -283,6 +299,17 @@ const assertPublicAddresses = (config: EnvironmentVariables): void => {
   }
 };
 
+/**
+ * A malformed keyring fails at boot in every environment; production also
+ * refuses to start without one (credentials could not be stored).
+ */
+const assertIntegrationKeys = (config: EnvironmentVariables): void => {
+  const keyring = parseKeyring(config.INTEGRATIONS_ENCRYPTION_KEYS, config.INTEGRATIONS_ENCRYPTION_ACTIVE_KEY);
+  if (!keyring && config.NODE_ENV === NodeEnv.Production) {
+    throw new Error('Invalid environment configuration: INTEGRATIONS_ENCRYPTION_KEYS and INTEGRATIONS_ENCRYPTION_ACTIVE_KEY are required in production');
+  }
+};
+
 export const validateEnvironment = (
   config: Record<string, unknown>,
 ): ValidatedEnvironment => {
@@ -313,6 +340,7 @@ export const validateEnvironment = (
     throw new Error('Invalid environment configuration: EMAIL_TRANSPORT=log is not allowed in production');
   }
   if (validatedConfig.NODE_ENV === NodeEnv.Production) assertPublicAddresses(validatedConfig);
+  assertIntegrationKeys(validatedConfig);
 
   return validatedConfig;
 };
