@@ -168,13 +168,14 @@ model CustomerAccount {
   updatedAt             DateTime  @updatedAt @map("updated_at")
   deletedAt             DateTime? @map("deleted_at") // anonymisé
 
-  sessions   CustomerSession[]
-  addresses  AccountAddress[]
-  consents   AccountConsent[]
-  tokens     AccountToken[]
-  orders     Order[]
-  identities CustomerIdentity[]
-  carts      Cart[]
+  sessions      CustomerSession[]
+  addresses     AccountAddress[]
+  consents      AccountConsent[]
+  tokens        AccountToken[]
+  orders        Order[]
+  identities    CustomerIdentity[]
+  carts         Cart[]
+  statusHistory OrderStatusHistory[]
 
   @@index([email])
   @@index([emailVerifiedAt, createdAt])
@@ -1127,7 +1128,8 @@ model Cart {
   createdAt         DateTime         @default(now()) @map("created_at")
   updatedAt         DateTime         @updatedAt @map("updated_at")
 
-  items CartItem[]
+  items  CartItem[]
+  orders Order[]
 
   @@index([customerId])
   @@index([customerAccountId])
@@ -1164,15 +1166,28 @@ model Order {
   customerAccountId String?          @map("customer_account_id") @db.Uuid
   customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
 
-  // --- cycle de vie ---
-  status             String    @default("pending") // pending | awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | cancelled | returned | failed_delivery
-  confirmationStatus String    @default("awaiting") @map("confirmation_status") // awaiting | confirmed | no_answer | invalid_phone | customer_cancelled | suspicious | manual_review
-  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid | partially_paid | paid | refunded
+  // --- cycle de vie (CHECKs: migration 0022; only OrderTransitionService writes status) ---
+  status             String    @default("awaiting_confirmation") // awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | failed_delivery | returning | returned | cancelled
+  confirmationStatus String    @default("awaiting") @map("confirmation_status") // awaiting | in_progress | callback | manual_review | confirmed | cancelled
+  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid | collected | paid | failed | refunded | voided
   fulfillmentStatus  String    @default("unfulfilled") @map("fulfillment_status") // unfulfilled | partial | fulfilled
-  cancelReason       String?   @map("cancel_reason") // too_expensive | delay | ordered_elsewhere | mistake | changed_mind | misunderstood | unreachable | fraud
+  cancelReason       String?   @map("cancel_reason") // too_expensive | delay | ordered_elsewhere | mistake | changed_mind | misunderstood | unreachable | fraud | customer_request | duplicate | out_of_stock
   cancelledAt        DateTime? @map("cancelled_at")
   confirmedAt        DateTime? @map("confirmed_at")
   deliveredAt        DateTime? @map("delivered_at")
+  shippedAt          DateTime? @map("shipped_at")
+  returnedAt         DateTime? @map("returned_at")
+  /// Optimistic concurrency: bumped on every status change or edit.
+  version            Int       @default(0)
+  source             String    @default("cart") // cart | buy_now | landing | staff
+  cartId             String?   @map("cart_id") @db.Uuid
+  cart               Cart?     @relation(fields: [cartId], references: [id], onDelete: SetNull)
+  /// SHA-256 of the guest access token (the token itself is shown once).
+  accessTokenHash    String?   @unique @map("access_token_hash")
+  confirmationMethod String?   @map("confirmation_method") // staff_call | phone_code | whatsapp | auto_policy
+  phoneVerifiedAt    DateTime? @map("phone_verified_at")
+  holdReason         String?   @map("hold_reason")
+  riskScore          Int?      @map("risk_score")
 
   // --- confirmation center ---
   assignedAgentId String?   @map("assigned_agent_id") @db.Uuid
@@ -1198,6 +1213,14 @@ model Order {
   stopDesk          StopDesk? @relation(fields: [stopDeskId], references: [id])
   customerNote      String?   @map("customer_note")
 
+  // --- transporteur choisi (snapshot du devis au checkout) ---
+  shippingProviderId String?                  @map("shipping_provider_id") @db.Uuid
+  shippingProvider   DeliveryProvider?        @relation(fields: [shippingProviderId], references: [id], onDelete: Restrict)
+  shippingAccountId  String?                  @map("shipping_account_id") @db.Uuid
+  shippingAccount    DeliveryProviderAccount? @relation(fields: [shippingAccountId], references: [id], onDelete: SetNull)
+  /// {providerCode, providerName, mode, fee, carrierCost, weightGrams, weightSource, rateId, rateSource, rateSyncedAt, quotedAt}
+  shippingQuote      Json?                    @map("shipping_quote")
+
   // --- montants ---
   currency      String   @default("DZD")
   subtotal      Decimal  @db.Decimal(12, 2)
@@ -1215,7 +1238,10 @@ model Order {
   landingPageId  String?      @map("landing_page_id") @db.Uuid
   landingPage    LandingPage? @relation(fields: [landingPageId], references: [id])
   locale         String       @default("ar")
+  /// No longer written (privacy): see ipHash.
   ipAddress      String?      @map("ip_address")
+  /// Keyed HMAC of the client IP (IPv6 by /64); nulled after privacy.ipHashRetentionDays.
+  ipHash         String?      @map("ip_hash")
   userAgent      String?      @map("user_agent")
   idempotencyKey String?      @unique @map("idempotency_key")
 
@@ -1250,6 +1276,9 @@ model Order {
   @@index([landingPageId])
   @@index([shippingPhoneE164, createdAt]) // détection de doublons
   @@index([createdAt])
+  @@index([cartId])
+  @@index([shippingProviderId])
+  @@index([shippingAccountId])
   @@map("orders")
 }
 
@@ -1274,6 +1303,8 @@ model OrderItem {
   discountAmount  Decimal         @default(0) @map("discount_amount") @db.Decimal(12, 2)
   lineTotal       Decimal         @map("line_total") @db.Decimal(12, 2)
   weightGrams     Int?            @map("weight_grams")
+  /// The store default parcel weight was used (the variant had none).
+  weightIsDefault Boolean         @default(false) @map("weight_is_default")
   fulfilledQty    Int             @default(0) @map("fulfilled_qty")
   returnedQty     Int             @default(0) @map("returned_qty")
 
@@ -1285,22 +1316,44 @@ model OrderItem {
   @@map("order_items")
 }
 
+/// Append-only (triggers, migrations 0002/0003). One row per changed field.
 model OrderStatusHistory {
-  id        BigInt   @id @default(autoincrement())
-  orderId   String   @map("order_id") @db.Uuid
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  field     String   @default("status") // status | confirmation_status | payment_status | fulfillment_status
-  fromValue String?  @map("from_value")
-  toValue   String   @map("to_value")
-  actorId   String?  @map("actor_id") @db.Uuid
-  actor     User?    @relation(fields: [actorId], references: [id])
-  source    String   @default("admin") // admin | system | carrier_webhook | customer | job
-  comment   String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id                BigInt           @id @default(autoincrement())
+  orderId           String           @map("order_id") @db.Uuid
+  order             Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  field             String           @default("status") // status | confirmation_status | payment_status | fulfillment_status
+  fromValue         String?          @map("from_value")
+  toValue           String           @map("to_value")
+  actorId           String?          @map("actor_id") @db.Uuid
+  actor             User?            @relation(fields: [actorId], references: [id])
+  /// Who acted: staff | customer | system | carrier (CHECK, migration 0022).
+  source            String           @default("staff")
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: Restrict)
+  reasonCode        String?          @map("reason_code")
+  comment           String?
+  metadata          Json?
+  requestId         String?          @map("request_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
 
   @@index([orderId, createdAt])
   @@index([actorId])
+  @@index([customerAccountId])
   @@map("order_status_history")
+}
+
+/// Order tracking lookups (number + phone), hashed: the brute-force guard
+/// shared by every API instance. Purged after 7 days.
+model OrderLookupAttempt {
+  id              BigInt   @id @default(autoincrement())
+  orderNumberHash String   @map("order_number_hash")
+  ipHash          String?  @map("ip_hash")
+  success         Boolean
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([orderNumberHash, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("order_lookup_attempts")
 }
 
 model OrderNote {
@@ -1386,6 +1439,7 @@ model DeliveryProvider {
   stopDesks        StopDesk[]
   payouts          Payout[]
   webhookEvents    WebhookEvent[]
+  orders           Order[]
 
   @@map("delivery_providers")
 }
@@ -1406,6 +1460,7 @@ model DeliveryProviderAccount {
 
   shipments Shipment[]
   rates     ShippingRate[]
+  orders    Order[]
 
   @@index([providerId, isActive])
   @@index([credentialId])

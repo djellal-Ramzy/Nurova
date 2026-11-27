@@ -192,7 +192,8 @@ Data via importer (§10), not SQL.
   `+ confirmation_method` (`staff_call | phone_code | whatsapp | auto_policy`),
   `+ phone_verified_at timestamptz NULL`, `+ shipped_at`, `+ returned_at`.
 - **Privacy**: `+ ip_hash text NULL` (HMAC-SHA256 of the IP, key
-  `PRIVACY_HASH_KEY`, IPv6 reduced to /64 first). `ip_address` is no longer
+  `PRIVACY_HASH_KEY`, IPv6 reduced to /64 first). The key is optional:
+  without it no IP-derived value is stored at all. `ip_address` is no longer
   written (column kept; there is no data in it to migrate). `user_agent`
   truncated to 256 chars; both nulled by the retention job.
 - **Shipping snapshot**: `+ shipping_provider_id uuid NULL` (FK
@@ -201,14 +202,22 @@ Data via importer (§10), not SQL.
   (`{providerCode, providerName, mode, fee, carrierCost, weightGrams,
   weightSource, rateId, rateSource, rateSyncedAt, quotedAt}`). `shipping_fee`
   (existing) stays the charged amount; nothing recomputes it later.
-- queue index partial `(confirmation_status, callback_at) WHERE status = 'awaiting_confirmation'`.
+- No new queue index: the existing `(confirmation_status, callback_at)` and
+  `(status, created_at)` indexes serve the call queue and the expiry job.
 
 `order_items`: `+ weight_is_default bool DEFAULT false` (snapshot of whether
 the store default weight was used).
 
-`order_status_history` (append-only stays): `+ actor_type`
-(`staff | customer | system | carrier`), `+ customer_account_id`,
-`+ reason_code`, `+ metadata jsonb`, `+ request_id`.
+`order_status_history` (append-only stays): the existing `source` column
+records who acted (`staff | customer | system | carrier`, CHECK; no
+duplicate `actor_type` column), `+ customer_account_id`, `+ reason_code`,
+`+ metadata jsonb`, `+ request_id`; `field` gets a CHECK.
+
+Implemented in migrations `0021_return_inventory_locations` (DAMAGED,
+RETURNS_QC) and `0022_order_lifecycle`. Each transition returns the
+`events` of its rules (`order.confirmed`, `shipment.shipped`…); sending
+them (customer messages, marketing) is wired by the notification task (C4),
+so nothing is queued before a consumer exists.
 
 `verification_attempts`: no change — it already records channel, outcome,
 attempt number, duration, callback time, changes and a note per call.

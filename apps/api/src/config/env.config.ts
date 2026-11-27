@@ -256,6 +256,16 @@ class EnvironmentVariables {
   @IsString()
   INTEGRATIONS_ENCRYPTION_KEYS?: string;
 
+  /**
+   * Key of the one-way hashes kept for fraud checks (customer IP on orders).
+   * Unset: no IP-derived value is stored at all. Changing it makes old and
+   * new hashes incomparable (they expire after privacy.ipHashRetentionDays).
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(MIN_SECRET_LENGTH)
+  PRIVACY_HASH_KEY?: string;
+
   /** Version in INTEGRATIONS_ENCRYPTION_KEYS used for new encryptions. */
   @IsOptional()
   @IsString()

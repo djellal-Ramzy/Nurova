@@ -11,6 +11,7 @@ import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ABANDONED_ATTEMPT_MS } from '../auth/login-attempts.service.js';
 import { MediaCleanupService } from '../media/media-cleanup.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 
 export type PurgeResult = {
   sessions: number;
@@ -21,11 +22,14 @@ export type PurgeResult = {
   accountTokens: number;
   sentEmails: number;
   doneOutboxMessages: number;
+  ipHashesCleared: number;
+  userAgentsCleared: number;
+  lookupAttempts: number;
 };
 
 type Writer = Pick<
   Prisma.TransactionClient,
-  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage'
+  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage' | 'order' | 'orderLookupAttempt'
 >;
 
 /** Same lock name on every instance: only one of them purges per round. */
@@ -42,6 +46,8 @@ const SPENT_TOKEN_DAYS = 1;
 const SENT_EMAIL_DAYS = 30;
 /** Finished background tasks; pending and dead ones stay until handled. */
 const DONE_OUTBOX_DAYS = 14;
+/** Order tracking lookups only feed the brute-force limits (one hour windows). */
+const LOOKUP_ATTEMPT_DAYS = 7;
 
 /**
  * Deletes rows that no longer serve any purpose:
@@ -49,7 +55,9 @@ const DONE_OUTBOX_DAYS = 14;
  *   audit log keeps the sign-in history);
  * - sign-in attempts older than AUTH_ATTEMPT_RETENTION_DAYS (at least the
  *   90-day "known client" window, or owners would lose that protection).
- * - outbox messages done more than DONE_OUTBOX_DAYS ago;
+ * - outbox messages done more than DONE_OUTBOX_DAYS ago; order IP hashes and
+ *   user agents past their retention (Admin Settings, privacy); tracking
+ *   lookup attempts older than LOOKUP_ATTEMPT_DAYS;
  * - customer accounts never verified within UNVERIFIED_ACCOUNT_DAYS (their
  *   address becomes free again), ended customer sessions, account tokens
  *   used or expired more than a day ago, sent or dead e-mail rows older than
@@ -68,6 +76,7 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<ValidatedEnvironment, true>,
     private readonly mediaCleanup: MediaCleanupService,
+    private readonly settings: SettingsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -112,7 +121,26 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
     const outbox = await writer.outboxMessage.deleteMany({
       where: { status: 'done', processedAt: { lt: new Date(now.getTime() - DONE_OUTBOX_DAYS * MS_PER_DAY) } },
     });
-    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count };
+    const privacy = await this.purgeOrderClientData(writer, now);
+    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count, ...privacy };
+  }
+
+  /** Client data kept on orders for fraud checks expires as configured in Admin Settings (privacy). */
+  private async purgeOrderClientData(writer: Writer, now: Date): Promise<Pick<PurgeResult, 'ipHashesCleared' | 'userAgentsCleared' | 'lookupAttempts'>> {
+    const privacy = await this.settings.get('privacy');
+    const daysBefore = (days: number) => new Date(now.getTime() - days * MS_PER_DAY);
+    const ipCutoff = daysBefore(privacy.ipHashRetentionDays);
+    // ip_address is no longer written; any legacy value goes with the hash.
+    const ipHashes = await writer.order.updateMany({
+      where: { createdAt: { lt: ipCutoff }, OR: [{ ipHash: { not: null } }, { ipAddress: { not: null } }] },
+      data: { ipHash: null, ipAddress: null },
+    });
+    const userAgents = await writer.order.updateMany({
+      where: { createdAt: { lt: daysBefore(privacy.userAgentRetentionDays) }, userAgent: { not: null } },
+      data: { userAgent: null },
+    });
+    const lookups = await writer.orderLookupAttempt.deleteMany({ where: { createdAt: { lt: daysBefore(LOOKUP_ATTEMPT_DAYS) } } });
+    return { ipHashesCleared: ipHashes.count, userAgentsCleared: userAgents.count, lookupAttempts: lookups.count };
   }
 
   private async purgeCustomers(
