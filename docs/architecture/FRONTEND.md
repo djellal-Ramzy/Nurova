@@ -89,18 +89,13 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 
 Nothing below is simulated in the UI. Each needs an API module first.
 
-1. **Public catalogue.** `GET /api/products` requires a staff token and answers
-   500: `ProductsService` selects `name`, `slug`, `description` on `Product`,
-   which the schema keeps on `ProductTranslation` (per locale). A public,
-   localized catalogue endpoint (list, filters, product by slug, variants,
-   media, stock availability) is needed for shop, category, search and product pages.
-2. **Guest cart.** `carts` / `cart_items` exist; no endpoints, and no defined
-   guest ownership mechanism (cart token).
-3. **Guest checkout.** No endpoint to create an order, list delivery options
+The public catalogue and the cart now exist (CATALOG.md).
+
+1. **Guest checkout.** No endpoint to create an order, list delivery options
    for a wilaya/commune, or list payment methods.
-4. **Order tracking.** No lookup endpoint or verification rule (for example
+2. **Order tracking.** No lookup endpoint or verification rule (for example
    order reference + phone).
-5. **Back-office modules.** Products, categories, inventory, orders,
+3. **Back-office modules.** Orders,
    customers, delivery, payments, discounts, marketing, reviews, content,
    reports, notifications, settings and the audit log have tables and
    reserved permissions but no controllers.
