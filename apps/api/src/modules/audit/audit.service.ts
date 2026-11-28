@@ -53,6 +53,7 @@ export const AUDIT_ACTIONS = [
   'shipping.mapping_changed',
   'shipping.rate_changed',
   'shipping.rule_changed',
+  'shipping.file_imported',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -109,6 +110,7 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'shipping.mapping_changed': 'success',
   'shipping.rate_changed': 'success',
   'shipping.rule_changed': 'success',
+  'shipping.file_imported': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';

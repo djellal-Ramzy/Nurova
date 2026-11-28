@@ -247,3 +247,33 @@ export type CreateShippingRuleRequest = {
 };
 
 export type UpdateShippingRuleRequest = Partial<Omit<CreateShippingRuleRequest, 'providerId'>> & { isActive?: boolean };
+
+// ---------------------------------------------------------------------
+// Coverage and rate file import (NUVORA CSV templates)
+// ---------------------------------------------------------------------
+
+export const SHIPPING_IMPORT_KINDS = ['coverage', 'rates'] as const;
+export type ShippingImportKind = (typeof SHIPPING_IMPORT_KINDS)[number];
+
+export type ShippingImportRequest = {
+  kind: ShippingImportKind;
+  fileName: string;
+  /** The CSV text (UTF-8). */
+  content: string;
+  /** true: check only, nothing is saved. */
+  dryRun: boolean;
+};
+
+export type ShippingImportError = { line: number; field: string | null; message: string };
+
+export type ShippingImportResult = {
+  kind: ShippingImportKind;
+  dryRun: boolean;
+  /** Saved: only when not a dry run and the whole file is valid (all or nothing). */
+  applied: boolean;
+  rowCount: number;
+  /** At most the first 200 problems, each with its line in the file. */
+  errors: ShippingImportError[];
+  counts: { saved: number; keptOther: number; deactivated: number } | null;
+  runId: string | null;
+};

@@ -15,4 +15,7 @@ export { RateSyncService, SYNC_RATES_TOPIC, type RateSyncCounts } from './rates/
 export { isRateFresh, ShippingRatesService, type RateQuery } from './rates/shipping-rates.service.js';
 export { ShippingRulesService } from './rates/shipping-rules.service.js';
 export { SyncRunsService } from './sync/sync-runs.service.js';
+export { parseCsv, type CsvTable } from './imports/csv.js';
+export { TEMPLATES, validateCoverage, validateRates } from './imports/import-templates.js';
+export { ShippingImportsService } from './imports/shipping-imports.service.js';
 export { ShippingModule } from './shipping.module.js';
