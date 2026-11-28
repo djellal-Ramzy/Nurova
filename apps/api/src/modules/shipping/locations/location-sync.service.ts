@@ -1,11 +1,11 @@
 import { ConflictException, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@nuvora/database';
+import type { Prisma } from '@nuvora/database';
 import type { ValidatedEnvironment } from '../../../config/env.config.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { AuditService, type AuditActor } from '../../audit/audit.service.js';
+import type { AuditActor } from '../../audit/audit.service.js';
 import { OutboxHandler, type OutboxMessage, type OutboxMessageHandler } from '../../outbox/outbox-handler.js';
-import { OutboxService } from '../../outbox/outbox.service.js';
+import { SyncRunsService } from '../sync/sync-runs.service.js';
 import { ConnectionContextFactory, type ConnectionRow } from '../connections/connection-context.factory.js';
 import type { ProviderLocations } from '../core/provider-adapter.js';
 import { ProviderRegistry } from '../core/provider-registry.js';
@@ -16,14 +16,10 @@ type Tx = Prisma.TransactionClient;
 export const SYNC_LOCATIONS_TOPIC = 'shipping.sync_locations';
 
 const MS_PER_MINUTE = 60_000;
-const MS_PER_HOUR = 3_600_000;
 /** A connection with a location API is refreshed this often. */
 const RESYNC_AFTER_HOURS = 24;
-/** A run still "running" after this long belongs to a crashed worker. */
-const STALE_RUN_MINUTES = 30;
 const APPLY_TIMEOUT_MS = 120_000;
 const MAX_UNMATCHED_SAMPLES = 20;
-const MAX_ERROR_LENGTH = 500;
 const DEFAULT_PROVIDER_ERROR = 'The provider could not be reached';
 
 export type SyncCounts = {
@@ -62,8 +58,7 @@ export class LocationSyncService implements OutboxMessageHandler, OnApplicationB
     private readonly prisma: PrismaService,
     private readonly contexts: ConnectionContextFactory,
     private readonly registry: ProviderRegistry,
-    private readonly outbox: OutboxService,
-    private readonly audit: AuditService,
+    private readonly runs: SyncRunsService,
     private readonly config: ConfigService<ValidatedEnvironment, true>,
   ) {}
 
@@ -80,37 +75,23 @@ export class LocationSyncService implements OutboxMessageHandler, OnApplicationB
 
   /** Records a run and queues it; the outbox worker does the provider call. */
   async start(connectionId: string, trigger: 'manual' | 'schedule', actor: AuditActor | null): Promise<{ runId: string }> {
-    const connection = await this.contexts.load(connectionId);
-    this.assertSyncable(connection);
-    const runId = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`nuvora:sync:locations:${connectionId}`}))`;
-      const running = await tx.shippingSyncRun.findFirst({
-        where: { accountId: connectionId, kind: 'locations', status: 'running', startedAt: { gt: new Date(Date.now() - STALE_RUN_MINUTES * MS_PER_MINUTE) } },
-        select: { id: true },
-      });
-      if (running) throw new ConflictException({ message: 'A synchronisation is already running', code: 'sync_running' });
-      const run = await tx.shippingSyncRun.create({ data: { accountId: connectionId, kind: 'locations', trigger }, select: { id: true } });
-      await this.outbox.enqueue(tx, { topic: SYNC_LOCATIONS_TOPIC, aggregateType: 'shipping_connection', aggregateId: connectionId, payload: { runId: String(run.id) }, dedupKey: `sync-locations:${run.id}`, maxAttempts: 1 });
-      if (actor) await this.audit.record({ ...actor, action: 'shipping.sync_started', entityType: 'shipping_connection', entityId: connectionId, after: { kind: 'locations', runId: String(run.id) } }, tx);
-      return String(run.id);
-    });
-    return { runId };
+    this.assertSyncable(await this.contexts.load(connectionId));
+    return this.runs.start({ connectionId, kind: 'locations', trigger, topic: SYNC_LOCATIONS_TOPIC, actor });
   }
 
   /** Outbox handler: one run, recorded as succeeded or failed (a failure is data, not a retry). */
   async handle(message: OutboxMessage): Promise<void> {
-    const runId = BigInt((message.payload as { runId: string }).runId);
-    const run = await this.prisma.shippingSyncRun.findUnique({ where: { id: runId } });
-    if (run?.status !== 'running') return;
+    const run = await this.runs.pending(message);
+    if (!run) return;
     const fetched = await this.fetch(run.accountId);
-    if (!fetched.ok) return this.finish(runId, 'failed', null, fetched.error);
+    if (!fetched.ok) return this.runs.finish(run.id, 'failed', null, fetched.error);
     try {
-      const counts = await this.prisma.$transaction((tx) => this.apply(tx, fetched.connection, runId, fetched.value), { timeout: APPLY_TIMEOUT_MS });
-      await this.finish(runId, 'succeeded', counts, null);
+      const counts = await this.prisma.$transaction((tx) => this.apply(tx, fetched.connection, run.id, fetched.value), { timeout: APPLY_TIMEOUT_MS });
+      await this.runs.finish(run.id, 'succeeded', counts, null);
       if (counts.unmatched > 0) await this.alertUnmatched(fetched.connection, counts);
     } catch (error: unknown) {
-      this.logger.error(`Location sync ${runId} failed while saving`, error instanceof Error ? error.stack : String(error));
-      await this.finish(runId, 'failed', null, 'The synchronised data could not be saved; nothing was changed');
+      this.logger.error(`Location sync ${run.id} failed while saving`, error instanceof Error ? error.stack : String(error));
+      await this.runs.finish(run.id, 'failed', null, 'The synchronised data could not be saved; nothing was changed');
     }
   }
 
@@ -119,9 +100,11 @@ export class LocationSyncService implements OutboxMessageHandler, OnApplicationB
     const connections = await this.prisma.deliveryProviderAccount.findMany({ where: { connectionMode: 'api', status: 'connected' }, include: { provider: true } });
     const due = await Promise.all(
       connections.map(async (connection) => {
-        if (!this.supportsLocations(connection)) return false;
-        const recent = await this.prisma.shippingSyncRun.findFirst({ where: { accountId: connection.id, kind: 'locations', startedAt: { gt: new Date(now.getTime() - RESYNC_AFTER_HOURS * MS_PER_HOUR) } }, select: { id: true } });
-        return recent ? false : this.start(connection.id, 'schedule', null).then(() => true, () => false);
+        if (!this.supportsLocations(connection) || !(await this.runs.isDue(connection.id, 'locations', RESYNC_AFTER_HOURS, now))) return false;
+        return this.start(connection.id, 'schedule', null).then(
+          () => true,
+          () => false,
+        );
       }),
     );
     return due.filter(Boolean).length;
@@ -235,13 +218,6 @@ export class LocationSyncService implements OutboxMessageHandler, OnApplicationB
       data: { isActive: false },
     });
     return { stopDesks: placed.length, stopDesksSkipped: desks.length - placed.length, deactivatedStopDesks: deactivated.count };
-  }
-
-  private async finish(runId: bigint, status: 'succeeded' | 'failed', counts: SyncCounts | null, error: string | null): Promise<void> {
-    await this.prisma.shippingSyncRun.update({
-      where: { id: runId },
-      data: { status, finishedAt: new Date(), counts: counts ? (counts as unknown as Prisma.InputJsonValue) : Prisma.DbNull, error: error?.slice(0, MAX_ERROR_LENGTH) ?? null },
-    });
   }
 
   private async alertUnmatched(connection: ConnectionRow, counts: SyncCounts): Promise<void> {

@@ -105,10 +105,13 @@ export type ProviderStopDesk = {
 
 export type ProviderLocations = { readonly locations: readonly ProviderLocation[]; readonly stopDesks: readonly ProviderStopDesk[] };
 
-export type RateRequest = { readonly fromWilayaCode: string | null; readonly toWilayaCode: string; readonly toCommuneCode: string | null; readonly weightGrams: number };
+/** toWilayaCode null: every destination the provider serves (a full grid); adapters that only quote one destination at a time loop as their docs require. */
+export type RateRequest = { readonly fromWilayaCode: string | null; readonly toWilayaCode: string | null; readonly toCommuneCode: string | null; readonly weightGrams: number };
 
 export type ProviderRate = {
   readonly externalWilayaCode: string;
+  /** The official wilaya code, when the provider documents that it gives one. */
+  readonly officialWilayaCode: number | null;
   readonly deliveryMode: DeliveryMode;
   readonly maxWeightGrams: number | null;
   /** What the merchant pays the provider, decimal string. */

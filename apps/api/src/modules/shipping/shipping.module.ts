@@ -8,6 +8,11 @@ import { ProviderRegistry } from './core/provider-registry.js';
 import { LocationMappingsService } from './locations/location-mappings.service.js';
 import { LocationSyncService } from './locations/location-sync.service.js';
 import { ShippingLocationsController } from './locations/locations.controller.js';
+import { RateSyncService } from './rates/rate-sync.service.js';
+import { ShippingRatesController } from './rates/rates.controller.js';
+import { ShippingRatesService } from './rates/shipping-rates.service.js';
+import { ShippingRulesService } from './rates/shipping-rules.service.js';
+import { SyncRunsService } from './sync/sync-runs.service.js';
 
 /**
  * Provider-independent shipping. Global: Orders and Checkout reach shipping
@@ -15,8 +20,8 @@ import { ShippingLocationsController } from './locations/locations.controller.js
  */
 @Global()
 @Module({
-  controllers: [ShippingConnectionsController, ShippingLocationsController],
-  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService],
-  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService],
+  controllers: [ShippingConnectionsController, ShippingLocationsController, ShippingRatesController],
+  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService],
+  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService],
 })
 export class ShippingModule {}

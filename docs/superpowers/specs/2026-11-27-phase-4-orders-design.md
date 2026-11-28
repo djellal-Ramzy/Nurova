@@ -536,7 +536,13 @@ Rules:
   confirm; stop desks upserted.
 - **Rate sync** (`getRates` when supported) per the merchant's account,
   destination, weight band and method → `shipping_rates` (`api_sync`,
-  `synced_at`, `stale_after`).
+  `synced_at`, `stale_after`). A rate's wilaya comes from its official code
+  or the connection's confirmed wilaya mapping, never by guess. The customer
+  fee of a synchronised rate is the provider's price (no markup setting
+  yet); a rate typed by hand for the same scope wins over the provider's.
+  Freshness is checked when rates are read, against the *current*
+  `rateMaxAgeHours` (`stale_after` is informative), so changing the setting
+  applies at once.
 - **Last valid data survives failures**: a sync reads everything from the
   provider first, validates it, then replaces that connection's rows of that
   source in **one transaction**. Any error → run `failed` (or `partial` for

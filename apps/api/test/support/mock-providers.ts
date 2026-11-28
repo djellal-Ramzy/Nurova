@@ -97,7 +97,7 @@ export class MockFullProvider extends BaseProviderAdapter {
   }
 
   override async getRates(): Promise<ProviderResult<readonly ProviderRate[]>> {
-    return ok([{ externalWilayaCode: 'W16', deliveryMode: 'home', maxWeightGrams: null, carrierCost: '400.00', returnCost: '200.00' }]);
+    return ok([{ externalWilayaCode: 'W16', officialWilayaCode: ALGIERS_CODE, deliveryMode: 'home', maxWeightGrams: null, carrierCost: '400.00', returnCost: '200.00' }]);
   }
 
   override async createShipment(_ctx: ProviderContext, request: CreateShipmentRequest): Promise<ProviderResult<CreatedShipment>> {

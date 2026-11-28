@@ -11,4 +11,8 @@ export { ShippingConnectionsService, type ConnectionActor } from './connections/
 export { buildReference, matchLocation, normalizePlaceName, type LocationMatch, type LocationReference } from './locations/location-matcher.js';
 export { LocationMappingsService } from './locations/location-mappings.service.js';
 export { LocationSyncService, SYNC_LOCATIONS_TOPIC, type SyncCounts } from './locations/location-sync.service.js';
+export { RateSyncService, SYNC_RATES_TOPIC, type RateSyncCounts } from './rates/rate-sync.service.js';
+export { isRateFresh, ShippingRatesService, type RateQuery } from './rates/shipping-rates.service.js';
+export { ShippingRulesService } from './rates/shipping-rules.service.js';
+export { SyncRunsService } from './sync/sync-runs.service.js';
 export { ShippingModule } from './shipping.module.js';

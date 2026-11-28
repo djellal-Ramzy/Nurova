@@ -183,3 +183,67 @@ export type SyncRunsResponse = {
   lastSucceeded: Record<SyncRunKind, SyncRunView | null>;
   runs: SyncRunView[];
 };
+
+// ---------------------------------------------------------------------
+// Rates and routing rules
+// ---------------------------------------------------------------------
+
+export const RATE_SOURCES = ['api_sync', 'provider_file', 'manual'] as const;
+export type RateSource = (typeof RATE_SOURCES)[number];
+
+export type ShippingRateView = {
+  id: string;
+  wilaya: { id: number; nameFr: string; nameAr: string };
+  deliveryMode: DeliveryMode;
+  /** Upper bound of the weight band; null = the default band. */
+  maxWeightGrams: number | null;
+  /** Charged to the customer. */
+  customerFee: string;
+  /** Paid to the provider. */
+  carrierCost: string;
+  returnCost: string | null;
+  extraPerKg: string | null;
+  source: RateSource;
+  isActive: boolean;
+  syncedAt: string | null;
+  /** Provider-synchronised rates only: false once older than the freshness setting (hidden from checkout). */
+  fresh: boolean;
+};
+
+export type CreateShippingRateRequest = {
+  wilayaId: number;
+  deliveryMode: DeliveryMode;
+  maxWeightGrams?: number | null;
+  customerFee: string;
+  carrierCost: string;
+  returnCost?: string | null;
+  extraPerKg?: string | null;
+};
+
+export type UpdateShippingRateRequest = Partial<Omit<CreateShippingRateRequest, 'wilayaId' | 'deliveryMode' | 'maxWeightGrams'>> & { isActive?: boolean };
+
+/** Which provider serves a destination first (lower priority first); a null field matches everything. */
+export type ShippingRuleView = {
+  id: string;
+  provider: { id: string; code: string; name: string };
+  wilayaId: number | null;
+  deliveryMode: DeliveryMode | null;
+  minWeightGrams: number | null;
+  maxWeightGrams: number | null;
+  priority: number;
+  /** Order subtotal from which delivery is free for the customer. */
+  freeShippingMin: string | null;
+  isActive: boolean;
+};
+
+export type CreateShippingRuleRequest = {
+  providerId: string;
+  wilayaId?: number | null;
+  deliveryMode?: DeliveryMode | null;
+  minWeightGrams?: number | null;
+  maxWeightGrams?: number | null;
+  priority?: number;
+  freeShippingMin?: string | null;
+};
+
+export type UpdateShippingRuleRequest = Partial<Omit<CreateShippingRuleRequest, 'providerId'>> & { isActive?: boolean };
