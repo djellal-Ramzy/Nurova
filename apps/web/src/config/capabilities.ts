@@ -21,8 +21,8 @@ export const STOREFRONT_FEATURES = {
   cart: true,
   /** Checkout API (/api/checkout: delivery options, quote, place order), cash on delivery. */
   checkout: true,
-  /** Needs an order lookup endpoint with its verification mechanism. */
-  orderTracking: false,
+  /** Order lookup by number and phone (/api/track, rate-limited), guest order page by cookie token. */
+  orderTracking: true,
 } as const satisfies Record<string, boolean>;
 
 export type StorefrontFeature = keyof typeof STOREFRONT_FEATURES;

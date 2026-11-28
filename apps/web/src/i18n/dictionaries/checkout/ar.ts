@@ -79,6 +79,7 @@ export const checkoutAr = {
     verifyPhone: 'سنرسل لك رمزًا لتأكيد رقم هاتفك.',
     duplicate: 'لقد سجّلت هذا الطلب قبل دقائق: ها هو.',
     cod: 'تدفع نقدًا عند الاستلام.',
+    viewOrder: 'عرض طلبي',
     continue: 'متابعة التسوق',
   },
 } satisfies CheckoutCopy;

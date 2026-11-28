@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { listOrders } from '@/features/customer-auth/api';
 import { FormMessage } from '@/features/customer-auth/components/customer-auth-shell';
+import { localizePath } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { formatDate } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
@@ -53,7 +55,11 @@ export const OrdersPanel = (): ReactNode => {
               <TableBody>
                 {items.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell dir="ltr" className="text-start font-medium">{order.orderNumber}</TableCell>
+                    <TableCell dir="ltr" className="text-start font-medium">
+                      <Link href={localizePath(locale, `/account/orders/${encodeURIComponent(order.orderNumber)}`)} className="text-primary underline-offset-4 hover:underline">
+                        {order.orderNumber}
+                      </Link>
+                    </TableCell>
                     <TableCell>{formatDate(locale, order.createdAt)}</TableCell>
                     <TableCell>{statusLabel(order.status, copy.statuses)}</TableCell>
                     <TableCell className="text-end tabular-nums">{formatOrderTotal(locale, order.total)}</TableCell>

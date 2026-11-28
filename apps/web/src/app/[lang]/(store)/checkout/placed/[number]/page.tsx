@@ -49,7 +49,10 @@ const OrderPlaced = async ({ params, searchParams }: PlacedParams): Promise<Reac
       </div>
       <p className="text-pretty">{nextStepText}</p>
       <p className="text-sm text-muted-foreground">{copy.cod}</p>
-      <Link href={localizePath(locale, '/shop')} className={buttonVariants({ size: 'lg' })}>{copy.continue}</Link>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link href={localizePath(locale, `/orders/${number}`)} className={buttonVariants({ size: 'lg', variant: 'outline' })}>{copy.viewOrder}</Link>
+        <Link href={localizePath(locale, '/shop')} className={buttonVariants({ size: 'lg' })}>{copy.continue}</Link>
+      </div>
     </div>
   );
 };

@@ -2,6 +2,7 @@ import { cartFr, productFr, shopFr } from './storefront/fr';
 import { catalogFr } from './catalog/fr';
 import { shippingFr } from './shipping/fr';
 import { checkoutFr } from './checkout/fr';
+import { orderPageFr } from './order-page/fr';
 import type { Dictionary } from './en';
 
 export const fr = {
@@ -9,6 +10,7 @@ export const fr = {
   product: productFr,
   cart: cartFr,
   checkout: checkoutFr,
+  orderPage: orderPageFr,
   meta: {
     title: 'Nuvora — Une boutique choisie avec soin, des prix en dinars',
     description:

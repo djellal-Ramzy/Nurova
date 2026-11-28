@@ -77,6 +77,7 @@ export const checkoutEn = {
     verifyPhone: 'We will send you a code to confirm your phone number.',
     duplicate: 'You already placed this order a few minutes ago: here it is.',
     cod: 'You pay in cash when you receive it.',
+    viewOrder: 'View my order',
     continue: 'Continue shopping',
   },
 };

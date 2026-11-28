@@ -79,6 +79,7 @@ export const checkoutFr = {
     verifyPhone: 'Nous allons vous envoyer un code pour confirmer votre numéro.',
     duplicate: 'Vous avez déjà passé cette commande il y a quelques minutes : la voici.',
     cod: 'Vous payez en espèces à la réception.',
+    viewOrder: 'Voir ma commande',
     continue: 'Continuer vos achats',
   },
 } satisfies CheckoutCopy;
