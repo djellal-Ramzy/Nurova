@@ -338,7 +338,7 @@ export class OrderCreationService {
           try {
             await this.inventory.reserve(line.variantId, line.quantity, { orderId }, tx);
           } catch (error: unknown) {
-            if (isCode(error, 'insufficient_stock')) throw new ConflictException({ message: 'An item just sold out', code: 'out_of_stock' });
+            if (isCode(error, 'insufficient_stock')) throw new ConflictException({ message: 'An item just sold out', code: 'out_of_stock', variantId: line.variantId });
             throw error;
           }
         }),

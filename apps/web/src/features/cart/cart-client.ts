@@ -15,7 +15,7 @@ const currentCsrf = (): string | null => (typeof document === 'undefined' ? null
  * Cart calls carry the cart cookie; a signed-in customer's calls also carry
  * their access token, so the account cart is used.
  */
-const cartRequest = <T>(path: string, options: RequestOptions): Promise<T> => {
+export const cartRequest = <T>(path: string, options: RequestOptions): Promise<T> => {
   const request = { ...options, withCredentials: true };
   return customerSessionStore.getSnapshot().status === 'authenticated' ? customerAuthorizedRequest<T>(path, request) : httpRequest<T>(path, request);
 };
@@ -23,11 +23,17 @@ const cartRequest = <T>(path: string, options: RequestOptions): Promise<T> => {
 /** The cart as it is now (also hands the browser its CSRF token). */
 export const getCart = (locale: ContentLocale): Promise<CartView> => cartRequest('/cart', { query: { locale } });
 
-/** Changes need the CSRF header: a first visit fetches the cart once to receive the token. */
-const change = async <T>(path: string, options: RequestOptions, locale: ContentLocale): Promise<T> => {
+/** The cart CSRF header; a first visit fetches the cart once to receive the token. Checkout sends it too. */
+export const cartCsrfHeaders = async (locale: ContentLocale): Promise<Record<string, string>> => {
   if (!currentCsrf()) await getCart(locale);
   const token = currentCsrf();
-  return cartRequest<T>(path, { ...options, query: { locale }, headers: { ...(options.headers ?? {}), ...(token ? { [AUTH_CSRF_HEADER]: token } : {}) } });
+  return token ? { [AUTH_CSRF_HEADER]: token } : {};
+};
+
+/** Changes need the CSRF header. */
+const change = async <T>(path: string, options: RequestOptions, locale: ContentLocale): Promise<T> => {
+  const csrf = await cartCsrfHeaders(locale);
+  return cartRequest<T>(path, { ...options, query: { locale }, headers: { ...(options.headers ?? {}), ...csrf } });
 };
 
 export const addToCart = (line: { variantId: string; quantity: number }, locale: ContentLocale): Promise<CartView> =>

@@ -19,8 +19,8 @@ export const STOREFRONT_FEATURES = {
   search: true,
   /** The cart API exists (/api/cart: cookie cart, account cart, claim). */
   cart: true,
-  /** Needs checkout, shipping-rate and payment-method endpoints. */
-  checkout: false,
+  /** Checkout API (/api/checkout: delivery options, quote, place order), cash on delivery. */
+  checkout: true,
   /** Needs an order lookup endpoint with its verification mechanism. */
   orderTracking: false,
 } as const satisfies Record<string, boolean>;

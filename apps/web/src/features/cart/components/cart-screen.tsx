@@ -91,7 +91,11 @@ export const CartScreen = (): ReactNode => {
         </div>
         <p className="text-sm text-muted-foreground tabular-nums">{fill(copy.items, { count: formatNumber(locale, cart.itemCount) })}</p>
         {cart.hasIssues ? <p role="alert" className="text-sm text-destructive">{copy.fixIssues}</p> : null}
-        <Button size="lg" disabled={!ready || !STOREFRONT_FEATURES.checkout}>{copy.checkout}</Button>
+        {ready && STOREFRONT_FEATURES.checkout ? (
+          <Link href={localizePath(locale, '/checkout')} className={buttonVariants({ size: 'lg' })}>{copy.checkout}</Link>
+        ) : (
+          <Button size="lg" disabled>{copy.checkout}</Button>
+        )}
         {STOREFRONT_FEATURES.checkout ? null : <p className="text-xs text-muted-foreground">{copy.checkoutSoon}</p>}
         <p className="text-xs text-muted-foreground">{copy.lead}</p>
       </aside>

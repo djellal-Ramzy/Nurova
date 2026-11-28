@@ -8,8 +8,10 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { STOREFRONT_FEATURES } from '@/config/capabilities';
 import { addToCart } from '@/features/cart/cart-client';
 import { setCart } from '@/features/cart/cart-store';
+import { buyNowPath } from '@/features/checkout/model';
 import { localizePath } from '@/i18n/config';
 import { fill, formatNumber, formatPrice } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
@@ -57,6 +59,12 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
     }
   };
 
+  /** Straight to checkout with this variant and quantity; the cart is left as it is. */
+  const buyNow = (): void => {
+    if (!variant) return;
+    router.push(localizePath(locale, buyNowPath({ productSlug: product.canonicalSlug, variantId: variant.id, quantity })));
+  };
+
   const price = variant ? Number(variant.price) : null;
   const compareAt = variant?.compareAtPrice ? Number(variant.compareAtPrice) : null;
   const discount = price !== null && compareAt !== null && compareAt > price ? Math.round(((compareAt - price) / compareAt) * PERCENT) : null;
@@ -76,6 +84,13 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
       {adding ? copy.adding : idleLabel}
     </Button>
   );
+
+  const buyNowButton = (className?: string): ReactNode =>
+    STOREFRONT_FEATURES.checkout && canBuy ? (
+      <Button type="button" size="lg" variant="secondary" className={className} disabled={adding} onClick={buyNow}>
+        {t.checkout.buyNow}
+      </Button>
+    ) : null;
 
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
@@ -151,6 +166,7 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
           </div>
           {addButton('flex-1')}
         </div>
+        {buyNowButton('w-full')}
       </div>
 
       {/* On phones the purchase stays at hand while reading the page. */}
@@ -159,6 +175,7 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
           <span className="block truncate text-sm" lang={product.contentLocale} dir={contentDir}>{product.title}</span>
           <span className="font-semibold tabular-nums">{price === null ? '—' : formatPrice(locale, price)}</span>
         </span>
+        {buyNowButton()}
         {addButton()}
       </div>
     </div>
