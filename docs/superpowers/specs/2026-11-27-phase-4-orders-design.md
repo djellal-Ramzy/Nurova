@@ -53,6 +53,11 @@ service, controller or route uses them yet**.
    admin API; everything "configurable" in this phase goes through it.
 4. **Generic outbox worker** — only e-mail has one.
 5. **Shared pricing** — cart and checkout must price identically (tiers, weight, fees).
+   Implemented in `modules/pricing` (B1): a product's tier is reached by its
+   units summed over all its lines; a tier never raises a price (lower of
+   variant price and best active tier); unit weight = variant, else product,
+   else `shipping.defaultParcelWeightGrams` (flagged); free shipping is judged
+   on the tier-priced subtotal.
 6. **Providers** — no carrier, aggregator, SMS or WhatsApp provider has been
    reviewed. The Yalidine docs are behind a sign-in I could not pass; nothing
    provider-specific is designed. Each real adapter waits for its official

@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
+import { PricingService } from '../pricing/pricing.service.js';
 import { pick, pickRow } from '../catalog-public/localize.js';
 
 const PRICE_DECIMALS = 2;
@@ -20,6 +21,7 @@ const LINE_INCLUDE = {
         include: {
           translations: { select: { locale: true, title: true, slug: true } },
           media: { where: { kind: 'image' }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], take: 1 },
+          quantityTiers: { select: { minQty: true, unitPrice: true, label: true, isActive: true } },
         },
       },
     },
@@ -51,6 +53,7 @@ export class CartViewService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly storage: MediaStorage,
+    private readonly pricing: PricingService,
   ) {}
 
   async view(cartId: string | null, locale: ContentLocaleKey): Promise<CartView> {
@@ -58,13 +61,19 @@ export class CartViewService {
     const rows = await this.prisma.cartItem.findMany({ where: { cartId }, include: LINE_INCLUDE, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
     const levels = await this.inventory.levels(rows.map((row) => row.variantId));
     const now = new Date();
-    const lines = rows.flatMap((row) => this.line(row, levels.get(row.variantId)?.available ?? 0, locale, now));
-    const buyable = lines.filter((line) => line.issue !== 'unavailable');
-    const subtotal = buyable.reduce((sum, line) => sum.plus(line.lineTotal), ZERO);
+    const entries = rows.flatMap((row) => this.line(row, levels.get(row.variantId)?.available ?? 0, locale, now).map((line) => ({ line, variant: row.variant })));
+    const buyable = entries.filter((entry) => entry.line.issue !== 'unavailable');
+    // Shared with checkout, so the cart total is what the order will cost before delivery.
+    const priced = await this.pricing.price(buyable.map((entry) => ({ quantity: entry.line.quantity, variant: entry.variant })));
+    const prices = new Map(buyable.map((entry, index) => [entry.line.id, priced.lines[index]]));
+    const lines = entries.map(({ line }) => {
+      const price = prices.get(line.id);
+      return price ? { ...line, unitPrice: price.unitPrice, lineTotal: price.lineTotal } : line;
+    });
     return {
       lines,
-      itemCount: buyable.reduce((sum, line) => sum + line.quantity, 0),
-      subtotal: subtotal.toFixed(PRICE_DECIMALS),
+      itemCount: buyable.reduce((sum, entry) => sum + entry.line.quantity, 0),
+      subtotal: priced.subtotal,
       currency: 'DZD',
       hasIssues: lines.some((line) => line.issue !== null),
     };
