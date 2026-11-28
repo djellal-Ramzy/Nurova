@@ -37,6 +37,7 @@ type ClaimedRow = {
   recipient: string;
   locale: string;
   renderedBody: string;
+  renderedSubject: string | null;
   attemptCount: number;
   scheduledAt: Date;
 };
@@ -51,6 +52,18 @@ const paramsOf = (body: string): EmailParams => {
   const parsed: unknown = JSON.parse(body || '{}');
   if (typeof parsed !== 'object' || parsed === null) return {};
   return 'link' in parsed && typeof parsed.link === 'string' ? { link: parsed.link } : {};
+};
+
+/** An order e-mail as NotificationService stored it: {"html": …, "text": …}. */
+const storedEmailOf = (body: string): { html: string; text: string } | null => {
+  try {
+    const parsed: unknown = JSON.parse(body || 'null');
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { html, text } = parsed as { html?: unknown; text?: unknown };
+    return typeof html === 'string' && typeof text === 'string' ? { html, text } : null;
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -112,16 +125,25 @@ export class EmailDispatcherService implements OnApplicationBootstrap, OnApplica
               LIMIT ${BATCH_SIZE}
                 FOR UPDATE SKIP LOCKED)
       RETURNING id, event_key AS "eventKey", recipient, locale,
-                rendered_body AS "renderedBody", attempt_count AS "attemptCount",
+                rendered_body AS "renderedBody", rendered_subject AS "renderedSubject", attempt_count AS "attemptCount",
                 scheduled_at AS "scheduledAt"`;
   }
 
-  private async deliver(row: ClaimedRow, now: Date): Promise<Outcome> {
+  /** Account e-mails ("email.<kind>") are rendered now from their parameters; order notifications were rendered when queued. */
+  private rendered(row: ClaimedRow): { subject: string; html: string; text: string; tag: string } | null {
+    if (!row.eventKey.startsWith(EMAIL_EVENT_PREFIX)) {
+      const stored = storedEmailOf(row.renderedBody);
+      return stored && row.renderedSubject ? { subject: row.renderedSubject, ...stored, tag: row.eventKey } : null;
+    }
     const kind = row.eventKey.slice(EMAIL_EVENT_PREFIX.length);
-    if (!isEmailKind(kind)) return this.markDead(row.id, `Unknown e-mail kind "${kind}"`);
+    return isEmailKind(kind) ? { ...renderEmail(kind, row.locale, paramsOf(row.renderedBody)), tag: kind } : null;
+  }
+
+  private async deliver(row: ClaimedRow, now: Date): Promise<Outcome> {
+    const email = this.rendered(row);
+    if (!email) return this.markDead(row, `Nothing to send for "${row.eventKey}"`);
     try {
-      const rendered = renderEmail(kind, row.locale, paramsOf(row.renderedBody));
-      const { providerMessageId } = await this.transport.send({ to: row.recipient, ...rendered, tags: [kind] });
+      const { providerMessageId } = await this.transport.send({ to: row.recipient, subject: email.subject, html: email.html, text: email.text, tags: [email.tag] });
       await this.prisma.notificationMessage.update({
         where: { id: row.id },
         data: { status: 'sent', sentAt: now, providerMessageId, provider: this.transport.name, renderedBody: '', lastError: null },
@@ -136,7 +158,7 @@ export class EmailDispatcherService implements OnApplicationBootstrap, OnApplica
     const message = (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH);
     const retryable = !(error instanceof EmailDeliveryError) || error.retryable;
     const backoff = BACKOFF_MINUTES[row.attemptCount - 1];
-    if (!retryable || backoff === undefined) return this.markDead(row.id, message);
+    if (!retryable || backoff === undefined) return this.markDead(row, message);
     await this.prisma.notificationMessage.update({
       where: { id: row.id },
       data: { status: 'queued', nextAttemptAt: new Date(now.getTime() + backoff * MS_PER_MINUTE), lastError: message },
@@ -144,12 +166,18 @@ export class EmailDispatcherService implements OnApplicationBootstrap, OnApplica
     return 'retried';
   }
 
-  private async markDead(id: string, message: string): Promise<Outcome> {
-    this.logger.error(`E-mail ${id} given up: ${message}`);
+  private async markDead(row: ClaimedRow, message: string): Promise<Outcome> {
+    this.logger.error(`E-mail ${row.id} given up: ${message}`);
     await this.prisma.notificationMessage.update({
-      where: { id },
+      where: { id: row.id },
       data: { status: 'dead', renderedBody: '', lastError: message },
     });
+    // A customer's order e-mail that will never arrive: the back office should know (dead letters raise alerts, spec §18).
+    if (!row.eventKey.startsWith(EMAIL_EVENT_PREFIX)) {
+      await this.prisma.adminNotification.create({
+        data: { type: 'notification_failure', severity: 'warning', title: 'Order e-mail not delivered', body: message, entityType: 'notification_message', entityId: row.id },
+      });
+    }
     return 'dead';
   }
 

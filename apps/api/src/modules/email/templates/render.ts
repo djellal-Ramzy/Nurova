@@ -29,31 +29,40 @@ const button = (label: string, link: string, dir: string): string =>
   `<p style="margin:24px 0;text-align:${dir === 'rtl' ? 'right' : 'left'}"><a href="${escapeHtml(link)}" style="display:inline-block;background:#111827;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(label)}</a></p>
 <p style="font-size:12px;color:#6b7280;word-break:break-all">${escapeHtml(link)}</p>`;
 
+/** What a message says, before layout: the heading, its paragraphs and an optional button. */
+export type EmailContent = { subject: string; heading: string; paragraphs: readonly string[]; action?: { label: string; link: string } | null };
+
 /**
- * One message in one language: a minimal, inline-styled HTML layout (mail
- * clients ignore <style> blocks) and a plain-text twin. Every interpolated
- * value is escaped.
+ * A message in one language: a minimal, inline-styled HTML layout (mail
+ * clients ignore <style> blocks), right-to-left for Arabic, and a plain-text
+ * twin. Every interpolated value is escaped.
  */
-export const renderEmail = (kind: EmailKind, localeInput: string, params: EmailParams): RenderedEmail => {
+export const renderLayout = (localeInput: string, content: EmailContent): RenderedEmail => {
   const locale = resolveEmailLocale(localeInput);
-  const copy = EMAIL_COPY[kind][locale];
   const dir = RTL_LOCALES.has(locale) ? 'rtl' : 'ltr';
-  const action = copy.action && params.link ? button(copy.action, params.link, dir) : '';
-  const paragraphs = copy.paragraphs.map((paragraph) => `<p style="margin:0 0 12px">${escapeHtml(paragraph)}</p>`).join('\n');
+  const action = content.action ? button(content.action.label, content.action.link, dir) : '';
+  const paragraphs = content.paragraphs.map((paragraph) => `<p style="margin:0 0 12px">${escapeHtml(paragraph)}</p>`).join('\n');
 
   const html = `<!doctype html>
 <html lang="${locale}" dir="${dir}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(copy.subject)}</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(content.subject)}</title></head>
 <body style="margin:0;background:#f3f4f6;font-family:Tahoma,Arial,sans-serif;color:#111827">
 <div dir="${dir}" style="max-width:560px;margin:0 auto;padding:32px 24px;background:#ffffff;line-height:1.6">
 <p style="font-size:20px;font-weight:700;letter-spacing:2px;margin:0 0 24px">${BRAND}</p>
-<h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(copy.heading)}</h1>
+<h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(content.heading)}</h1>
 ${paragraphs}
 ${action}
 </div>
 </body>
 </html>`;
 
-  const text = [BRAND, '', copy.heading, '', ...copy.paragraphs, ...(params.link ? ['', params.link] : [])].join('\n');
-  return { subject: copy.subject, html, text };
+  const text = [BRAND, '', content.heading, '', ...content.paragraphs, ...(content.action ? ['', content.action.link] : [])].join('\n');
+  return { subject: content.subject, html, text };
+};
+
+/** One account e-mail (links, notices) in one language. */
+export const renderEmail = (kind: EmailKind, localeInput: string, params: EmailParams): RenderedEmail => {
+  const copy = EMAIL_COPY[kind][resolveEmailLocale(localeInput)];
+  const action = copy.action && params.link ? { label: copy.action, link: params.link } : null;
+  return renderLayout(localeInput, { subject: copy.subject, heading: copy.heading, paragraphs: copy.paragraphs, action });
 };

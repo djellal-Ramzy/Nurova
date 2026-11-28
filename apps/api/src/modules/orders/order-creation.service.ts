@@ -366,7 +366,7 @@ export class OrderCreationService {
 
   /** Handled after commit by the outbox worker (notifications C4, phone verification C6, auto-confirmation C7). */
   private async enqueueFollowUps(tx: Tx, order: { id: string; orderNumber: string }, verifyPhone: boolean, autoConfirm: boolean): Promise<void> {
-    const message = (topic: string) => ({ topic, aggregateType: 'order', aggregateId: order.id, payload: { orderId: order.id, orderNumber: order.orderNumber }, dedupKey: `order:${order.id}:${topic}` });
+    const message = (topic: string) => ({ topic, aggregateType: 'order', aggregateId: order.id, payload: { orderId: order.id, orderNumber: order.orderNumber, ...(topic === 'notification.send' ? { event: 'order.placed', occurrence: 'once' } : {}) }, dedupKey: `order:${order.id}:${topic}` });
     const topics = ['notification.send', ...(verifyPhone ? ['phone_verification.start'] : []), ...(autoConfirm ? ['auto_confirmation.evaluate'] : [])];
     await topics.reduce<Promise<unknown>>((previous, topic) => previous.then(() => this.outbox.enqueue(tx, message(topic))), Promise.resolve());
   }

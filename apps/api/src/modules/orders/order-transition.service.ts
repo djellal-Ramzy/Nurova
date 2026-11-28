@@ -11,6 +11,7 @@ import { Prisma } from '@nuvora/database';
 import { currentRequestContext } from '../../common/request-context/request-context.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import { canPerform, carrierPath, findRule, type OrderEvent, type TransitionActor, type TransitionRule } from './state-machine/transitions.js';
 import { TransitionEffects, type EffectContext, type LockedOrder, type OrderChanges } from './transition-effects.js';
 
@@ -76,6 +77,7 @@ export class OrderTransitionService {
     private readonly prisma: PrismaService,
     private readonly effects: TransitionEffects,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   async apply(request: TransitionRequest, tx?: Tx): Promise<TransitionResult> {
@@ -101,12 +103,18 @@ export class OrderTransitionService {
       now: new Date(),
     };
     const final = await steps.reduce<Promise<LockedOrder>>(async (previous, rule) => this.step(tx, await previous, rule, request, context), Promise.resolve(order));
+    const events = steps.flatMap((rule) => (rule.event ? [rule.event] : []));
+    // Customer messages for this change, in its transaction; the version tells repeats apart (a second failed delivery).
+    await events.reduce(async (previous, event) => {
+      await previous;
+      await this.notifications.emit(tx, { orderId: order.id, event, occurrence: `v${final.version}` });
+    }, Promise.resolve());
     return {
       applied: true,
       status: final.status as OrderStatus,
       version: final.version,
       steps: steps.map((rule) => rule.id),
-      events: steps.flatMap((rule) => (rule.event ? [rule.event] : [])),
+      events,
     };
   }
 

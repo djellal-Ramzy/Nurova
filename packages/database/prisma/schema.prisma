@@ -2141,7 +2141,7 @@ model NotificationMessage {
   locale            String
   renderedBody      String                @map("rendered_body")
   renderedSubject   String?               @map("rendered_subject")
-  status            String                @default("queued") // queued | sending | sent | delivered | read | failed | skipped_opt_out | dead
+  status            String                @default("queued") // queued | sending | sent | delivered | read | failed | skipped_opt_out | skipped_no_provider | dead (CHECK, migration 0025)
   provider          String? // sms gateway | whatsapp_cloud | smtp
   providerMessageId String?               @map("provider_message_id")
   cost              Decimal?              @db.Decimal(8, 3)
@@ -2153,8 +2153,10 @@ model NotificationMessage {
   deliveredAt       DateTime?             @map("delivered_at")
   createdAt         DateTime              @default(now()) @map("created_at")
   updatedAt         DateTime              @updatedAt @map("updated_at")
+  /// Chosen by NotificationService, e.g. "order.placed:<orderId>:email" (migration 0025).
+  dedupKey          String?               @unique @map("dedup_key")
 
-  @@unique([orderId, eventKey, channel])
+  @@index([orderId, createdAt])
   @@index([status, nextAttemptAt])
   @@index([customerId, createdAt])
   @@index([providerMessageId])
