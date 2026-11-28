@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { AccountAddressResponse, CustomerOrdersPage, CustomerProfileResponse } from '@nuvora/contracts';
+import type { AccountAddressResponse, CustomerOrdersPage, CustomerProfileResponse, OrderPublicView } from '@nuvora/contracts';
 import type { AuthenticatedCustomer } from '../../common/auth/authenticated-customer.js';
 import {
   AllowDuringOnboarding,
@@ -9,6 +9,7 @@ import {
   RequestMeta,
   type RequestMetadata,
 } from '../../common/auth/decorators.js';
+import { CancelOrderDto, OrderAccessService, OrderNumberPipe } from '../orders/index.js';
 import { CustomerAccountService } from './customer-account.service.js';
 import {
   AccountAddressDto,
@@ -24,7 +25,10 @@ import {
 @Controller('customer/me')
 @CustomerAuthenticated()
 export class CustomerAccountController {
-  constructor(private readonly account: CustomerAccountService) {}
+  constructor(
+    private readonly account: CustomerAccountService,
+    private readonly orders: OrderAccessService,
+  ) {}
 
   @Patch()
   async updateProfile(
@@ -90,5 +94,21 @@ export class CustomerAccountController {
   @Get('orders')
   async listOrders(@CurrentCustomer() customer: AuthenticatedCustomer, @Query() query: OrdersPageQuery): Promise<CustomerOrdersPage> {
     return this.account.listOrders(customer.id, query.page ?? 1);
+  }
+
+  /** One of this account's orders (404 for any other order, as for an unknown one). */
+  @Get('orders/:orderNumber')
+  async order(@CurrentCustomer() customer: AuthenticatedCustomer, @Param('orderNumber', OrderNumberPipe) orderNumber: string): Promise<OrderPublicView> {
+    return this.orders.view(orderNumber, { type: 'account', customerAccountId: customer.id });
+  }
+
+  @Post('orders/:orderNumber/cancel')
+  @HttpCode(HttpStatus.OK)
+  async cancelOrder(
+    @CurrentCustomer() customer: AuthenticatedCustomer,
+    @Param('orderNumber', OrderNumberPipe) orderNumber: string,
+    @Body() input: CancelOrderDto,
+  ): Promise<OrderPublicView> {
+    return this.orders.cancel(orderNumber, { type: 'account', customerAccountId: customer.id }, input.reason);
   }
 }

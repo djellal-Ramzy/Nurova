@@ -1,3 +1,5 @@
+export { OrderAccessService, type OrderOwner } from './order-access.service.js';
+export { CancelOrderDto, OrderNumberPipe } from './order-access.dto.js';
 export { OrderCreationService, type CheckoutSource, type CreationContext, type NextStep, type OrderDraft, type PlacedOrder } from './order-creation.service.js';
 export { OrderTransitionService, type OrderActor, type TransitionRequest, type TransitionResult } from './order-transition.service.js';
 export { OrdersModule } from './orders.module.js';
