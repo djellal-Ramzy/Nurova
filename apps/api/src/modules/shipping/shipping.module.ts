@@ -8,6 +8,8 @@ import { ProviderRegistry } from './core/provider-registry.js';
 import { ShippingImportsController } from './imports/imports.controller.js';
 import { ShippingImportsService } from './imports/shipping-imports.service.js';
 import { LocationMappingsService } from './locations/location-mappings.service.js';
+import { DeliveryOptionsController } from './options/delivery-options.controller.js';
+import { DeliveryOptionsService } from './options/delivery-options.service.js';
 import { LocationSyncService } from './locations/location-sync.service.js';
 import { ShippingLocationsController } from './locations/locations.controller.js';
 import { RateSyncService } from './rates/rate-sync.service.js';
@@ -22,8 +24,8 @@ import { SyncRunsService } from './sync/sync-runs.service.js';
  */
 @Global()
 @Module({
-  controllers: [ShippingConnectionsController, ShippingLocationsController, ShippingRatesController, ShippingImportsController],
-  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService, ShippingImportsService],
-  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService, ShippingImportsService],
+  controllers: [ShippingConnectionsController, ShippingLocationsController, ShippingRatesController, ShippingImportsController, DeliveryOptionsController],
+  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService, ShippingImportsService, DeliveryOptionsService],
+  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService, SyncRunsService, ShippingRatesService, RateSyncService, ShippingRulesService, ShippingImportsService, DeliveryOptionsService],
 })
 export class ShippingModule {}

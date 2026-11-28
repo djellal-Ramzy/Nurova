@@ -18,4 +18,5 @@ export { SyncRunsService } from './sync/sync-runs.service.js';
 export { parseCsv, type CsvTable } from './imports/csv.js';
 export { TEMPLATES, validateCoverage, validateRates } from './imports/import-templates.js';
 export { ShippingImportsService } from './imports/shipping-imports.service.js';
+export { DeliveryOptionsService, type Destination, type Parcel, type ShippingChoice, type ShippingQuote } from './options/delivery-options.service.js';
 export { ShippingModule } from './shipping.module.js';

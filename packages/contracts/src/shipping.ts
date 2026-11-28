@@ -277,3 +277,36 @@ export type ShippingImportResult = {
   counts: { saved: number; keptOther: number; deactivated: number } | null;
   runId: string | null;
 };
+
+// ---------------------------------------------------------------------
+// Checkout delivery options (public; local data only, no provider call)
+// ---------------------------------------------------------------------
+
+/** Where the parcel weight came from: the cart's variants, or the store default (some variant had none). */
+export type ParcelWeightSource = 'variants' | 'default' | 'mixed';
+
+export type DeliveryOptionStopDesk = { id: string; name: string; address: string | null; communeId: number | null };
+
+export type DeliveryOption = {
+  connectionId: string;
+  provider: { code: string; name: string };
+  deliveryMode: DeliveryMode;
+  /** What the customer pays, decimal string ("0.00" when free). */
+  fee: string;
+  freeShipping: boolean;
+  /** Subtotal from which delivery would be free, when a rule sets one. */
+  freeShippingMin: string | null;
+  /** Stop-desk options only: the desks to choose from (the commune's, else the wilaya's). */
+  stopDesks: DeliveryOptionStopDesk[];
+};
+
+export type DeliveryOptionsResponse = {
+  destination: { wilayaId: number; communeId: number };
+  weightGrams: number;
+  weightSource: ParcelWeightSource;
+  /** Whether the customer chooses the carrier (store setting), or only home vs stop desk. */
+  customerSelectsProvider: boolean;
+  /** False: delivery is not available to this commune yet (the order cannot be placed). */
+  available: boolean;
+  options: DeliveryOption[];
+};
