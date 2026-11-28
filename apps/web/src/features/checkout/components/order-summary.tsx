@@ -2,7 +2,7 @@
 
 import type { CheckoutQuote } from '@nuvora/contracts';
 import type { ReactNode } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { fill, formatNumber, formatPrice } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import type { SummaryItem } from '../model';
@@ -36,7 +36,7 @@ export const OrderSummary = ({ items, quantities, quote, updating, children }: O
             <li key={item.variantId} className="flex items-start justify-between gap-3 text-sm">
               <span className="min-w-0">
                 <span className="block font-medium" lang={item.contentLocale} dir={contentDir(item.contentLocale)}>{item.title}</span>
-                {item.detail ? <span className="block text-muted-foreground">{item.detail}</span> : null}
+                {item.detail ? <span className="block text-muted-foreground" lang={item.contentLocale} dir={contentDir(item.contentLocale)}>{item.detail}</span> : null}
                 <span className="block text-muted-foreground tabular-nums">{fill(copy.quantity, { count: formatNumber(locale, line?.quantity ?? quantities[item.variantId] ?? 1) })}</span>
                 {line?.tier ? <span className="block text-xs text-success">{fill(copy.tier, { count: formatNumber(locale, line.tier.minQty) })}</span> : null}
               </span>
@@ -67,7 +67,7 @@ export const OrderSummary = ({ items, quantities, quote, updating, children }: O
       </dl>
       {updating ? (
         <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-          <Skeleton className="size-3 rounded-full" />
+          <Spinner aria-hidden role="presentation" className="size-3" />
           {copy.updating}
         </p>
       ) : null}

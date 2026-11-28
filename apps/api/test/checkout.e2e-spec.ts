@@ -228,6 +228,10 @@ describe('Checkout API (e2e)', () => {
     const added = await send(who, http().post('/api/cart/items')).send({ variantId, quantity: TWO }).expect(HttpStatus.CREATED);
     parseSetCookies(added).forEach((value, name) => who.cookies.set(name, value));
     expect(who.cookies.has(CART_COOKIE)).toBe(true);
+    // supertest sends cookies whatever their path: check the browser would send the cart cookie to /api/checkout too.
+    const setCookies = ([] as string[]).concat(added.headers['set-cookie'] ?? []);
+    const cartCookie = setCookies.find((cookie) => cookie.startsWith(`${CART_COOKIE}=`) && !cookie.includes('Expires=Thu, 01 Jan 1970'));
+    expect(cartCookie).toContain('Path=/api;');
     const response = await place(who, orderBody({ source: { type: 'cart' }, expectedTotal: '5600.00' })).expect(HttpStatus.CREATED);
     const order = await ctx.prisma.order.findUniqueOrThrow({ where: { orderNumber: (response.body as PlacedOrderResponse).orderNumber } });
     expect(order).toMatchObject({ source: 'cart', customerAccountId: null });

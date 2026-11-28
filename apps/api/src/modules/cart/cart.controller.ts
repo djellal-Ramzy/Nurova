@@ -30,6 +30,7 @@ export class CartController {
   @Public()
   async get(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Query() query: LocaleQuery): Promise<CartView> {
     this.cookies.ensureCsrf(request, response);
+    this.cookies.refreshToken(request, response);
     // Never cached: it is this browser's cart.
     response.setHeader('Cache-Control', 'no-store');
     return this.views.view(await this.carts.find(await this.owner(request)), query.locale ?? 'ar');

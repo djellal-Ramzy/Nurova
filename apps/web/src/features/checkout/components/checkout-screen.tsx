@@ -336,11 +336,12 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
               )}
             />
             <TextField control={form.control} name="addressLine" label={copy.address.addressLine} autoComplete="street-address" />
+            {/* Kept inside the group: Chromium leaves a flex fieldset's content at height 0 when its own children come and go. */}
+            <div aria-live="polite" className="empty:hidden">
+              {optionsLoading ? <p className="text-sm text-muted-foreground">{copy.address.loadingOptions}</p> : null}
+              {unavailable ? <FormMessage tone="error">{copy.address.unavailable}</FormMessage> : null}
+            </div>
           </FieldGroup>
-          {optionsLoading ? (
-            <p className="text-sm text-muted-foreground" role="status">{copy.address.loadingOptions}</p>
-          ) : null}
-          {unavailable ? <FormMessage tone="error">{copy.address.unavailable}</FormMessage> : null}
         </FieldSet>
 
         <DeliveryFields control={form.control} setValue={form.setValue} options={options} values={values} />

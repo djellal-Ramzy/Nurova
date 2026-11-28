@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CheckoutScreen } from '@/features/checkout/components/checkout-screen';
 import { parseBuyNow, type BuyNow, type SummaryItem } from '@/features/checkout/model';
 import { fetchProduct } from '@/features/shop/catalog-api';
@@ -25,16 +26,24 @@ const buyNowItemOf = async (buyNow: BuyNow, locale: Locale): Promise<SummaryItem
 
 /** Checkout: the cart (default) or a single product (Buy Now, from ?product=&variant=&qty=). Cash on delivery. */
 export default async function CheckoutPage(props: CheckoutParams): Promise<ReactNode> {
-  const { locale, t } = await resolveI18n(props);
-  const buyNow = parseBuyNow(await props.searchParams);
-  const buyNowItem = buyNow ? await buyNowItemOf(buyNow, locale) : null;
+  const { t } = await resolveI18n(props);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-2">
         <h1 className="type-h1">{t.checkout.title}</h1>
         <p className="text-muted-foreground text-pretty">{t.checkout.lead}</p>
       </div>
-      <CheckoutScreen buyNow={buyNow} buyNowItem={buyNowItem} />
+      <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+        <CheckoutContent {...props} />
+      </Suspense>
     </div>
   );
 }
+
+/** Reads the query (Buy Now) inside the Suspense boundary, so the page shell renders without waiting. */
+const CheckoutContent = async (props: CheckoutParams): Promise<ReactNode> => {
+  const { locale } = await resolveI18n(props);
+  const buyNow = parseBuyNow(await props.searchParams);
+  const buyNowItem = buyNow ? await buyNowItemOf(buyNow, locale) : null;
+  return <CheckoutScreen buyNow={buyNow} buyNowItem={buyNowItem} />;
+};

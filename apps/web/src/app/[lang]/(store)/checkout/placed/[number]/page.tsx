@@ -1,7 +1,8 @@
 import { CheckCircle2Icon } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { buttonVariants } from '@/components/ui/button';
 import { isLocale, localizePath, DEFAULT_LOCALE } from '@/i18n/config';
 import { getDictionary } from '@/i18n/dictionaries';
@@ -22,7 +23,15 @@ export const generateMetadata = async ({ params }: Pick<PlacedParams, 'params'>)
  * (no address, no phone): the order page (with the token cookie) arrives with
  * guest access.
  */
-export default async function OrderPlacedPage({ params, searchParams }: PlacedParams): Promise<ReactNode> {
+export default function OrderPlacedPage(props: PlacedParams): ReactNode {
+  return (
+    <Suspense fallback={<Skeleton className="mx-auto my-16 h-80 max-w-xl rounded-xl" />}>
+      <OrderPlaced {...props} />
+    </Suspense>
+  );
+}
+
+const OrderPlaced = async ({ params, searchParams }: PlacedParams): Promise<ReactNode> => {
   const { lang, number } = await params;
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
   const copy = getDictionary(locale).checkout.placed;
@@ -43,4 +52,4 @@ export default async function OrderPlacedPage({ params, searchParams }: PlacedPa
       <Link href={localizePath(locale, '/shop')} className={buttonVariants({ size: 'lg' })}>{copy.continue}</Link>
     </div>
   );
-}
+};

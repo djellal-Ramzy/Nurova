@@ -6,8 +6,10 @@ import { AuthSettings } from '../../common/security/auth-settings.js';
 
 const CART_COOKIE = 'nv_cart';
 const CSRF_COOKIE = 'nv_cart_csrf';
-/** Only the cart endpoints receive the cart token. */
-const CART_COOKIE_PATH = '/api/cart';
+/** The cart and checkout endpoints (both under /api) receive the cart token; the web app's own routes never do. */
+const CART_COOKIE_PATH = '/api';
+/** Where the token lived before checkout needed it: cleared whenever the token is written. */
+const LEGACY_CART_COOKIE_PATH = '/api/cart';
 const TOKEN_BYTES = 32;
 const CART_DAYS = 60;
 const MS_PER_DAY = 86_400_000;
@@ -39,11 +41,18 @@ export class CartCookies {
   }
 
   setToken(response: Response, token: string): void {
+    response.clearCookie(CART_COOKIE, { ...this.base(), httpOnly: true, path: LEGACY_CART_COOKIE_PATH, maxAge: undefined });
     response.cookie(CART_COOKIE, token, { ...this.base(), httpOnly: true, path: CART_COOKIE_PATH });
   }
 
+  /** Re-issues this browser's token on the current path (moves a cookie set on the old /api/cart path, and renews it). */
+  refreshToken(request: Request, response: Response): void {
+    const token = this.readToken(request);
+    if (token) this.setToken(response, token);
+  }
+
   clearToken(response: Response): void {
-    response.clearCookie(CART_COOKIE, { ...this.base(), httpOnly: true, path: CART_COOKIE_PATH, maxAge: undefined });
+    [CART_COOKIE_PATH, LEGACY_CART_COOKIE_PATH].forEach((path) => response.clearCookie(CART_COOKIE, { ...this.base(), httpOnly: true, path, maxAge: undefined }));
   }
 
   /** Gives the browser a CSRF token if it has none yet. */
