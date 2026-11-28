@@ -1,5 +1,6 @@
 import { cartFr, productFr, shopFr } from './storefront/fr';
 import { catalogFr } from './catalog/fr';
+import { shippingFr } from './shipping/fr';
 import type { Dictionary } from './en';
 
 export const fr = {
@@ -598,6 +599,7 @@ export const fr = {
 
   admin: {
     catalog: catalogFr,
+    shipping: shippingFr,
     customerAccounts: {
       title: 'Comptes clients',
       lead: 'Comptes de la boutique. Les invités qui commandent sans compte n’apparaissent pas ici.',

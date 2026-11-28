@@ -1,5 +1,6 @@
 import { cartEn, productEn, shopEn } from './storefront/en';
 import { catalogEn } from './catalog/en';
+import { shippingEn } from './shipping/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
 import type { PlannedModuleArea, PlannedModuleKey } from '@/config/capabilities';
 
@@ -723,6 +724,7 @@ export const en = {
 
   admin: {
     catalog: catalogEn,
+    shipping: shippingEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',

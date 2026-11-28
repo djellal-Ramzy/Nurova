@@ -55,6 +55,8 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
     label: (c) => c.nav.customerAccounts,
     permissions: ['customers.read'],
   },
+  // The carrier settings are live; shipments and tracking (the "shipping" planned module) arrive later.
+  { key: 'shippingSettings', path: '/settings/shipping', icon: TruckIcon, label: (c) => c.shipping.nav, permissions: ['shipping.read'] },
 ];
 
 export const ACCOUNT_NAV: AdminNavItem = {
