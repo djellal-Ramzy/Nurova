@@ -13,6 +13,6 @@ import { CartService } from './cart.service.js';
   imports: [InventoryModule, MediaModule, CustomerAuthModule, PricingModule],
   controllers: [CartController],
   providers: [CartService, CartViewService, CartCookies],
-  exports: [CartService, CartViewService],
+  exports: [CartService, CartViewService, CartCookies],
 })
 export class CartModule {}

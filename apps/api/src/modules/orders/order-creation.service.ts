@@ -121,7 +121,7 @@ export class OrderCreationService {
 
   async create(draft: OrderDraft, context: CreationContext): Promise<PlacedOrder> {
     const customer = this.checkCustomer(draft);
-    const lines = await this.resolveLines(draft);
+    const lines = await this.linesFor(draft.source, draft.locale);
     const duplicate = await this.findDuplicate(customer.phoneE164, lines);
     if (duplicate) return duplicate;
 
@@ -223,16 +223,16 @@ export class OrderCreationService {
     return { fullName, phoneE164, phoneAlt: alt === phoneE164 ? null : alt, email: draft.customer.email?.trim() || null, addressLine, note };
   }
 
-  /** Cart: the active cart exactly as shown, refused when any line changed. Buy Now: the given items; the cart is not touched. */
-  private async resolveLines(draft: OrderDraft): Promise<LineRequest[]> {
-    if (draft.source.type === 'cart') {
-      const cart = await this.prisma.cart.findFirst({ where: { id: draft.source.cartId, status: 'active' }, select: { id: true } });
-      const view = cart ? await this.carts.view(cart.id, draft.locale) : null;
+  /** Shared with the checkout quote. Cart: the active cart exactly as shown, refused when any line changed. Buy Now: the given items; the cart is not touched. */
+  async linesFor(source: CheckoutSource, locale: ContentLocaleKey): Promise<LineRequest[]> {
+    if (source.type === 'cart') {
+      const cart = await this.prisma.cart.findFirst({ where: { id: source.cartId, status: 'active' }, select: { id: true } });
+      const view = cart ? await this.carts.view(cart.id, locale) : null;
       if (!view || view.lines.length === 0) throw new ConflictException({ message: 'Your cart is empty', code: 'empty_cart' });
       if (view.hasIssues) throw new ConflictException({ message: 'Some items in your cart changed: check it again', code: 'cart_changed', cart: view });
       return view.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity }));
     }
-    const { items } = draft.source;
+    const { items } = source;
     if (items.length === 0 || items.length > MAX_BUY_NOW_LINES) throw invalid('items', 'Choose between 1 and 10 products');
     if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) throw invalid('items', 'Quantities must be whole numbers from 1');
     const lines = mergeLines(items);

@@ -2328,6 +2328,8 @@ model IdempotencyKey {
   responseCode Int?      @map("response_code")
   responseBody Json?     @map("response_body")
   lockedAt     DateTime? @map("locked_at")
+  /// Fencing token of the attempt holding the lock (migration 0024); null once completed.
+  owner        String?
   expiresAt    DateTime  @map("expires_at")
   createdAt    DateTime  @default(now()) @map("created_at")
 

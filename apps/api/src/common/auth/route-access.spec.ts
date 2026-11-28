@@ -14,6 +14,9 @@ type DynamicModuleRef = { module: Constructor; imports?: unknown[]; controllers?
 type ModuleRef = Constructor | DynamicModuleRef;
 
 /** Values the app's env validation requires; real ones are never needed to read decorator metadata. */
+/** Importing the whole AppModule is slow when every spec file loads at once. */
+const APP_IMPORT_TIMEOUT_MS = 60_000;
+
 const PLACEHOLDER_ENV: Readonly<Record<string, string>> = {
   DATABASE_URL: 'postgresql://placeholder@localhost:5432/placeholder',
   JWT_ACCESS_SECRET: 'placeholder-access-secret-at-least-32-chars',
@@ -83,7 +86,7 @@ describe('route access declarations', () => {
     });
     const { AppModule } = await import('../../app.module.js');
     controllers = await collectControllers(AppModule, new Set());
-  });
+  }, APP_IMPORT_TIMEOUT_MS);
 
   it('finds the application controllers', () => {
     expect(controllers.map((controller) => controller.name)).toEqual(

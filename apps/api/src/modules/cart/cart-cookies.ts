@@ -18,6 +18,14 @@ const MS_PER_DAY = 86_400_000;
  * x-csrf-token header (double submit). SameSite=Lax keeps the cart when a
  * customer arrives from a link.
  */
+/** This browser's CSRF cookie: also the idempotency scope of checkout (a key never replays to another browser). */
+export const browserScopeOf = (request: Request): string | undefined => {
+  const cookies: unknown = request.cookies;
+  if (typeof cookies !== 'object' || cookies === null) return undefined;
+  const value: unknown = (cookies as Record<string, unknown>)[CSRF_COOKIE];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+};
+
 @Injectable()
 export class CartCookies {
   constructor(private readonly settings: AuthSettings) {}

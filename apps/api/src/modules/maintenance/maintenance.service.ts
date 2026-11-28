@@ -25,11 +25,13 @@ export type PurgeResult = {
   ipHashesCleared: number;
   userAgentsCleared: number;
   lookupAttempts: number;
+  /** Checkout idempotency locks and records past their expiry (they are never replayed again). */
+  idempotencyKeys: number;
 };
 
 type Writer = Pick<
   Prisma.TransactionClient,
-  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage' | 'order' | 'orderLookupAttempt'
+  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage' | 'order' | 'orderLookupAttempt' | 'idempotencyKey'
 >;
 
 /** Same lock name on every instance: only one of them purges per round. */
@@ -122,7 +124,8 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
       where: { status: 'done', processedAt: { lt: new Date(now.getTime() - DONE_OUTBOX_DAYS * MS_PER_DAY) } },
     });
     const privacy = await this.purgeOrderClientData(writer, now);
-    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count, ...privacy };
+    const idempotency = await writer.idempotencyKey.deleteMany({ where: { expiresAt: { lt: now } } });
+    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count, ...privacy, idempotencyKeys: idempotency.count };
   }
 
   /** Client data kept on orders for fraud checks expires as configured in Admin Settings (privacy). */
