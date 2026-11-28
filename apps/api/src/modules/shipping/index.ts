@@ -8,4 +8,7 @@ export { ProviderHttpClient, ProviderHttpClientFactory, ProviderHttpError, type 
 export { ProviderRegistry, type AdapterTarget } from './core/provider-registry.js';
 export { ConnectionContextFactory, type ConnectionCall, type ConnectionRow } from './connections/connection-context.factory.js';
 export { ShippingConnectionsService, type ConnectionActor } from './connections/connections.service.js';
+export { buildReference, matchLocation, normalizePlaceName, type LocationMatch, type LocationReference } from './locations/location-matcher.js';
+export { LocationMappingsService } from './locations/location-mappings.service.js';
+export { LocationSyncService, SYNC_LOCATIONS_TOPIC, type SyncCounts } from './locations/location-sync.service.js';
 export { ShippingModule } from './shipping.module.js';

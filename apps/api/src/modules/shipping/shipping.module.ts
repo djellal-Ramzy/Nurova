@@ -5,6 +5,9 @@ import { ShippingConnectionsController } from './connections/connections.control
 import { ShippingConnectionsService } from './connections/connections.service.js';
 import { ProviderHttpClientFactory } from './core/provider-http-client.js';
 import { ProviderRegistry } from './core/provider-registry.js';
+import { LocationMappingsService } from './locations/location-mappings.service.js';
+import { LocationSyncService } from './locations/location-sync.service.js';
+import { ShippingLocationsController } from './locations/locations.controller.js';
 
 /**
  * Provider-independent shipping. Global: Orders and Checkout reach shipping
@@ -12,8 +15,8 @@ import { ProviderRegistry } from './core/provider-registry.js';
  */
 @Global()
 @Module({
-  controllers: [ShippingConnectionsController],
-  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService],
-  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService],
+  controllers: [ShippingConnectionsController, ShippingLocationsController],
+  providers: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService],
+  exports: [ProviderRegistry, ProviderHttpClientFactory, CatalogueSyncService, ConnectionContextFactory, ShippingConnectionsService, LocationSyncService, LocationMappingsService],
 })
 export class ShippingModule {}

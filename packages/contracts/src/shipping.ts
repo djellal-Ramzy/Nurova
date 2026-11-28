@@ -129,3 +129,57 @@ export type UpdateShippingConnectionRequest = {
 };
 
 export type RotateShippingCredentialsRequest = { credentials: Record<string, string> };
+
+// ---------------------------------------------------------------------
+// Locations, coverage and synchronisation
+// ---------------------------------------------------------------------
+
+export const MAPPING_STATUSES = ['suggested', 'confirmed', 'rejected'] as const;
+export type MappingStatus = (typeof MAPPING_STATUSES)[number];
+export type MappingMatchMethod = 'code' | 'name_suggestion' | 'manual';
+
+/** One provider location placed on NUVORA's wilayas and communes (also the connection's coverage). */
+export type ShippingMappingView = {
+  id: string;
+  wilaya: { id: number; nameFr: string; nameAr: string } | null;
+  commune: { id: number; nameFr: string; nameAr: string } | null;
+  externalCode: string;
+  externalName: string | null;
+  status: MappingStatus;
+  matchMethod: MappingMatchMethod;
+  source: ShippingDataSource;
+  isDeliverable: boolean | null;
+  supportsHome: boolean | null;
+  supportsStopDesk: boolean | null;
+  syncedAt: string;
+};
+
+export type ShippingMappingsPage = { items: ShippingMappingView[]; total: number; page: number; pageSize: number };
+
+/** Staff decision on a mapping: confirm it, reject it, or correct where it points. */
+export type UpdateShippingMappingRequest = { status: 'confirmed' | 'rejected'; wilayaId?: number; communeId?: number | null };
+
+/** Coverage entered by hand (any connection, e.g. a provider without a location API). */
+export type CreateShippingMappingRequest = { wilayaId: number; communeId?: number | null; supportsHome?: boolean; supportsStopDesk?: boolean };
+
+export const SYNC_RUN_KINDS = ['locations', 'stop_desks', 'rates'] as const;
+export type SyncRunKind = (typeof SYNC_RUN_KINDS)[number];
+export type SyncRunStatus = 'running' | 'succeeded' | 'partial' | 'failed';
+
+export type SyncRunView = {
+  id: string;
+  kind: SyncRunKind;
+  trigger: 'schedule' | 'manual' | 'file_import';
+  status: SyncRunStatus;
+  fileName: string | null;
+  counts: Record<string, unknown> | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+export type SyncRunsResponse = {
+  /** The last good synchronisation of each kind: the data checkout uses comes from it. */
+  lastSucceeded: Record<SyncRunKind, SyncRunView | null>;
+  runs: SyncRunView[];
+};

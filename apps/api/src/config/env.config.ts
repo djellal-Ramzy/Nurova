@@ -49,6 +49,7 @@ const MIN_AUTH_ATTEMPT_RETENTION_DAYS = 90;
 const DEFAULT_MAINTENANCE_INTERVAL_MINUTES = 60;
 const DEFAULT_EMAIL_DISPATCH_INTERVAL_SECONDS = 10;
 const DEFAULT_OUTBOX_INTERVAL_SECONDS = 5;
+const DEFAULT_SHIPPING_SYNC_INTERVAL_MINUTES = 60;
 const DEFAULT_CUSTOMER_REFRESH_TTL_DAYS = 30;
 
 class EnvironmentVariables {
@@ -221,6 +222,12 @@ class EnvironmentVariables {
   @Min(0)
   @Type(() => Number)
   OUTBOX_INTERVAL_SECONDS: number = DEFAULT_OUTBOX_INTERVAL_SECONDS;
+
+  /** Minutes between checks for connections whose provider locations are due for their daily sync; 0 disables. */
+  @IsInt()
+  @Min(0)
+  @Type(() => Number)
+  SHIPPING_SYNC_INTERVAL_MINUTES: number = DEFAULT_SHIPPING_SYNC_INTERVAL_MINUTES;
 
   @ValidateIf((env: EnvironmentVariables) => env.EMAIL_TRANSPORT === EmailTransportKind.Brevo)
   @IsString({ message: 'BREVO_API_KEY is required when EMAIL_TRANSPORT=brevo' })

@@ -49,6 +49,8 @@ export const AUDIT_ACTIONS = [
   'shipping.credentials_rotated',
   'shipping.default_changed',
   'shipping.connection_disconnected',
+  'shipping.sync_started',
+  'shipping.mapping_changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -101,6 +103,8 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'shipping.credentials_rotated': 'success',
   'shipping.default_changed': 'success',
   'shipping.connection_disconnected': 'success',
+  'shipping.sync_started': 'success',
+  'shipping.mapping_changed': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
