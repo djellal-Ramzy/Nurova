@@ -1,5 +1,5 @@
 import type { CancelReason, OrderStatus } from './orders.js';
-import type { DeliveryMode } from './shipping.js';
+import type { DeliveryMode, ShipmentStatus } from './shipping.js';
 
 /**
  * An order as its customer sees it (spec §13, §17): a guest with the access
@@ -61,3 +61,37 @@ export type CancelOrderRequest = { reason?: CustomerCancelReason };
 
 /** Header carrying a guest's order access token. */
 export const ORDER_TOKEN_HEADER = 'x-order-token';
+
+/**
+ * Order tracking by number and phone (spec §13): a smaller view than the
+ * order page, safe to show to anyone who knows both. No name, commune,
+ * address line or full phone.
+ */
+export type TrackOrderRequest = { orderNumber: string; phone: string };
+
+export type TrackingShipmentEvent = { status: ShipmentStatus; at: string; location: string | null };
+
+export type OrderTrackingView = {
+  orderNumber: string;
+  status: OrderStatus;
+  createdAt: string;
+  wilayaName: string;
+  /** Only the last two digits are shown, e.g. "+213 ••••••• 56". */
+  maskedPhone: string;
+  deliveryMode: DeliveryMode;
+  items: { title: string; variantTitle: string | null; quantity: number; lineTotal: string }[];
+  currency: 'DZD';
+  shippingFee: string;
+  total: string;
+  codAmount: string;
+  timeline: OrderTimelineEntry[];
+  /** The parcel once a carrier has it (or it is shipped manually); null before. */
+  shipment: {
+    carrierName: string;
+    trackingNumber: string | null;
+    /** The carrier's public tracking page, when known. */
+    trackingUrl: string | null;
+    status: ShipmentStatus;
+    events: TrackingShipmentEvent[];
+  } | null;
+};

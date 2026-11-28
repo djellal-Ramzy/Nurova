@@ -43,6 +43,8 @@ export const AUDIT_ACTIONS = [
   'customer.verification_resent',
   'settings.updated',
   'order.status_changed',
+  /** Tracking lookups locked for an order number or an IP after too many wrong phones. */
+  'order.lookup_locked',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -100,6 +102,7 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'customer.verification_resent': 'success',
   'settings.updated': 'success',
   'order.status_changed': 'success',
+  'order.lookup_locked': 'denied',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',

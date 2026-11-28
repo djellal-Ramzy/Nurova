@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, type PipeTransform } from '@nestjs/common';
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { CUSTOMER_CANCEL_REASONS, type CancelOrderRequest, type CustomerCancelReason } from '@nuvora/contracts';
-import { IsIn, IsOptional } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CUSTOMER_CANCEL_REASONS, type CancelOrderRequest, type CustomerCancelReason, type TrackOrderRequest } from '@nuvora/contracts';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CancelOrderDto implements CancelOrderRequest {
   @ApiPropertyOptional({ enum: CUSTOMER_CANCEL_REASONS, description: 'Defaults to customer_request' })
@@ -21,4 +21,19 @@ export class OrderNumberPipe implements PipeTransform<string, string> {
     if (!ORDER_NUMBER_PATTERN.test(value)) throw new NotFoundException({ message: 'Order not found', code: 'order_not_found' });
     return value;
   }
+}
+
+const MAX_LOOKUP_FIELD_LENGTH = 40;
+
+/** Free text on purpose: a malformed number or phone is just a failed lookup (counted like any other). */
+export class TrackOrderDto implements TrackOrderRequest {
+  @ApiProperty({ example: 'NV-2026-000123' })
+  @IsString()
+  @MaxLength(MAX_LOOKUP_FIELD_LENGTH)
+  orderNumber!: string;
+
+  @ApiProperty({ example: '0555 12 34 56' })
+  @IsString()
+  @MaxLength(MAX_LOOKUP_FIELD_LENGTH)
+  phone!: string;
 }

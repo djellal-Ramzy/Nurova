@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { normalizeIp } from '@nestjs/throttler';
 
 /**
@@ -17,5 +17,10 @@ export class PrivacyHasher {
   ipHash(ipAddress: string | null | undefined): string | null {
     if (!this.key || !ipAddress) return null;
     return createHmac('sha256', this.key).update(`ip:${normalizeIp(ipAddress)}`).digest('hex');
+  }
+
+  /** An order number as counted by tracking lookups (spec §5): keyed when a key is set, a plain SHA-256 otherwise (order numbers are not personal data). */
+  orderNumberHash(orderNumber: string): string {
+    return this.key ? createHmac('sha256', this.key).update(`order:${orderNumber}`).digest('hex') : createHash('sha256').update(`order:${orderNumber}`).digest('hex');
   }
 }
