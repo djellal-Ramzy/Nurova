@@ -702,6 +702,23 @@ type PlaceOrderRequest = {
    `auto_confirmation.evaluate`.
 5. `201 { orderNumber, accessToken, status, total, codAmount, shipping, nextStep }`.
 
+Implemented in `modules/orders/order-creation.service.ts` (B3). The API
+layer resolves the caller's cart id and passes the actor (guest, signed-in
+customer, staff), IP and user agent; the body never sets prices, actor or
+account. Notes:
+- a cart order is refused with `409 cart_changed` (and the current cart)
+  when any line is unavailable or reduced; `409 empty_cart` when empty;
+- order snapshot names are the French geography names (labels), titles in
+  the order locale; `list_price` is the variant price before tiers;
+- the customer row keeps its first name; `customer_risk_profiles.total_orders`
+  is incremented;
+- outbox `notification.send` always, `phone_verification.start` only in
+  `required_for_risk` mode at or above the threshold, and
+  `auto_confirmation.evaluate` only when auto-confirmation is enabled. Their
+  handlers arrive with C4, C6 and C7; until then the worker retries those
+  messages and finally marks them dead;
+- ad attribution and consent are stored by G1.
+
 Idempotency: `Idempotency-Key` required; replay identical; different body
 `422`; in flight `409`; 24 h. Duplicate guard: same phone + same variants in
 10 minutes returns the existing order.
