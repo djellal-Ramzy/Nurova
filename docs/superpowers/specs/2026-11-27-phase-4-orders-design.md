@@ -744,6 +744,21 @@ admin), explainable reasons `{key, weight, evidence, messageKey}`, levels
 `manual_override`. High → `manual_review` hold; nothing is rejected
 automatically.
 
+Implemented in `modules/risk` (B2): a pure engine (`risk-engine.ts`) and
+`RiskService` (context loader, `assess`, `record`). Default rules are
+inserted at start-up when missing and never overwrite staff edits; a
+malformed parameter falls back to its default. Seeded thresholds: refusals
+≥ 2 (40), burst ≥ 3 orders by phone or ≥ 5 by IP hash in 60 min (30),
+open order from the same phone within 24 h (20), cancellations ≥ 3 (15),
+first order ≥ 20 000 DA (20), landline without a mobile (15), home address
+under 10 characters (10), name with under 3 letters, digits or a character
+repeated more than 3 times (10), ≥ 3 delivered and no refusal (−30),
+watchlist (60). Score floored at 0. Holds: `block_cod` for a watchlist
+entry of that severity or a staff "blocked" override, else `high_risk` at
+high level; a staff "trusted" override scores 0 but keeps the reasons. The
+ruleset version is a hash of the active rules' keys, weights, parameters,
+activation and versions.
+
 ## 13. Guest access and customer tracking
 
 - Access token returned once, stored by the web in an httpOnly cookie

@@ -29,6 +29,7 @@ import { SettingsModule } from './modules/settings/settings.module.js';
 import { OutboxModule } from './modules/outbox/outbox.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { ShippingModule } from './modules/shipping/shipping.module.js';
+import { RiskModule } from './modules/risk/risk.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -71,6 +72,7 @@ import { UsersModule } from './modules/users/users.module.js';
     InventoryModule,
     OrdersModule,
     ShippingModule,
+    RiskModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],
