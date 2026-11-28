@@ -45,6 +45,9 @@ export const AUDIT_ACTIONS = [
   'order.status_changed',
   /** Tracking lookups locked for an order number or an IP after too many wrong phones. */
   'order.lookup_locked',
+  /** A confirmation call recorded by staff (outcome, duration, callback). */
+  'order.call_recorded',
+  'order.note_added',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -103,6 +106,8 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'settings.updated': 'success',
   'order.status_changed': 'success',
   'order.lookup_locked': 'denied',
+  'order.call_recorded': 'success',
+  'order.note_added': 'success',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',

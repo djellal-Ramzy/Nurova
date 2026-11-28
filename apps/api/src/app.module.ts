@@ -32,6 +32,7 @@ import { ShippingModule } from './modules/shipping/shipping.module.js';
 import { RiskModule } from './modules/risk/risk.module.js';
 import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { ConfirmationModule } from './modules/confirmation/confirmation.module.js';
 import { RequestIdempotencyModule } from './common/idempotency/request-idempotency.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -79,6 +80,7 @@ import { UsersModule } from './modules/users/users.module.js';
     RequestIdempotencyModule,
     CheckoutModule,
     NotificationsModule,
+    ConfirmationModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],

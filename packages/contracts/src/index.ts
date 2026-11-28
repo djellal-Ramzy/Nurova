@@ -18,3 +18,4 @@ export * from './shipping.js';
 export * from './risk.js';
 export * from './checkout.js';
 export * from './order-public.js';
+export * from './confirmation.js';
