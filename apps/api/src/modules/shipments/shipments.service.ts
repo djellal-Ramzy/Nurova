@@ -208,8 +208,8 @@ export class ShipmentsService {
     const [order] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
     if (!order) throw new NotFoundException({ message: 'Order not found', code: 'order_not_found' });
     const row = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, stopDesk: true, shipments: { where: { kind: 'delivery' }, select: { status: true } } } });
-    if (!SHIPPABLE_STATUSES.has(row.status)) throw conflict('order_not_shippable', 'Only a confirmed order can be shipped');
     if (row.shipments.some((shipment) => isLive(shipment.status))) throw conflict('live_shipment', 'This order already has a shipment in progress');
+    if (!SHIPPABLE_STATUSES.has(row.status)) throw conflict('order_not_shippable', 'Only a confirmed order can be shipped');
     if (!row.shippingAccountId) throw conflict('no_connection', 'This order has no delivery provider');
 
     const connection = await this.connections.load(row.shippingAccountId);

@@ -344,3 +344,27 @@ export type CancelShipmentRequest = { reasonCode: string; comment?: string };
 
 /** A label: a link to the provider's PDF (bytes are streamed as application/pdf instead). */
 export type ShipmentLabelLink = { url: string };
+
+/** A parcel given to a carrier outside any API (task E2). */
+export type ManualShipmentRequest = {
+  /** A catalogue provider; the order's own provider when left out. */
+  providerId?: string;
+  /** The real carrier when it differs from the provider. */
+  carrierName?: string;
+  trackingNumber: string;
+  /** An https tracking page, or a template with {tracking} in it. */
+  trackingUrl?: string;
+};
+
+/** Statuses staff may record by hand for a manual shipment (cancelling has its own action). */
+export const MANUAL_SHIPMENT_STATUSES = ['handed_over', 'in_transit', 'out_for_delivery', 'delivery_failed', 'delivered', 'returning', 'returned_to_sender'] as const;
+export type ManualShipmentStatus = (typeof MANUAL_SHIPMENT_STATUSES)[number];
+
+export type ManualShipmentStatusRequest = {
+  status: ManualShipmentStatus;
+  /** When it happened (ISO); now when left out. Never in the future. */
+  occurredAt?: string;
+  note?: string;
+  /** For "returning": why the parcel comes back (RETURN_REASONS). */
+  reasonCode?: string;
+};

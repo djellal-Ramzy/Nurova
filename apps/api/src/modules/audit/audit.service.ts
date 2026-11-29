@@ -67,6 +67,9 @@ export const AUDIT_ACTIONS = [
   'shipment.requested',
   'shipment.cancelled',
   'shipment.reconciled',
+  /** A shipment given to a carrier outside any API, and the status updates staff enter for it. */
+  'shipment.manual_recorded',
+  'shipment.status_recorded',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -139,6 +142,8 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'shipment.requested': 'success',
   'shipment.cancelled': 'success',
   'shipment.reconciled': 'success',
+  'shipment.manual_recorded': 'success',
+  'shipment.status_recorded': 'success',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',
