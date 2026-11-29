@@ -2,6 +2,7 @@ import { cartEn, productEn, shopEn } from './storefront/en';
 import { catalogEn } from './catalog/en';
 import { shippingEn } from './shipping/en';
 import { confirmationSettingsEn } from './confirmation-settings/en';
+import { ordersAdminEn } from './orders-admin/en';
 import { checkoutEn } from './checkout/en';
 import { orderPageEn } from './order-page/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
@@ -731,6 +732,7 @@ export const en = {
     catalog: catalogEn,
     shipping: shippingEn,
     confirmationSettings: confirmationSettingsEn,
+    orders: ordersAdminEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',

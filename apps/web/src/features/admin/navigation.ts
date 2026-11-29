@@ -46,6 +46,7 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'overview', path: '', icon: LayoutDashboardIcon, label: (c) => c.nav.overview, permissions: [] },
   { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
   { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
+  { key: 'orders', path: '/orders', icon: ShoppingCartIcon, label: (c) => c.orders.nav, permissions: ['orders.read'] },
   { key: 'products', path: '/products', icon: PackageIcon, label: (c) => c.nav.products, permissions: ['products.read'] },
   { key: 'categories', path: '/categories', icon: FolderTreeIcon, label: (c) => c.nav.categories, permissions: ['products.read'] },
   { key: 'attributes', path: '/attributes', icon: SlidersHorizontalIcon, label: (c) => c.nav.attributes, permissions: ['products.read'] },

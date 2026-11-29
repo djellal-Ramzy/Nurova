@@ -2,6 +2,7 @@ import { cartAr, productAr, shopAr } from './storefront/ar';
 import { catalogAr } from './catalog/ar';
 import { shippingAr } from './shipping/ar';
 import { confirmationSettingsAr } from './confirmation-settings/ar';
+import { ordersAdminAr } from './orders-admin/ar';
 import { checkoutAr } from './checkout/ar';
 import { orderPageAr } from './order-page/ar';
 import type { Dictionary } from './en';
@@ -597,6 +598,7 @@ export const ar = {
     catalog: catalogAr,
     shipping: shippingAr,
     confirmationSettings: confirmationSettingsAr,
+    orders: ordersAdminAr,
     customerAccounts: {
       title: 'حسابات العملاء',
       lead: 'حسابات المتجر. الضيوف الذين يطلبون بدون حساب لا يظهرون هنا.',
