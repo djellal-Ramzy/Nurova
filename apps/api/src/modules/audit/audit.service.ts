@@ -53,6 +53,10 @@ export const AUDIT_ACTIONS = [
   'order.phone_verified',
   /** Too many wrong codes: the order's phone verification is locked. */
   'order.phone_code_locked',
+  /** Staff changed an order's customer, delivery or lines (changed fields and totals). */
+  'order.edited',
+  /** Orders exported (filters and row count; never the rows). */
+  'order.exported',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -116,6 +120,8 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'order.phone_code_sent': 'success',
   'order.phone_verified': 'success',
   'order.phone_code_locked': 'denied',
+  'order.edited': 'success',
+  'order.exported': 'success',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',

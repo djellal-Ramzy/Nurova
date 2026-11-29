@@ -272,7 +272,14 @@ export class OrderCreationService {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
-  private async geographyOf(destination: OrderDraft['destination']) {
+  /** Order line snapshots (titles in the order's language, options, weights, cost) for priced lines; staff edits add lines with it. */
+  async itemsFor(lines: OrderQuote['lines'], locale: ContentLocaleKey): Promise<Prisma.OrderItemCreateWithoutOrderInput[]> {
+    const variants = await this.snapshotsOf(lines);
+    return lines.map((line) => this.itemOf(line, variants.get(line.variantId), locale));
+  }
+
+  /** Shared with staff edits: the commune must belong to the wilaya; labels are the French names. */
+  async geographyOf(destination: OrderDraft['destination']) {
     const commune = await this.prisma.commune.findUnique({ where: { id: destination.communeId }, include: { wilaya: true } });
     if (!commune || commune.wilayaId !== destination.wilayaId) throw new BadRequestException({ message: 'Choose a commune of the selected wilaya', code: 'invalid_destination' });
     // French names are what carriers and staff read on labels; the Arabic one is shown to customers from the geography tables.
