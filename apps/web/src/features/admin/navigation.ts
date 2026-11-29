@@ -8,6 +8,7 @@ import {
   LayoutDashboardIcon,
   MegaphoneIcon,
   PackageIcon,
+  PhoneCallIcon,
   PuzzleIcon,
   ScrollTextIcon,
   SettingsIcon,
@@ -57,6 +58,7 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   },
   // The carrier settings are live; shipments and tracking (the "shipping" planned module) arrive later.
   { key: 'shippingSettings', path: '/settings/shipping', icon: TruckIcon, label: (c) => c.shipping.nav, permissions: ['shipping.read'] },
+  { key: 'confirmationSettings', path: '/settings/confirmation', icon: PhoneCallIcon, label: (c) => c.confirmationSettings.nav, permissions: ['settings.read'] },
 ];
 
 export const ACCOUNT_NAV: AdminNavItem = {

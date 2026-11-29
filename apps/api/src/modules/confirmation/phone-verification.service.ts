@@ -8,6 +8,8 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SmsTransport, WhatsAppTransport } from '../notifications/channels/channel-transport.js';
 import { MessageChannels } from '../notifications/channels/message-channels.js';
+import { OutboxService } from '../outbox/outbox.service.js';
+import { AUTO_CONFIRMATION_TOPIC } from './auto-confirmation.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 
 type Tx = Prisma.TransactionClient;
@@ -92,6 +94,7 @@ export class PhoneVerificationService {
     private readonly sms: SmsTransport,
     private readonly whatsapp: WhatsAppTransport,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
     config: ConfigService<ValidatedEnvironment, true>,
   ) {
     this.key = Buffer.from(hkdfSync('sha256', config.get('JWT_ACCESS_SECRET', { infer: true }), Buffer.alloc(0), KEY_INFO, KEY_BYTES));
@@ -124,8 +127,18 @@ export class PhoneVerificationService {
   }
 
   async verify(orderId: string, code: string, ipAddress: string | null): Promise<PhoneCodeVerified> {
-    const settings = await this.settings.get('phone_verification');
-    const outcome = await this.prisma.$transaction(async (tx) => this.check(tx, orderId, code.trim(), settings.maxAttempts), { timeout: TRANSACTION_TIMEOUT_MS });
+    const [settings, auto] = await Promise.all([this.settings.get('phone_verification'), this.settings.get('auto_confirmation')]);
+    const outcome = await this.prisma.$transaction(
+      async (tx) => {
+        const result = await this.check(tx, orderId, code.trim(), settings.maxAttempts);
+        // A verified phone can make the order qualify: the policy decides, in its own handler.
+        if (result.kind === 'verified' && auto.enabled) {
+          await this.outbox.enqueue(tx, { topic: AUTO_CONFIRMATION_TOPIC, aggregateType: 'order', aggregateId: orderId, payload: { orderId }, dedupKey: `order:${orderId}:${AUTO_CONFIRMATION_TOPIC}:phone_verified` });
+        }
+        return result;
+      },
+      { timeout: TRANSACTION_TIMEOUT_MS },
+    );
     const audit = { actorId: null, actorType: 'customer' as const, ipAddress, entityType: 'order' as const, entityId: orderId };
     if (outcome.kind === 'verified') {
       await this.audit.recordSafely({ ...audit, action: 'order.phone_verified', after: { verifiedAt: outcome.verifiedAt.toISOString() } });
