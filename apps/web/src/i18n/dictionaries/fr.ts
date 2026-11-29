@@ -4,6 +4,7 @@ import { shippingFr } from './shipping/fr';
 import { confirmationSettingsFr } from './confirmation-settings/fr';
 import { ordersAdminFr } from './orders-admin/fr';
 import { callQueueFr } from './call-queue/fr';
+import { riskAdminFr } from './risk-admin/fr';
 import { checkoutFr } from './checkout/fr';
 import { orderPageFr } from './order-page/fr';
 import type { Dictionary } from './en';
@@ -610,6 +611,7 @@ export const fr = {
     confirmationSettings: confirmationSettingsFr,
     orders: ordersAdminFr,
     callQueue: callQueueFr,
+    risk: riskAdminFr,
     customerAccounts: {
       title: 'Comptes clients',
       lead: 'Comptes de la boutique. Les invités qui commandent sans compte n’apparaissent pas ici.',

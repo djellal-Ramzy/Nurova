@@ -57,6 +57,12 @@ export const AUDIT_ACTIONS = [
   'order.edited',
   /** Orders exported (filters and row count; never the rows). */
   'order.exported',
+  /** A risk rule's weight, parameters or activation changed (spec §12). */
+  'risk.rule_updated',
+  /** A customer marked trusted or blocked by staff, or the mark removed. */
+  'risk.override_set',
+  'watchlist.added',
+  'watchlist.lifted',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -122,6 +128,10 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'order.phone_code_locked': 'denied',
   'order.edited': 'success',
   'order.exported': 'success',
+  'risk.rule_updated': 'success',
+  'risk.override_set': 'success',
+  'watchlist.added': 'success',
+  'watchlist.lifted': 'success',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',
@@ -146,7 +156,10 @@ export type AuditEntityType =
   | 'settings'
   | 'order'
   | 'shipping_connection'
-  | 'shipping_rule';
+  | 'shipping_rule'
+  | 'risk_rule'
+  | 'customer'
+  | 'watchlist_entry';
 
 export type AuditActor = {
   actorId: string | null;
