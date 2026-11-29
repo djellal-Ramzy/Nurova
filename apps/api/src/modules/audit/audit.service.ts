@@ -48,6 +48,11 @@ export const AUDIT_ACTIONS = [
   /** A confirmation call recorded by staff (outcome, duration, callback). */
   'order.call_recorded',
   'order.note_added',
+  /** A phone verification code sent to the order's phone (never the code itself). */
+  'order.phone_code_sent',
+  'order.phone_verified',
+  /** Too many wrong codes: the order's phone verification is locked. */
+  'order.phone_code_locked',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -108,6 +113,9 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'order.lookup_locked': 'denied',
   'order.call_recorded': 'success',
   'order.note_added': 'success',
+  'order.phone_code_sent': 'success',
+  'order.phone_verified': 'success',
+  'order.phone_code_locked': 'denied',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',

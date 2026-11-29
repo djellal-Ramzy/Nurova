@@ -5,10 +5,9 @@ import { Prisma } from '@nuvora/database';
 import type { ValidatedEnvironment } from '../../config/env.config.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
-import { NOTIFICATION_PROVIDERS } from '../settings/notification-providers.js';
-import { SettingsService } from '../settings/settings.service.js';
 import { AdminAlertsService } from './admin-alerts.service.js';
 import { SmsTransport, WhatsAppTransport, type NotificationChannel } from './channels/channel-transport.js';
+import { MessageChannels } from './channels/message-channels.js';
 import { DEFAULT_NOTIFICATION_RULES, DEFAULT_NOTIFICATION_TEMPLATES, FALLBACK_NOTIFICATION_LOCALE, NOTIFICATION_LOCALES, type NotificationLocale } from './default-templates.js';
 import { fillTemplate, renderOrderEmail, type TemplateValues } from './render-template.js';
 
@@ -53,7 +52,7 @@ export class NotificationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
-    private readonly settings: SettingsService,
+    private readonly channels: MessageChannels,
     private readonly sms: SmsTransport,
     private readonly whatsapp: WhatsAppTransport,
     private readonly alerts: AdminAlertsService,
@@ -136,7 +135,7 @@ export class NotificationService {
       return this.record(channel, { ...base, renderedSubject: rendered.subject, renderedBody: JSON.stringify({ html: rendered.html, text: rendered.text }), status: 'queued' });
     }
     const body = fillTemplate(template.body, values);
-    if (!(await this.providerReady(channel))) return this.record(channel, { ...base, renderedBody: body, status: 'skipped_no_provider' });
+    if (!(await this.channels.isReady(channel))) return this.record(channel, { ...base, renderedBody: body, status: 'skipped_no_provider' });
     const created = await this.record(channel, { ...base, renderedBody: body, status: 'sending' });
     if (created.status === 'duplicate') return created;
     return this.sendText(channel, base.dedupKey, { to: recipient, body, locale, templateName: template.providerTemplateName });
@@ -168,13 +167,6 @@ export class NotificationService {
   private hasMarketingConsent(order: NotificationOrder): boolean {
     const [latest] = order.customerAccount?.consents ?? [];
     return latest ? latest.granted : order.customer.marketingOptIn;
-  }
-
-  /** A channel sends only when a provider is registered for it, a connection is chosen and the channel is enabled. */
-  private async providerReady(channel: Exclude<NotificationChannel, 'email'>): Promise<boolean> {
-    if (NOTIFICATION_PROVIDERS[channel].length === 0) return false;
-    const settings = await this.settings.get('notifications');
-    return channel === 'sms' ? settings.smsEnabled && Boolean(settings.smsConnectionId) : settings.whatsappEnabled && Boolean(settings.whatsappConnectionId);
   }
 
   private async record(channel: NotificationChannel, data: Prisma.NotificationMessageUncheckedCreateInput): Promise<ChannelOutcome> {

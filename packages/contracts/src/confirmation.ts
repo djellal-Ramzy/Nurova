@@ -62,3 +62,29 @@ export type RecordCallResult = {
 };
 
 export type AddOrderNoteRequest = { body: string };
+
+/**
+ * Phone verification (spec §7.2): a one-time code sent to the order's phone
+ * by SMS or WhatsApp. A verified code records phone_verified_at; it never
+ * confirms the order by itself. Off until a messaging provider exists.
+ */
+export const PHONE_CODE_LENGTH = 6;
+export const PHONE_CODE_CHANNELS = ['sms', 'whatsapp'] as const;
+export type PhoneCodeChannel = (typeof PHONE_CODE_CHANNELS)[number];
+export const PHONE_CHALLENGE_STATUSES = ['active', 'verified', 'expired', 'locked'] as const;
+export type PhoneChallengeStatus = (typeof PHONE_CHALLENGE_STATUSES)[number];
+
+/** Answer to POST /order-access/:n/phone-code. */
+export type PhoneCodeSent = {
+  channel: PhoneCodeChannel;
+  expiresAt: string;
+  /** A new code can be asked for from then on. */
+  resendAvailableAt: string;
+  /** Codes this order may still receive. */
+  sendsLeft: number;
+};
+
+export type VerifyPhoneCodeRequest = { code: string };
+
+/** Answer to POST /order-access/:n/phone-code/verify. */
+export type PhoneCodeVerified = { phoneVerified: true; verifiedAt: string };

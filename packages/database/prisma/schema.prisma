@@ -1281,6 +1281,7 @@ model Order {
   reservations      StockReservation[]
   riskAssessments   RiskAssessment[]
   verifications     VerificationAttempt[]
+  phoneChallenges   ConfirmationChallenge[]
   shipments         Shipment[]
   payments          Payment[]
   returns           Return[]
@@ -1395,6 +1396,28 @@ model OrderNote {
   @@index([orderId, createdAt])
   @@index([authorId])
   @@map("order_notes")
+}
+
+/// One-time codes sent to the order's phone (migration 0026). Only an HMAC of the code is stored;
+/// at most one active challenge per order (partial unique index in SQL).
+model ConfirmationChallenge {
+  id         String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel    String // sms | whatsapp
+  codeHash   String    @map("code_hash")
+  status     String    @default("active") // active | verified | expired | locked
+  attempts   Int       @default(0)
+  sendCount  Int       @default(1) @map("send_count")
+  expiresAt  DateTime  @map("expires_at")
+  lastSentAt DateTime  @default(now()) @map("last_sent_at")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([orderId, createdAt])
+  @@index([lastSentAt])
+  @@map("confirmation_challenges")
 }
 
 /// Tentatives de confirmation : chaque appel, SMS, WhatsApp est tracé.

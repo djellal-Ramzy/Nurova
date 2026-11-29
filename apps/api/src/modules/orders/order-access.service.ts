@@ -33,6 +33,9 @@ const tokenMatches = (token: string, storedHash: string | null): boolean => {
   return stored.length === given.length && timingSafeEqual(stored, given);
 };
 
+const ownedBy = (order: { accessTokenHash: string | null; customerAccountId: string | null }, owner: OrderOwner): boolean =>
+  owner.type === 'token' ? tokenMatches(owner.token, order.accessTokenHash) : order.customerAccountId === owner.customerAccountId;
+
 const money = (value: Prisma.Decimal): string => value.toFixed(MONEY_DECIMALS);
 
 const isOption = (value: unknown): value is { name: string; value: string } =>
@@ -69,11 +72,16 @@ export class OrderAccessService {
     return this.view(orderNumber, owner);
   }
 
+  /** The order's id when the caller owns it; the same 404 as every other refusal otherwise. */
+  async orderIdFor(orderNumber: string, owner: OrderOwner): Promise<string> {
+    const order = await this.prisma.order.findUnique({ where: { orderNumber }, select: { id: true, accessTokenHash: true, customerAccountId: true } });
+    if (!order || !ownedBy(order, owner)) throw notFound();
+    return order.id;
+  }
+
   private async find(orderNumber: string, owner: OrderOwner): Promise<PublicOrderRow> {
     const order = await this.prisma.order.findUnique({ where: { orderNumber }, include: PUBLIC_ORDER });
-    if (!order) throw notFound();
-    const allowed = owner.type === 'token' ? tokenMatches(owner.token, order.accessTokenHash) : order.customerAccountId === owner.customerAccountId;
-    if (!allowed) throw notFound();
+    if (!order || !ownedBy(order, owner)) throw notFound();
     return order;
   }
 

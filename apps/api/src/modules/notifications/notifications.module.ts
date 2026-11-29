@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { AdminAlertsService } from './admin-alerts.service.js';
 import { LogSmsTransport, LogWhatsAppTransport, SmsTransport, WhatsAppTransport } from './channels/channel-transport.js';
+import { MessageChannels } from './channels/message-channels.js';
 import { NotificationSendHandler } from './notification-send.handler.js';
 import { NotificationService } from './notification.service.js';
 
@@ -15,10 +16,11 @@ import { NotificationService } from './notification.service.js';
   providers: [
     { provide: SmsTransport, useClass: LogSmsTransport },
     { provide: WhatsAppTransport, useClass: LogWhatsAppTransport },
+    MessageChannels,
     AdminAlertsService,
     NotificationService,
     NotificationSendHandler,
   ],
-  exports: [NotificationService, AdminAlertsService],
+  exports: [NotificationService, AdminAlertsService, MessageChannels, SmsTransport, WhatsAppTransport],
 })
 export class NotificationsModule {}
