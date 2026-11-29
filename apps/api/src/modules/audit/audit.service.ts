@@ -63,6 +63,10 @@ export const AUDIT_ACTIONS = [
   'risk.override_set',
   'watchlist.added',
   'watchlist.lifted',
+  /** A shipment requested from a carrier (attempt n), cancelled at it, or an unknown outcome resolved by staff. */
+  'shipment.requested',
+  'shipment.cancelled',
+  'shipment.reconciled',
   'shipping.connection_created',
   'shipping.connection_updated',
   'shipping.connection_tested',
@@ -132,6 +136,9 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'risk.override_set': 'success',
   'watchlist.added': 'success',
   'watchlist.lifted': 'success',
+  'shipment.requested': 'success',
+  'shipment.cancelled': 'success',
+  'shipment.reconciled': 'success',
   'shipping.connection_created': 'success',
   'shipping.connection_updated': 'success',
   'shipping.connection_tested': 'success',
@@ -159,7 +166,8 @@ export type AuditEntityType =
   | 'shipping_rule'
   | 'risk_rule'
   | 'customer'
-  | 'watchlist_entry';
+  | 'watchlist_entry'
+  | 'shipment';
 
 export type AuditActor = {
   actorId: string | null;

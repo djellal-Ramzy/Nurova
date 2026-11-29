@@ -310,3 +310,37 @@ export type DeliveryOptionsResponse = {
   available: boolean;
   options: DeliveryOption[];
 };
+
+/** A shipment as staff see it (task E1). */
+export type ShipmentView = {
+  id: string;
+  orderId: string;
+  status: ShipmentStatus;
+  providerName: string;
+  createdVia: 'api' | 'manual';
+  /** 1 for the first request of an order, then 2, 3… after failures. */
+  attempt: number;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  /** The provider can give a label (stored link, or the operation is supported). */
+  labelAvailable: boolean;
+  /** The provider can cancel it now. */
+  cancellable: boolean;
+  lastError: string | null;
+  createdAt: string;
+};
+
+/** One order of a bulk request: the new shipment, or why none was requested. */
+export type BulkShipmentResult = { orderId: string; ok: true; shipment: ShipmentView } | { orderId: string; ok: false; code: string; message: string };
+
+/**
+ * Resolving a creation with an unknown outcome: look it up at the provider
+ * (when it documents a lookup), record what staff found there, or confirm it
+ * was not created (a new attempt can then be requested).
+ */
+export type ReconcileShipmentRequest = { action: 'lookup' } | { action: 'found'; trackingNumber: string; externalId?: string } | { action: 'not_created' };
+
+export type CancelShipmentRequest = { reasonCode: string; comment?: string };
+
+/** A label: a link to the provider's PDF (bytes are streamed as application/pdf instead). */
+export type ShipmentLabelLink = { url: string };
