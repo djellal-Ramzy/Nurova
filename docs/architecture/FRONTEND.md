@@ -83,6 +83,9 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | Login | `POST /auth/login` | connected |
 | Session restore / sign-out | `POST /auth/refresh`, `POST /auth/logout` | connected |
 | Overview | `GET /users` (count), `GET /roles`, `GET /sessions`, `GET /health` | connected, each card gated by permission |
+| Dashboard (on the overview) | `GET /analytics/overview`, `GET /analytics/attention` | connected for `reports.read` (REPORTS.md) |
+| Reports | `GET /reports/*`, `GET /reports/attribution`, CSV | connected |
+| Customers | `/customers`, `/customers/:id`, `/customers/:id/orders`, `POST /customers/:id/notes` | connected; customer accounts link to the customer page |
 | Users | `GET/POST /users`, `PATCH /users/:id`, `/status`, `/role`, `/password`, `DELETE /users/:id/sessions`, `DELETE /users/:id` | connected: server pagination, search, role and status filters (in the URL) |
 | Roles | `GET /roles`, `GET /permissions`, `PATCH /roles/:id/permissions` | connected: grant/revoke diff, read-only where the API would refuse |
 | My account | `GET /auth/me`, `PATCH /auth/change-password`, `GET/DELETE /sessions`, `POST /auth/logout-all` | connected |
@@ -107,11 +110,10 @@ API exists, screen missing:
 1. **Manual shipments**: recording a parcel given to a carrier by hand and
    its statuses (`POST /orders/:id/shipments/manual`, `POST /shipments/:id/status`),
    and requesting API shipments, labels and cancellation from the order page.
-2. **Attribution report** (`GET /reports/attribution`).
-3. **Overview sales figures**: the overview still says sales appear once the
-   orders module is connected; it now is, but no sales summary endpoint exists yet.
+2. **Wilaya names in reports** come from the order snapshot
+   (`orders.wilaya_name`), so the Arabic dashboard can show "Alger".
 
-Not in the API yet (tables and reserved permissions only): customers,
+Not in the API yet (tables and reserved permissions only):
 payments / COD payouts (task F2, waits for a carrier statement sample),
 discounts, marketing, reviews, content, notifications admin, the audit log.
 

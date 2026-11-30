@@ -57,6 +57,8 @@ describe('Settings (e2e)', () => {
       'phone_verification',
       'auto_confirmation',
       'shipping',
+      'reports',
+      'customers',
       'privacy',
       'notifications',
     ]);
