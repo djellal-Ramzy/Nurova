@@ -36,6 +36,8 @@ describe('products list', () => {
     expect(visibleKeys(['products.read'])).toContain('products');
     expect(visibleKeys(['customers.read'])).not.toContain('products');
     expect(PLANNED_MODULE_KEYS).not.toContain('products');
+    // Orders (with returns) are live screens, not a planned module.
+    expect(PLANNED_MODULE_KEYS).not.toContain('orders');
   });
 
   test('bulk actions follow the permissions', () => {

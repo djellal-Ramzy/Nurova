@@ -1,12 +1,13 @@
 import { Module, type ExecutionContext } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule, type ThrottlerStorage } from '@nestjs/throttler';
 import { AUTH_RATE_LIMITED_KEY } from '../../common/auth/decorators.js';
 import {
   AuthSettings,
   MS_PER_MINUTE,
 } from '../../common/security/auth-settings.js';
+import { RATE_LIMIT_STORAGE, RateLimitStorageModule } from '../../common/security/rate-limit-storage.module.js';
 import { AccountTokensModule } from '../account-tokens/account-tokens.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
@@ -29,10 +30,12 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     // - "api": ONE budget per client across all routes. The library's default
     //   key includes the route, which would make it a per-route limit.
     // - "auth": only on @AuthRateLimited() routes, counted per route.
-    // Storage is in memory, i.e. per instance: use a shared store with several instances.
+    // Counters live in memory (per instance) unless RATE_LIMIT_STORE=redis shares them.
     ThrottlerModule.forRootAsync({
-      inject: [AuthSettings],
-      useFactory: (settings: AuthSettings) => ({
+      imports: [RateLimitStorageModule],
+      inject: [AuthSettings, RATE_LIMIT_STORAGE],
+      useFactory: (settings: AuthSettings, storage: ThrottlerStorage | null) => ({
+        ...(storage ? { storage } : {}),
         throttlers: [
           {
             name: 'api',

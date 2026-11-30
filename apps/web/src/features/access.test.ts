@@ -99,8 +99,10 @@ describe('diffPermissions', () => {
 
 describe('plannedNavFor', () => {
   test('shows a planned module to holders of one of its reserved permissions', () => {
-    const visible = plannedNavFor(['orders.read']);
-    expect(visible).toContain('orders');
+    const visible = plannedNavFor(['payouts.read']);
+    expect(visible).toContain('payments');
+    // Orders are live screens now, never a planned entry.
+    expect(plannedNavFor(['orders.read'])).not.toContain('orders');
     expect(visible).not.toContain('marketing');
     // Modules that reserve no permission are visible to everyone.
     expect(visible).toContain('notifications');

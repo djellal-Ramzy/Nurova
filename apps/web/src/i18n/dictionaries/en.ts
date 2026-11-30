@@ -77,10 +77,6 @@ const permissions = {
 } satisfies Record<PermissionKey, string>;
 
 const plannedModules = {
-  orders: {
-    name: 'Orders',
-    summary: 'Guest carts, the confirmation queue, invoices and returns.',
-  },
   customers: {
     name: 'Customers',
     summary: 'Customer records, addresses, notes and risk profile.',

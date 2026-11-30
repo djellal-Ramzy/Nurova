@@ -244,5 +244,21 @@ describe('Sessions bookkeeping and maintenance (e2e)', () => {
       const ids = (list: bigint[]) => list.map(String).toSorted((a, b) => a.localeCompare(b));
       expect(ids(remaining)).toEqual(ids([pending.id, dead.id, recent.id]));
     });
+
+    it('deletes refused carrier webhooks after 30 days, keeps accepted ones and recent refusals', async () => {
+      const REFUSED_WEBHOOK_DAYS = 30;
+      const now = new Date();
+      await ctx.prisma.webhookEvent.deleteMany();
+      const webhook = (signatureOk: boolean, status: string, receivedAt: Date) =>
+        ctx.prisma.webhookEvent.create({ data: { source: 'test-carrier', signatureOk, status, payload: {}, receivedAt, externalId: signatureOk ? randomUUID() : null }, select: { id: true } });
+      await webhook(false, 'ignored', daysAgo(REFUSED_WEBHOOK_DAYS + 1, now));
+      const accepted = await webhook(true, 'processed', daysAgo(REFUSED_WEBHOOK_DAYS + 1, now));
+      const recentRefusal = await webhook(false, 'ignored', daysAgo(1, now));
+
+      expect((await purge(now)).refusedWebhooks).toBe(1);
+      const remaining = (await ctx.prisma.webhookEvent.findMany({ select: { id: true } })).map((row) => String(row.id)).toSorted((a, b) => a.localeCompare(b));
+      expect(remaining).toEqual([String(accepted.id), String(recentRefusal.id)].toSorted((a, b) => a.localeCompare(b)));
+      await ctx.prisma.webhookEvent.deleteMany();
+    });
   });
 });

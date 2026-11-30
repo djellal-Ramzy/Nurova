@@ -987,10 +987,6 @@ export const fr = {
         operations: 'Exploitation',
       },
       items: {
-        orders: {
-          name: 'Commandes',
-          summary: 'Paniers invités, file de confirmation, factures et retours.',
-        },
         customers: {
           name: 'Clients',
           summary: 'Fiches clients, adresses, notes et profil de risque.',

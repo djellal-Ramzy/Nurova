@@ -85,7 +85,6 @@ export const MODULES_NAV: AdminNavItem = {
 };
 
 export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
-  orders: ShoppingCartIcon,
   customers: UsersIcon,
   shipping: TruckIcon,
   payments: CreditCardIcon,

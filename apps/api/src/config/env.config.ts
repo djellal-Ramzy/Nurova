@@ -17,6 +17,12 @@ import { DEFAULT_PASSWORD_POLICY } from '@nuvora/validation';
 import { parseKeyring } from '../modules/integrations/secret-box.js';
 
 /** How e-mail leaves the API: "log" (development, nothing sent) or Brevo. */
+/** Where rate-limit counters live: per instance, or shared through Redis. */
+export enum RateLimitStore {
+  Memory = 'memory',
+  Redis = 'redis',
+}
+
 export enum EmailTransportKind {
   Log = 'log',
   Brevo = 'brevo',
@@ -99,6 +105,10 @@ class EnvironmentVariables {
 
   @IsString()
   REDIS_URL = 'redis://localhost:6379';
+
+  /** "redis" shares rate-limit counters between API instances (REDIS_URL); "memory" keeps them per instance. */
+  @IsEnum(RateLimitStore, { message: 'RATE_LIMIT_STORE must be one of: memory, redis' })
+  RATE_LIMIT_STORE: RateLimitStore = RateLimitStore.Memory;
 
   @IsInt()
   @Min(1)

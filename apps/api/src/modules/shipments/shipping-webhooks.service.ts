@@ -15,6 +15,8 @@ const MS_PER_SECOND = 1000;
 /** One alert per connection per hour for refused calls: a burst of forged calls is one problem, not hundreds. */
 const ALERT_QUIET_MS = 3_600_000;
 const MAX_ERROR_LENGTH = 500;
+/** A refused call is anyone's data: only this much of its body is kept (enough to diagnose a wrong secret). */
+const REFUSED_BODY_MAX_BYTES = 16_384;
 const REFUSED_ALERT_TITLE = 'Carrier webhook refused';
 const UNUSABLE_STATUSES: ReadonlySet<string> = new Set(['disabled', 'disconnected']);
 const RECEIVED: WebhookReply = { status: HttpStatus.OK, body: { received: true } };
@@ -130,7 +132,7 @@ export class ShippingWebhooksService {
         externalId: null,
         signatureOk: false,
         headers: redact(request.headers) as Prisma.InputJsonValue,
-        payload: { body: redact(bodyOf(request.rawBody)) } as Prisma.InputJsonValue,
+        payload: { body: request.rawBody.length > REFUSED_BODY_MAX_BYTES ? { unparsedBytes: request.rawBody.length } : redact(bodyOf(request.rawBody)) } as Prisma.InputJsonValue,
         status: 'ignored',
         error: code,
       },

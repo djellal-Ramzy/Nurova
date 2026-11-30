@@ -9,12 +9,17 @@ Zod, Sonner, Motion. One app, two experiences: the storefront and the back offic
 ```
 src/
   app/[lang]/                 every page is under a locale segment (ar | fr | en)
-    (store)/                  storefront: home, shop, cart, checkout, track-order,
-                              about, contact, faq, privacy, terms, delivery-returns
-    (auth)/login/             staff sign-in
-    admin/                    back office: overview, users, roles, account,
-                              modules, modules/[module]
-  proxy.ts                    locale redirect + optimistic admin gate
+    (store)/                  storefront: home, shop, product, cart, checkout (+ placed),
+                              orders/[number] (guest), track-order, account (orders,
+                              addresses, security), about, contact, faq, privacy,
+                              terms, delivery-returns
+    (auth)/                   staff sign-in, forgot / reset password
+    admin/                    back office: overview, users, roles, account, products,
+                              categories, attributes, customer-accounts, orders,
+                              returns, call-queue, risk, settings/shipping,
+                              settings/confirmation, modules, modules/[module]
+  proxy.ts                    locale redirect, optimistic admin gate, ad attribution
+                              touches (first touch once, last touch each visit)
   config/capabilities.ts      what the API implements today (the one switch)
   config/site.ts              public config (API URL, site URL, support channels)
   i18n/                       locales, dictionaries (en is the type source), Intl formatting
@@ -83,22 +88,36 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | My account | `GET /auth/me`, `PATCH /auth/change-password`, `GET/DELETE /sessions`, `POST /auth/logout-all` | connected |
 | Modules | none | static status of every planned module (`config/capabilities.ts`) |
 | Storefront content pages | none needed | static, prerendered per locale |
-| Shop, search, cart, checkout, order tracking | none exist | routes exist, show an honest "opening soon" state, `noindex` |
+| Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md) |
+| Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, sends attribution touches and consent (if answered) |
+| Order page, tracking | `GET /order-access/:number`, `POST /track`, phone code endpoints | connected |
+| Account orders | `/customer/me/orders`, `/customer/me/orders/:number` | connected |
+| Orders (back office) | `/orders`, `/orders/:id`, transitions, edit, notes, export | connected; "Record a return" instead of "mark returned" |
+| Returns | `/returns`, `POST /orders/:id/returns`, receive / inspect / approve | connected (approval needs `inventory.adjust`) |
+| Call queue | `/orders/confirmation-queue/next`, `/orders/:id/confirmation-queue/release`, `/orders/:id/calls`, `/orders/:id/notes` | connected |
+| Risk | `/risk/*` | connected |
+| Settings → Shipping providers, Confirmation | `/shipping/*`, `/settings/*` | connected |
 
-## Backend gaps
+## Gaps
 
-Nothing below is simulated in the UI. Each needs an API module first.
+Nothing below is simulated in the UI.
 
-The public catalogue and the cart now exist (CATALOG.md).
+API exists, screen missing:
 
-1. **Guest checkout.** No endpoint to create an order, list delivery options
-   for a wilaya/commune, or list payment methods.
-2. **Order tracking.** No lookup endpoint or verification rule (for example
-   order reference + phone).
-3. **Back-office modules.** Orders,
-   customers, delivery, payments, discounts, marketing, reviews, content,
-   reports, notifications, settings and the audit log have tables and
-   reserved permissions but no controllers.
+1. **Manual shipments**: recording a parcel given to a carrier by hand and
+   its statuses (`POST /orders/:id/shipments/manual`, `POST /shipments/:id/status`),
+   and requesting API shipments, labels and cancellation from the order page.
+2. **Attribution report** (`GET /reports/attribution`).
+3. **Overview sales figures**: the overview still says sales appear once the
+   orders module is connected; it now is, but no sales summary endpoint exists yet.
+
+Not in the API yet (tables and reserved permissions only): customers,
+payments / COD payouts (task F2, waits for a carrier statement sample),
+discounts, marketing, reviews, content, notifications admin, the audit log.
+
+Storefront: no cookie-consent banner yet. Checkout sends ads consent only
+from the `nv_consent` cookie ({"ads": true|false}) that such a banner would
+set; without it no ad-pixel id (`_fbp`, `_fbc`, `_ttp`) is ever sent or stored.
 
 ## Turning a module on
 

@@ -43,11 +43,6 @@ type PlannedModule = {
  * have no working controller in apps/api yet.
  */
 export const PLANNED_ADMIN_MODULES = {
-  orders: {
-    area: 'sales',
-    models: ['Cart', 'CartItem', 'Order', 'OrderItem', 'OrderStatusHistory', 'Invoice', 'Return'],
-    permissions: ['orders.read', 'orders.write', 'orders.confirm', 'orders.cancel', 'orders.export'],
-  },
   customers: {
     area: 'sales',
     models: ['Customer', 'CustomerAddress', 'CustomerNote', 'CustomerRiskProfile', 'WatchlistEntry'],

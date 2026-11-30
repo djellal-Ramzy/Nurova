@@ -27,11 +27,13 @@ export type PurgeResult = {
   lookupAttempts: number;
   /** Checkout idempotency locks and records past their expiry (they are never replayed again). */
   idempotencyKeys: number;
+  /** Carrier webhooks refused as unverified, past their retention (accepted ones stay: tracking history). */
+  refusedWebhooks: number;
 };
 
 type Writer = Pick<
   Prisma.TransactionClient,
-  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage' | 'order' | 'orderLookupAttempt' | 'idempotencyKey'
+  'session' | 'authAttempt' | 'customerAccount' | 'customerSession' | 'accountToken' | 'notificationMessage' | 'outboxMessage' | 'order' | 'orderLookupAttempt' | 'idempotencyKey' | 'webhookEvent'
 >;
 
 /** Same lock name on every instance: only one of them purges per round. */
@@ -50,6 +52,8 @@ const SENT_EMAIL_DAYS = 30;
 const DONE_OUTBOX_DAYS = 14;
 /** Order tracking lookups only feed the brute-force limits (one hour windows). */
 const LOOKUP_ATTEMPT_DAYS = 7;
+/** Refused carrier webhooks (bad signature or token) are kept this long for investigation; anyone can send them. */
+const REFUSED_WEBHOOK_DAYS = 30;
 
 /**
  * Deletes rows that no longer serve any purpose:
@@ -125,7 +129,8 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
     });
     const privacy = await this.purgeOrderClientData(writer, now);
     const idempotency = await writer.idempotencyKey.deleteMany({ where: { expiresAt: { lt: now } } });
-    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count, ...privacy, idempotencyKeys: idempotency.count };
+    const refusedWebhooks = await writer.webhookEvent.deleteMany({ where: { signatureOk: false, status: 'ignored', receivedAt: { lt: new Date(now.getTime() - REFUSED_WEBHOOK_DAYS * MS_PER_DAY) } } });
+    return { sessions: sessions.count, authAttempts: authAttempts.count, abandonedAttempts: abandoned.count, ...customers, doneOutboxMessages: outbox.count, ...privacy, idempotencyKeys: idempotency.count, refusedWebhooks: refusedWebhooks.count };
   }
 
   /** Client data kept on orders for fraud checks expires as configured in Admin Settings (privacy). */
