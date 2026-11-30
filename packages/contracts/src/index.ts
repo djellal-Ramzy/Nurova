@@ -22,3 +22,5 @@ export * from './confirmation.js';
 export * from './orders-admin.js';
 export * from './returns.js';
 export * from './reports.js';
+export * from './analytics.js';
+export * from './customers-admin.js';

@@ -55,6 +55,13 @@ const PARCEL_WEIGHT_GRAMS_MAX = 100_000;
 const RATE_MAX_AGE_DAYS = 7;
 const RATE_MAX_AGE_DAYS_CEILING = 90;
 
+// --- reports and customers (phase 5) ---
+const MIN_SHIPMENTS_FOR_RATE = 10;
+const MIN_SHIPMENTS_FOR_RATE_MAX = 1000;
+const VIP_MIN_DELIVERED_ORDERS = 3;
+const VIP_MIN_DELIVERED_ORDERS_MIN = 2;
+const VIP_MIN_DELIVERED_ORDERS_MAX = 100;
+
 // --- privacy (agreed default: 90 days) ---
 const RETENTION_DAYS = 90;
 
@@ -95,6 +102,16 @@ export const STORE_SETTINGS = {
     defaultParcelWeightGrams: { kind: 'int', default: DEFAULT_PARCEL_WEIGHT_GRAMS, min: ONE, max: PARCEL_WEIGHT_GRAMS_MAX },
     /** Provider-synchronised rates older than this are hidden from checkout until the next successful sync. */
     rateMaxAgeHours: { kind: 'int', default: RATE_MAX_AGE_DAYS * HOURS_PER_DAY, min: ONE, max: RATE_MAX_AGE_DAYS_CEILING * HOURS_PER_DAY },
+  },
+  /** Dashboard and reports. */
+  reports: {
+    /** A wilaya's delivery rate is shown once it has at least this many finished shipments in the period. */
+    minShipmentsForRate: { kind: 'int', default: MIN_SHIPMENTS_FOR_RATE, min: ONE, max: MIN_SHIPMENTS_FOR_RATE_MAX },
+  },
+  /** Customer segments in the back office. */
+  customers: {
+    /** Delivered orders from which a customer counts as VIP. */
+    vipMinDeliveredOrders: { kind: 'int', default: VIP_MIN_DELIVERED_ORDERS, min: VIP_MIN_DELIVERED_ORDERS_MIN, max: VIP_MIN_DELIVERED_ORDERS_MAX },
   },
   privacy: {
     /** Keep a keyed hash of the customer's IP on orders (fraud checks); never the IP itself. */
