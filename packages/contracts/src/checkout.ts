@@ -65,6 +65,10 @@ export type PlaceOrderRequest = {
   /** The total shown to the customer; a different server total answers 409 price_changed. */
   expectedTotal: string;
   quoteToken: string;
+  /** Where the visitor came from (task G1). Untrusted: the API keeps known keys only, capped. */
+  attribution?: AttributionTouches;
+  /** What the visitor agreed to. Without ads consent, ad-pixel ids are never stored. */
+  consent?: CheckoutConsent;
   /** Honeypot: hidden from people, left empty. Anything in it is refused like any invalid request. */
   website?: string;
 };
@@ -97,3 +101,13 @@ export const CHECKOUT_ERROR_CODES = [
   'too_many_orders',
 ] as const;
 export type CheckoutErrorCode = (typeof CHECKOUT_ERROR_CODES)[number];
+
+/** One visit's campaign data, as noted by the storefront (keys as in the URL). */
+export type AttributionTouch = Partial<
+  Record<'utm_source' | 'utm_medium' | 'utm_campaign' | 'utm_content' | 'utm_term' | 'fbclid' | 'gclid' | 'ttclid' | 'landing_path' | 'referrer_host' | 'at', string>
+>;
+
+/** First touch (never overwritten) and last touch; ad-pixel browser ids only with ads consent. */
+export type AttributionTouches = { firstTouch?: AttributionTouch; lastTouch?: AttributionTouch; fbp?: string; fbc?: string; ttp?: string };
+
+export type CheckoutConsent = { ads: boolean; marketing?: boolean };

@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
-import { MAX_CART_LINE_QUANTITY, RISK_LEVELS, type ContentLocaleKey, type OrderActorType, type RiskLevel } from '@nuvora/contracts';
+import { MAX_CART_LINE_QUANTITY, RISK_LEVELS, type CheckoutConsent, type ContentLocaleKey, type OrderActorType, type RiskLevel } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { normalizeAlgerianPhone } from '@nuvora/validation';
+import { AttributionRecorder } from '../attribution/attribution-recorder.js';
+import type { SanitizedAttribution } from '../attribution/attribution-sanitizer.js';
 import { currentRequestContext } from '../../common/request-context/request-context.js';
 import { PrivacyHasher } from '../../common/security/privacy-hasher.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -33,6 +35,9 @@ export type OrderDraft = {
   note?: string | null;
   /** The total the customer saw; a different server total answers 409 price_changed with the new quote. */
   expectedTotal?: string;
+  /** Already sanitised by the API layer (task G1). */
+  attribution?: SanitizedAttribution | null;
+  consent?: CheckoutConsent | null;
 };
 
 /** Who places the order and from where (set by the API layer, never by the body). */
@@ -117,6 +122,7 @@ export class OrderCreationService {
     private readonly settings: SettingsService,
     private readonly hasher: PrivacyHasher,
     private readonly storage: MediaStorage,
+    private readonly attribution: AttributionRecorder,
   ) {}
 
   async create(draft: OrderDraft, context: CreationContext): Promise<PlacedOrder> {
@@ -189,6 +195,7 @@ export class OrderCreationService {
         await this.reserve(tx, created.id, lines);
         await this.recordHistory(tx, created.id, context, assessment);
         await this.risk.record(created.id, assessment, tx);
+        await this.attribution.record(tx, { orderId: created.id, customerId, ipHash }, draft.attribution ?? null, draft.consent ?? null);
         if (draft.source.type === 'cart') await tx.cart.update({ where: { id: draft.source.cartId }, data: { status: 'converted', convertedOrderId: created.id } });
         await this.enqueueFollowUps(tx, created, verifyPhone, settings.autoConfirm);
         return created;

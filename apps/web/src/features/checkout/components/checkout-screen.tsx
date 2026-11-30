@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import { checkoutAttribution } from '@/features/attribution/touches';
 import { getCart } from '@/features/cart/cart-client';
 import { setCart, useCart } from '@/features/cart/cart-store';
 import { canCheckout } from '@/features/cart/checkout-gate';
@@ -249,6 +250,8 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
         expectedTotal: quoteState.quote.total,
         quoteToken: quoteState.quote.quoteToken,
         website: parsed.website,
+        // Where the visitor came from (noted by the proxy) and their ads consent, if they gave an answer.
+        ...checkoutAttribution(document.cookie),
       };
       const fingerprint = JSON.stringify(body);
       if (attempt.current?.body !== fingerprint) attempt.current = { key: crypto.randomUUID(), body: fingerprint };

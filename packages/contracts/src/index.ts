@@ -21,3 +21,4 @@ export * from './order-public.js';
 export * from './confirmation.js';
 export * from './orders-admin.js';
 export * from './returns.js';
+export * from './reports.js';

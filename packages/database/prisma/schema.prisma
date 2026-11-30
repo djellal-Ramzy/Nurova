@@ -2059,6 +2059,10 @@ model OrderAttribution {
   gclid      String?
   fbp        String?
   fbc        String?
+  /// Ad-pixel ids (fbp, fbc, ttp) only with ads consent (task G1, migration 0028).
+  ttp          String?
+  landingPath  String?  @map("landing_path")
+  referrerHost String?  @map("referrer_host")
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([source, campaign, createdAt])

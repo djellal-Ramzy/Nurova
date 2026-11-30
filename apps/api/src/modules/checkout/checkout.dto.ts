@@ -1,13 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DELIVERY_MODES, MAX_CART_LINE_QUANTITY, type CheckoutSourceInput, type ContentLocaleKey, type DeliveryMode } from '@nuvora/contracts';
+import { DELIVERY_MODES, MAX_CART_LINE_QUANTITY, type CheckoutConsent, type CheckoutSourceInput, type ContentLocaleKey, type DeliveryMode } from '@nuvora/contracts';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -146,6 +148,17 @@ export class CheckoutQuoteDto {
   shipping!: ShippingChoiceDto;
 }
 
+export class CheckoutConsentDto implements CheckoutConsent {
+  @ApiProperty({ description: 'Ads consent: without it, ad-pixel browser ids are never stored.' })
+  @IsBoolean()
+  ads!: boolean;
+
+  @ApiPropertyOptional({ description: 'Agreed to receive offers.' })
+  @IsOptional()
+  @IsBoolean()
+  marketing?: boolean;
+}
+
 export class PlaceOrderDto {
   @ApiProperty({ type: CheckoutSourceDto })
   @ValidateNested()
@@ -186,6 +199,17 @@ export class PlaceOrderDto {
   @IsString()
   @MaxLength(MAX_TOKEN)
   quoteToken!: string;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true, description: 'firstTouch / lastTouch campaign data noted by the storefront (and fbp, fbc, ttp). Untrusted: unknown keys are dropped and values capped by the server.' })
+  @IsOptional()
+  @IsObject()
+  attribution?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: CheckoutConsentDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CheckoutConsentDto)
+  consent?: CheckoutConsentDto;
 
   @ApiPropertyOptional({ description: 'Leave empty' })
   @IsOptional()

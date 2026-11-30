@@ -7,6 +7,7 @@ import { OrderCreationService, type CheckoutSource, type CreationContext } from 
 import { PricingService } from '../pricing/pricing.service.js';
 import type { ShippingQuote } from '../shipping/options/delivery-options.service.js';
 import type { CheckoutQuoteDto, CheckoutSourceDto, PlaceOrderDto } from './checkout.dto.js';
+import { sanitizeAttribution } from '../attribution/attribution-sanitizer.js';
 import { invalidRequest, QuoteTokens } from './quote-tokens.js';
 
 /** Hard ceiling per phone, whatever the risk score says (bursts above it are scored, not refused). */
@@ -67,6 +68,9 @@ export class CheckoutService {
         shipping: input.shipping,
         note: input.note,
         expectedTotal: input.expectedTotal,
+        // Untrusted browser data: known keys only, capped; ad-pixel ids only with ads consent.
+        attribution: sanitizeAttribution(input.attribution, input.consent?.ads === true),
+        consent: input.consent ? { ads: input.consent.ads, marketing: input.consent.marketing === true } : null,
       },
       context,
     );
