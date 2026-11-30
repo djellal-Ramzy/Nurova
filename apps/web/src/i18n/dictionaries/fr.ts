@@ -690,7 +690,7 @@ export const fr = {
     overview: {
       title: "Vue d'ensemble",
       greeting: 'Bon retour, {name}',
-      lead: "L'équipe, les accès et la sécurité en un coup d'œil. Les chiffres de vente apparaîtront ici une fois le module des commandes connecté.",
+      lead: "La boutique, l'équipe et les accès en un coup d'œil.",
       teamCard: "Membres de l'équipe",
       teamHint: "Comptes de l'espace de gestion",
       rolesCard: 'Rôles',

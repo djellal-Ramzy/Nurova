@@ -803,7 +803,7 @@ export const en = {
     overview: {
       title: 'Overview',
       greeting: 'Welcome back, {name}',
-      lead: 'Team, access and security at a glance. Sales figures will appear here once the order module is connected.',
+      lead: 'The store, the team and access at a glance.',
       teamCard: 'Team members',
       teamHint: 'Back-office accounts',
       rolesCard: 'Roles',

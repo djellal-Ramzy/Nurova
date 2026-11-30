@@ -1,4 +1,5 @@
-import type { PipelineCounts } from '@nuvora/contracts';
+import { ATTENTION_KEYS, type AttentionCounts, type AttentionKey, type DashboardOverview, type PipelineCounts } from '@nuvora/contracts';
+import type { Direction } from '@/i18n/config';
 
 export type StageKey = 'placed' | 'confirmed' | 'shipped' | 'delivered';
 export type LeakKey = 'cancelledAtConfirmation' | 'refusedOrReturned';
@@ -43,3 +44,30 @@ export const pipelineStages = (pipeline: PipelineCounts): PipelineStage[] =>
       pending: shape.pending ? { key: shape.pending, count: pipeline[shape.pending] } : null,
     };
   });
+
+/** Admin paths (without the locale) of the screen that handles each item. */
+const ATTENTION_HREF: Readonly<Record<AttentionKey, string>> = {
+  awaitingConfirmation: '/call-queue',
+  callbacksDue: '/orders?tab=callbacks',
+  heldForReview: '/orders?tab=held',
+  unknownShipments: '/orders',
+  returnsToProcess: '/returns',
+  lowStock: '/products',
+};
+
+export type AttentionItem = { key: AttentionKey; count: number; href: string };
+
+/** The items the viewer may act on (the API leaves the others out), in a fixed order. */
+export const attentionItems = (counts: AttentionCounts): AttentionItem[] =>
+  ATTENTION_KEYS.flatMap((key) => {
+    const count = counts[key];
+    return count === undefined ? [] : [{ key, count, href: ATTENTION_HREF[key] }];
+  });
+
+export type TrendPoint = { date: string; money: number; orders: number };
+
+/** Chart rows; reversed in right-to-left languages so time runs in reading direction. */
+export const trendPoints = (daily: DashboardOverview['daily'], direction: Direction): TrendPoint[] => {
+  const points = daily.map((day) => ({ date: day.date, money: Number(day.deliveredMoney), orders: day.deliveredOrders }));
+  return direction === 'rtl' ? points.toReversed() : points;
+};

@@ -5,7 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 import { analyticsApi, analyticsKeys } from '@/features/analytics/api';
 import { paramsFromPeriod, periodFromParams, queryOf, storeToday, type PeriodSelection } from '@/features/analytics/period';
+import { AttentionCard } from './attention-card';
 import { CashBand, CashBandError, CashBandSkeleton } from './cash-band';
+import { DailyTrend } from './daily-trend';
+import { TopCampaigns } from './top-campaigns';
+import { TopProducts } from './top-products';
+import { WilayaRates } from './wilaya-rates';
 
 /** Spec §10: dashboard data stays fresh for a minute. */
 const STALE_MS = 60_000;
@@ -31,7 +36,26 @@ export const DashboardScreen = (): ReactNode => {
     router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
   };
 
-  if (overview.data) return <CashBand overview={overview.data} selection={selection} onSelect={select} today={today} />;
-  if (overview.isError) return <CashBandError onRetry={() => void overview.refetch()} selection={selection} onSelect={select} today={today} />;
-  return <CashBandSkeleton />;
+  const band = (): ReactNode => {
+    if (overview.data) return <CashBand overview={overview.data} selection={selection} onSelect={select} today={today} />;
+    if (overview.isError) return <CashBandError onRetry={() => void overview.refetch()} selection={selection} onSelect={select} today={today} />;
+    return <CashBandSkeleton />;
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {band()}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {overview.data ? <DailyTrend daily={overview.data.daily} /> : null}
+        <AttentionCard />
+      </div>
+      {overview.data ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <TopProducts products={overview.data.topProducts} />
+          <WilayaRates wilayas={overview.data.wilayas} />
+          <TopCampaigns campaigns={overview.data.campaigns} />
+        </div>
+      ) : null}
+    </div>
+  );
 };
