@@ -57,6 +57,9 @@ export const CARRIER_REPORTED_STATUSES = [
 ] as const satisfies readonly ShipmentStatus[];
 export type NormalizedShipmentStatus = (typeof CARRIER_REPORTED_STATUSES)[number];
 
+/** Our secret webhook URL for a provider without signatures (path under the API origin), shown once. */
+export type ShippingWebhookUrl = { path: string };
+
 export const SHIPPING_OPERATIONS = [
   'testConnection',
   'getLocations',

@@ -49,6 +49,7 @@ const MIN_AUTH_ATTEMPT_RETENTION_DAYS = 90;
 const DEFAULT_MAINTENANCE_INTERVAL_MINUTES = 60;
 const DEFAULT_EMAIL_DISPATCH_INTERVAL_SECONDS = 10;
 const DEFAULT_OUTBOX_INTERVAL_SECONDS = 5;
+const DEFAULT_SHIPMENT_TRACKING_INTERVAL_SECONDS = 60;
 const DEFAULT_SHIPPING_SYNC_INTERVAL_MINUTES = 60;
 const DEFAULT_CUSTOMER_REFRESH_TTL_DAYS = 30;
 
@@ -222,6 +223,12 @@ class EnvironmentVariables {
   @Min(0)
   @Type(() => Number)
   OUTBOX_INTERVAL_SECONDS: number = DEFAULT_OUTBOX_INTERVAL_SECONDS;
+
+  /** Seconds between rounds of carrier tracking polls (each shipment waits its provider's interval); 0 disables. */
+  @IsInt()
+  @Min(0)
+  @Type(() => Number)
+  SHIPMENT_TRACKING_INTERVAL_SECONDS: number = DEFAULT_SHIPMENT_TRACKING_INTERVAL_SECONDS;
 
   /** Minutes between checks for connections whose provider locations are due for their daily sync; 0 disables. */
   @IsInt()

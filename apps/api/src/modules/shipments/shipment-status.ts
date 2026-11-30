@@ -51,3 +51,6 @@ export const TIMESTAMP_FOR: Partial<Readonly<Record<NormalizedShipmentStatus, 'p
   delivered: 'deliveredAt',
   returned_to_sender: 'returnedAt',
 };
+
+/** Registered and not ended: the carrier may still report something (polled, webhooks applied). */
+export const TRACKED_SHIPMENT_STATUSES = (Object.keys(NEXT_SHIPMENT_STATUSES) as ShipmentStatus[]).filter((status) => NEXT_SHIPMENT_STATUSES[status].length > 0);

@@ -6,6 +6,10 @@ import helmet from 'helmet';
 import { requestContextMiddleware } from './common/request-context/request-context.js';
 import { NodeEnv, type ValidatedEnvironment } from './config/env.config.js';
 import { setupApiDocs } from './config/swagger.config.js';
+import { WEBHOOK_PATH_PREFIX } from './modules/shipments/shipping-webhooks.controller.js';
+
+/** Carrier webhook calls are small status messages. */
+const WEBHOOK_BODY_LIMIT = '256kb';
 
 export type AppSetupOptions = {
   /** Overrides API_DOCS_ENABLED (tests). */
@@ -48,6 +52,10 @@ export const configureApp = (
       .map((origin) => origin.trim()),
     credentials: true,
   });
+
+  // Carrier webhooks keep their exact bytes (signatures are computed on them); registered before
+  // Nest's JSON parser, which then leaves these requests alone.
+  app.useBodyParser('raw', { type: (request) => (request.url ?? '').startsWith(WEBHOOK_PATH_PREFIX), limit: WEBHOOK_BODY_LIMIT });
 
   // First, so everything after it (guards, services, the audit log) sees the request id.
   app.use(requestContextMiddleware);

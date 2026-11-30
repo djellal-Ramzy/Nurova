@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   ConnectionMode,
@@ -6,6 +7,7 @@ import type {
   PermissionKey,
   ShippingConnectionView,
   ShippingProviderItem,
+  ShippingWebhookUrl,
 } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -26,6 +28,9 @@ export type CreateConnectionInput = {
   fromWilayaId?: number | null;
   credentials?: Record<string, unknown>;
 };
+
+/** 256 bits: the URL token is the only thing protecting an unsigned webhook. */
+const WEBHOOK_TOKEN_BYTES = 32;
 
 export type UpdateConnectionInput = { label?: string; enabledModes?: DeliveryMode[]; fromWilayaId?: number | null; enabled?: boolean };
 
@@ -218,13 +223,30 @@ export class ShippingConnectionsService {
       if (credentialId) await this.credentials.destroy(credentialId, tx);
       const row = await tx.deliveryProviderAccount.update({
         where: { id },
-        data: { status: 'disconnected', disconnectedAt: new Date(), isDefault: false, isActive: false },
+        // The webhook URL token dies with the credential.
+        data: { status: 'disconnected', disconnectedAt: new Date(), isDefault: false, isActive: false, webhookTokenHash: null },
         include: { provider: true },
       });
       await this.record(tx, actor, 'shipping.connection_disconnected', id, auditView(current), auditView(row));
       return row;
     });
     return this.view(updated, actor);
+  }
+
+  /**
+   * A new secret webhook URL for a provider that signs nothing (spec §8.9):
+   * shown once, only its hash kept; the previous URL stops working.
+   */
+  async issueWebhookToken(id: string, actor: ConnectionActor): Promise<ShippingWebhookUrl> {
+    this.requireIntegrations(actor);
+    const current = await this.contexts.load(id);
+    if (current.connectionMode !== 'api' || current.status === 'disconnected') throw conflict('Only a connected API connection receives webhooks', 'connection_unavailable');
+    const token = randomBytes(WEBHOOK_TOKEN_BYTES).toString('base64url');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deliveryProviderAccount.update({ where: { id }, data: { webhookTokenHash: createHash('sha256').update(token).digest('hex') } });
+      await this.record(tx, actor, 'shipping.webhook_token_issued', id, undefined, { rotated: current.webhookTokenHash !== null });
+    });
+    return { path: `/api/webhooks/shipping/${id}/${token}` };
   }
 
   private apiAdapterFor(provider: ConnectionRow['provider'], actor: ConnectionActor): ShippingProviderAdapter {
@@ -290,7 +312,7 @@ export class ShippingConnectionsService {
   private async record(
     tx: Prisma.TransactionClient,
     actor: ConnectionActor,
-    action: 'shipping.connection_created' | 'shipping.connection_updated' | 'shipping.connection_tested' | 'shipping.credentials_rotated' | 'shipping.default_changed' | 'shipping.connection_disconnected',
+    action: 'shipping.connection_created' | 'shipping.connection_updated' | 'shipping.connection_tested' | 'shipping.credentials_rotated' | 'shipping.default_changed' | 'shipping.connection_disconnected' | 'shipping.webhook_token_issued',
     connectionId: string,
     before: Record<string, unknown> | undefined,
     after: Record<string, unknown>,

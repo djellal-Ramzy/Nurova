@@ -169,6 +169,8 @@ export type WebhookOutcome = {
   readonly signatureValid: boolean;
   readonly externalEventId: string | null;
   readonly events: readonly NormalizedShipmentEvent[];
+  /** When the provider says it sent the call (signed timestamp), for the replay window; null when it sends none. */
+  readonly sentAt?: Date | null;
   /** Some providers verify the URL with a challenge; the response to send back. */
   readonly handshakeResponse?: { readonly status: number; readonly body: string };
 };

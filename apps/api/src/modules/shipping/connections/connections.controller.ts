@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { ShippingConnectionView, ShippingProviderItem } from '@nuvora/contracts';
+import type { ShippingConnectionView, ShippingProviderItem, ShippingWebhookUrl } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-user.js';
 import { CurrentUser, RequestMeta, RequirePermissions, type RequestMetadata } from '../../../common/auth/decorators.js';
 import { CreateShippingConnectionDto, RotateShippingCredentialsDto, UpdateShippingConnectionDto } from './connections.dto.js';
@@ -85,5 +85,13 @@ export class ShippingConnectionsController {
   @RequirePermissions('shipping.manage')
   async disconnect(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser, @RequestMeta() meta: RequestMetadata): Promise<ShippingConnectionView> {
     return this.connections.disconnect(id, actorOf(user, meta));
+  }
+
+  /** For providers without webhook signatures: a secret URL, shown once. Needs integrations.manage too. */
+  @Post('connections/:id/webhook-token')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('shipping.manage')
+  async issueWebhookToken(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser, @RequestMeta() meta: RequestMetadata): Promise<ShippingWebhookUrl> {
+    return this.connections.issueWebhookToken(id, actorOf(user, meta));
   }
 }

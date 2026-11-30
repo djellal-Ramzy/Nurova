@@ -286,6 +286,8 @@ export class ShipmentsService {
             carrierCost: created.carrierCost,
             validatedAt: new Date(),
             lastError: null,
+            // Due for its first tracking poll (the poller skips providers without tracking).
+            nextPollAt: new Date(),
           },
         });
         if (count !== 1) return;

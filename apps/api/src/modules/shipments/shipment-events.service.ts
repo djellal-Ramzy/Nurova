@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { NormalizedShipmentStatus } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { OrderTransitionService, type TransitionResult } from '../orders/order-transition.service.js';
-import { ORDER_ACTION_FOR, TIMESTAMP_FOR } from './shipment-status.js';
+import { NEXT_SHIPMENT_STATUSES, ORDER_ACTION_FOR, TIMESTAMP_FOR } from './shipment-status.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -34,26 +34,20 @@ export class ShipmentEventsService {
   constructor(private readonly transitions: OrderTransitionService) {}
 
   async apply(tx: Tx, shipment: { id: string; orderId: string }, event: ShipmentEventInput): Promise<AppliedEvent> {
-    const { count } = await tx.shipmentEvent.createMany({
-      data: [
-        {
-          shipmentId: shipment.id,
-          status: event.status,
-          rawStatus: event.rawStatus ?? null,
-          description: event.description ?? null,
-          location: event.location ?? null,
-          occurredAt: event.occurredAt,
-          source: event.source,
-        },
-      ],
-      skipDuplicates: true,
-    });
-    if (count === 0) return { recorded: false, order: null };
+    if (!(await this.record(tx, shipment.id, event))) return { recorded: false, order: null };
 
     const timestamp = TIMESTAMP_FOR[event.status];
+    const ended = NEXT_SHIPMENT_STATUSES[event.status].length === 0;
     await tx.shipment.update({
       where: { id: shipment.id },
-      data: { status: event.status, rawStatus: event.rawStatus ?? null, lastEventAt: event.occurredAt, ...(timestamp ? { [timestamp]: event.occurredAt } : {}) },
+      data: {
+        status: event.status,
+        rawStatus: event.rawStatus ?? null,
+        lastEventAt: event.occurredAt,
+        ...(timestamp ? { [timestamp]: event.occurredAt } : {}),
+        // Nothing more to ask the carrier about an ended shipment.
+        ...(ended ? { nextPollAt: null } : {}),
+      },
     });
     const action = ORDER_ACTION_FOR[event.status];
     if (!action) return { recorded: true, order: null };
@@ -68,5 +62,24 @@ export class ShipmentEventsService {
       tx,
     );
     return { recorded: true, order };
+  }
+
+  /** History only (late, repeated or backwards events): false when this exact event is already there. */
+  async record(tx: Tx, shipmentId: string, event: ShipmentEventInput): Promise<boolean> {
+    const { count } = await tx.shipmentEvent.createMany({
+      data: [
+        {
+          shipmentId,
+          status: event.status,
+          rawStatus: event.rawStatus ?? null,
+          description: event.description ?? null,
+          location: event.location ?? null,
+          occurredAt: event.occurredAt,
+          source: event.source,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return count > 0;
   }
 }
