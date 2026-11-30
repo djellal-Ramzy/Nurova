@@ -1,16 +1,13 @@
 'use client';
 
 import { animate, useReducedMotion } from 'motion/react';
+import { EASE_OUT_CUBIC } from './motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** First appearance: from zero (spec §8.2). */
 const FIRST_DURATION_S = 0.9;
 /** A new period: from the old value to the new one. */
 const CHANGE_DURATION_S = 0.4;
-/** Ease-out cubic as a cubic-bezier: x1, y1, x2, y2. */
-const EASE_X1 = 0.33;
-const EASE_X2 = 0.68;
-const EASE_OUT_CUBIC = [EASE_X1, 1, EASE_X2, 1] as const;
 
 type CountUpProps = { value: number; format: (value: number) => string; className?: string };
 

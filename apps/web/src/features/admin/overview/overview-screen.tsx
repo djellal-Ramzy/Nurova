@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { StatusBadge } from '@/components/feedback/status-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +23,8 @@ import { hasPermission, useCurrentUser } from '@/features/auth/use-session';
 import { rolesApi, rolesKeys } from '@/features/roles/api';
 import { systemApi, systemKeys } from '@/features/system/api';
 import { usersApi, usersKeys } from '@/features/users/api';
+import { CashBandSkeleton } from '@/features/dashboard/components/cash-band';
+import { DashboardScreen } from '@/features/dashboard/components/dashboard-screen';
 import { localizePath } from '@/i18n/config';
 import { fill, formatDateTime, formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
@@ -65,6 +67,7 @@ export const OverviewScreen = (): ReactNode => {
   const canReadUsers = hasPermission(user, 'users.read');
   const canReadRoles = hasPermission(user, 'roles.read');
   const canWriteUsers = hasPermission(user, 'users.write');
+  const canReadReports = hasPermission(user, 'reports.read');
 
   const users = useQuery({
     queryKey: usersKeys.list(COUNT_ONLY_QUERY),
@@ -81,6 +84,14 @@ export const OverviewScreen = (): ReactNode => {
   return (
     <>
       <AdminPageHeader title={fill(copy.greeting, { name: firstName })} lead={copy.lead} />
+
+      {canReadReports ? (
+        <div className="mb-6">
+          <Suspense fallback={<CashBandSkeleton />}>
+            <DashboardScreen />
+          </Suspense>
+        </div>
+      ) : null}
 
       <section aria-label={copy.title} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard

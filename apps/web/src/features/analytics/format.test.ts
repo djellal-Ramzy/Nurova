@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changePercent, changePoints, formatMoney, formatRate, formatSignedPercent, formatSignedPoints } from './format';
+import { changePercent, changePoints, formatMoney, formatRate, formatSignedPercent, formatSignedPoints, formatStoreDay } from './format';
 
 const HALF = 0.5;
 const TWO = 2;
@@ -32,5 +32,9 @@ describe('analytics formatting', () => {
     expect(formatSignedPercent('en', TWELVE_PERCENT)).toBe('+12%');
     expect(formatSignedPoints('en', MINUS_THREE, 'pts')).toBe('−3 pts');
     expect(formatSignedPercent('en', null)).toBe('—');
+  });
+
+  it('a store calendar day prints as that day in any browser time zone', () => {
+    expect(formatStoreDay('en', '2026-11-01')).toBe('1 Nov 2026');
   });
 });

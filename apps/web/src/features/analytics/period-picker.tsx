@@ -18,7 +18,7 @@ type PeriodPickerProps = {
 };
 
 const TONES = {
-  dark: { idle: 'border-white/15 text-white/75 hover:bg-white/10 hover:text-white', active: 'border-transparent bg-dawn text-on-dawn', input: 'border-white/20 bg-white/10 text-white [color-scheme:dark]' },
+  dark: { idle: 'border-white/15 text-white/75 hover:bg-white/10 hover:text-white', active: 'border-transparent bg-white text-brand-spruce', input: 'border-white/20 bg-white/10 text-white [color-scheme:dark]' },
   light: { idle: 'border-border text-muted-foreground hover:bg-muted hover:text-foreground', active: 'border-transparent bg-primary text-primary-foreground', input: 'border-border bg-background text-foreground' },
 } as const;
 

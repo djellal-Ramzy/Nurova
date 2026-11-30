@@ -30,3 +30,7 @@ export const formatSignedPoints = (locale: Locale, points: number | null, unit: 
   points === null
     ? NO_VALUE
     : `${new Intl.NumberFormat(LOCALE_DEFINITIONS[locale].intl, { maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(points).replace('-', MINUS)} ${unit}`;
+
+/** A store calendar day ("YYYY-MM-DD") as a medium date; read as UTC so it never shifts a day. */
+export const formatStoreDay = (locale: Locale, day: string): string =>
+  new Intl.DateTimeFormat(LOCALE_DEFINITIONS[locale].intl, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
