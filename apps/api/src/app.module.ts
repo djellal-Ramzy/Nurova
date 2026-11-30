@@ -36,6 +36,7 @@ import { ConfirmationModule } from './modules/confirmation/confirmation.module.j
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import { ReturnsModule } from './modules/returns/returns.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { CustomersAdminModule } from './modules/customers-admin/customers-admin.module.js';
 import { RequestIdempotencyModule } from './common/idempotency/request-idempotency.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -87,6 +88,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ShipmentsModule,
     ReturnsModule,
     AnalyticsModule,
+    CustomersAdminModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],
