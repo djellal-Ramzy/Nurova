@@ -1,7 +1,9 @@
-import { Controller, Get, Module, Query } from '@nestjs/common';
+import { Controller, Get, Module, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import type { AttributionReport, AttributionReportQuery } from '@nuvora/contracts';
-import { IsISO8601, IsOptional } from 'class-validator';
+import { IsIn, IsISO8601, IsOptional } from 'class-validator';
+import type { Response } from 'express';
+import { toCsv } from '../analytics/csv.js';
 import { RequirePermissions } from '../../common/auth/decorators.js';
 import { AttributionRecorder } from './attribution-recorder.js';
 import { AttributionReportService } from './attribution-report.service.js';
@@ -16,7 +18,14 @@ class AttributionReportQueryDto implements AttributionReportQuery {
   @IsOptional()
   @IsISO8601()
   to?: string;
+
+  @ApiPropertyOptional({ enum: ['json', 'csv'], description: 'csv: a UTF-8 file with a BOM, for spreadsheets.' })
+  @IsOptional()
+  @IsIn(['json', 'csv'])
+  format?: 'json' | 'csv';
 }
+
+const ATTRIBUTION_CSV_COLUMNS = ['source', 'medium', 'campaign', 'orders', 'confirmed', 'delivered', 'returned', 'cancelled', 'delivered_revenue'] as const;
 
 @ApiTags('reports')
 @ApiBearerAuth()
@@ -26,8 +35,12 @@ export class AttributionReportController {
 
   @Get('attribution')
   @RequirePermissions('reports.read')
-  async attribution(@Query() query: AttributionReportQueryDto): Promise<AttributionReport> {
-    return this.reports.report(query);
+  async attribution(@Query() query: AttributionReportQueryDto, @Res({ passthrough: true }) response: Response): Promise<AttributionReport | string> {
+    const report = await this.reports.report(query);
+    if (query.format !== 'csv') return report;
+    response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    response.setHeader('Content-Disposition', `attachment; filename="report-attribution-${report.from.slice(0, 'YYYY-MM-DD'.length)}-${report.to.slice(0, 'YYYY-MM-DD'.length)}.csv"`);
+    return toCsv(ATTRIBUTION_CSV_COLUMNS, report.rows.map((row) => [row.source, row.medium, row.campaign, row.orders, row.confirmed, row.delivered, row.returned, row.cancelled, row.deliveredRevenue]));
   }
 }
 

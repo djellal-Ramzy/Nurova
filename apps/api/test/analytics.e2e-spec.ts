@@ -2,16 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus } from '@nestjs/common';
 import type { DashboardOverview, SystemRoleKey } from '@nuvora/contracts';
 import request from 'supertest';
+import { createAnalyticsFixture, FIXTURE_W1, FIXTURE_W2 } from './support/analytics-fixture.js';
 import { bearer, createUser, createTestApp, login, resetDatabase, type TestContext } from './support/harness.js';
 
 /** Made-up codes (not official) used only here. */
-const W1 = 80;
-const W2 = 79;
+const W1 = FIXTURE_W1;
+const W2 = FIXTURE_W2;
 const PERIOD = 'from=2026-10-01&to=2026-10-30';
 const EMPTY_PERIOD = 'from=2025-01-01&to=2025-01-31';
 const EMPTY_PERIOD_DAYS = 31;
 const PERIOD_DAYS = 30;
-const PHONE_SUFFIX_DIGITS = 5;
 /** What the fixture below adds up to (orders placed in the period unless said otherwise). */
 const FIXTURE = {
   placed: 10, awaiting: 2, confirmed: 5, cancelledAtCall: 3, shipped: 4, inTransit: 1, delivered: 2, refused: 1,
@@ -20,101 +20,28 @@ const FIXTURE = {
   unitsPerProduct: 2, deliveredUnits: 4, unitsWithoutCost: 2, halfReturned: 0.5,
 } as const;
 
-type Line = { variantId: string; sku: string; quantity: number; lineTotal: string; unitCost: string | null; returnedQty?: number };
-type ShipmentSpec = { status: string; carrierCost: string | null; deliveredAt?: string; returnedAt?: string };
-type OrderSpec = {
-  createdAt: string;
-  status: string;
-  total: string;
-  wilayaId?: number;
-  confirmedAt?: string;
-  shippedAt?: string;
-  deliveredAt?: string;
-  lines?: Line[];
-  shipments?: ShipmentSpec[];
-  source?: { utm_source: string; utm_campaign: string };
-};
-
 /** Dashboard overview: cash vs cohort, rates, Algiers days, profit, wilayas, campaigns (task 2). */
 describe('Analytics overview (e2e)', () => {
   let ctx: TestContext;
   let owner: string;
   let manager: string;
-  let sequence = 0;
+  let fixture: ReturnType<typeof createAnalyticsFixture>;
   const v1 = { id: '', sku: 'SKU-an-1' };
   const v2 = { id: '', sku: 'SKU-an-2' };
   const http = () => request(ctx.app.getHttpServer());
 
   beforeAll(async () => {
     ctx = await createTestApp();
+    fixture = createAnalyticsFixture(ctx.prisma, 'AN');
   });
 
   afterAll(async () => {
     await resetDatabase(ctx.prisma);
     await ctx.prisma.storeSetting.deleteMany();
     await ctx.prisma.shipment.deleteMany();
-    await ctx.prisma.commune.deleteMany({ where: { wilayaId: { in: [W1, W2] } } });
-    await ctx.prisma.wilaya.deleteMany({ where: { id: { in: [W1, W2] } } });
+    await fixture.cleanWilayas();
     await ctx.app.close();
   });
-
-  const order = async (spec: OrderSpec): Promise<string> => {
-    sequence += 1;
-    const providerId = (await ctx.prisma.deliveryProvider.findUniqueOrThrow({ where: { code: 'yalidine' } })).id;
-    const customer = await ctx.prisma.customer.create({ data: { phoneE164: `+2135550${String(sequence).padStart(PHONE_SUFFIX_DIGITS, '0')}`, fullName: `Client ${sequence}` } });
-    const wilayaId = spec.wilayaId ?? W1;
-    const created = await ctx.prisma.order.create({
-      data: {
-        orderNumber: `AN-${sequence}`,
-        customerId: customer.id,
-        shippingFullName: customer.fullName,
-        shippingPhoneE164: customer.phoneE164,
-        wilayaId,
-        wilayaName: wilayaId === W1 ? 'Wilaya A' : 'Wilaya B',
-        subtotal: spec.total,
-        total: spec.total,
-        codAmount: spec.total,
-        status: spec.status,
-        createdAt: new Date(spec.createdAt),
-        confirmedAt: spec.confirmedAt ? new Date(spec.confirmedAt) : null,
-        shippedAt: spec.shippedAt ? new Date(spec.shippedAt) : null,
-        deliveredAt: spec.deliveredAt ? new Date(spec.deliveredAt) : null,
-        items: {
-          create: (spec.lines ?? []).map((line) => ({
-            variantId: line.variantId,
-            productTitle: 'Chemise',
-            sku: line.sku,
-            quantity: line.quantity,
-            unitPrice: line.lineTotal,
-            listPrice: line.lineTotal,
-            lineTotal: line.lineTotal,
-            unitCost: line.unitCost,
-            returnedQty: line.returnedQty ?? 0,
-          })),
-        },
-      },
-      select: { id: true },
-    });
-    await (spec.shipments ?? []).reduce(async (previous, shipment, index) => {
-      await previous;
-      await ctx.prisma.shipment.create({
-        data: {
-          orderId: created.id,
-          providerId,
-          status: shipment.status,
-          deliveryMode: 'home',
-          idempotencyKey: `shipment:${created.id}:${index + 1}`,
-          carrierCost: shipment.carrierCost,
-          deliveredAt: shipment.deliveredAt ? new Date(shipment.deliveredAt) : null,
-          returnedAt: shipment.returnedAt ? new Date(shipment.returnedAt) : null,
-        },
-      });
-    }, Promise.resolve());
-    if (spec.source) {
-      await ctx.prisma.orderAttribution.create({ data: { orderId: created.id, firstTouch: spec.source, lastTouch: spec.source, source: spec.source.utm_source, campaign: spec.source.utm_campaign } });
-    }
-    return created.id;
-  };
 
   const overview = async (query: string, as = owner): Promise<DashboardOverview> =>
     (await http().get(`/api/analytics/overview?${query}`).set('Authorization', as).expect(HttpStatus.OK)).body as DashboardOverview;
@@ -123,9 +50,8 @@ describe('Analytics overview (e2e)', () => {
     await resetDatabase(ctx.prisma);
     await ctx.prisma.storeSetting.deleteMany();
     await ctx.prisma.shipment.deleteMany();
-    await Promise.all(
-      [W1, W2].map((id) => ctx.prisma.wilaya.upsert({ where: { id }, update: {}, create: { id, code: String(id), nameFr: id === W1 ? 'Wilaya A' : 'Wilaya B', nameAr: 'ولاية' } })),
-    );
+    await fixture.wilayas();
+    const order = fixture.order;
     const product = await ctx.prisma.product.create({
       data: { status: 'active', translations: { create: { locale: 'fr', title: 'Chemise', slug: 'analytics-shirt' } }, variants: { create: [{ sku: v1.sku, title: 'M', price: '2500.00' }, { sku: v2.sku, title: 'L', price: '2200.00' }] } },
       include: { variants: true },
