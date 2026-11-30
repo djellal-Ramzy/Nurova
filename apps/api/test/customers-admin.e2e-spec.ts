@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { CustomerListItem, CustomerListPage } from '@nuvora/contracts';
+import { CUSTOMER_ORDERS_PAGE_SIZE, type AdminCustomerOrdersPage, type CustomerDetail, type CustomerListItem, type CustomerListPage, type CustomerNoteView } from '@nuvora/contracts';
 import request from 'supertest';
 import { FIXTURE_W1, FIXTURE_W2, createAnalyticsFixture } from './support/analytics-fixture.js';
 import { bearer, createTestApp, createUser, login, resetDatabase, type TestContext } from './support/harness.js';
@@ -120,6 +120,58 @@ describe('Customers admin (e2e)', () => {
     expect(names(await list(`wilayaId=${FIXTURE_W2}`))).toEqual(['Karim Saïdi']);
     const sorted = await list('sort=delivered_money');
     expect(sorted.items.slice(0, TWO).map((item) => item.fullName)).toEqual(['Yacine Haddad', 'Karim Saïdi']);
+  });
+
+  describe('customer page', () => {
+    const NOTE_TOO_LONG = 2001;
+    const CANCEL_HISTORY_WEIGHT = 15;
+    let accountId = '';
+
+    beforeAll(async () => {
+      const account = await ctx.prisma.customerAccount.create({ data: { email: 'karim@example.dz', fullName: 'Karim Saïdi' } });
+      accountId = account.id;
+      const latest = await ctx.prisma.order.findFirstOrThrow({ where: { customerId: ids['Karim Saïdi'] }, orderBy: { createdAt: 'desc' } });
+      await ctx.prisma.order.update({ where: { id: latest.id }, data: { customerAccountId: account.id } });
+      await ctx.prisma.riskAssessment.create({ data: { orderId: latest.id, score: CANCEL_HISTORY_WEIGHT, level: 'low', triggeredRules: [{ key: 'cancel_history', weight: CANCEL_HISTORY_WEIGHT, version: 1 }], rulesetVersion: 'test' } });
+    });
+
+    it('detail: numbers, delivery rate, account link and risk reasons', async () => {
+      const detail = (await http().get(`/api/customers/${ids['Karim Saïdi']}`).set('Authorization', manager).expect(HttpStatus.OK)).body as CustomerDetail;
+      expect(detail).toMatchObject({
+        fullName: 'Karim Saïdi', phone: '+213661223344', orders: THREE, delivered: TWO, deliveryRate: 1, deliveredMoney: '7000.00',
+        hasAccount: true, accountId, wilayaName: 'Wilaya B', firstOrderAt: '2026-10-01T10:00:00.000Z', lastOrderAt: '2026-11-20T10:00:00.000Z',
+        riskReasons: [{ key: 'cancel_history', weight: CANCEL_HISTORY_WEIGHT }], override: null, watchlisted: false, notes: [],
+      });
+    });
+
+    it('watchlisted from an active entry on the phone', async () => {
+      const detail = (await http().get(`/api/customers/${ids['Nadia Kaci']}`).set('Authorization', manager).expect(HttpStatus.OK)).body as CustomerDetail;
+      expect(detail).toMatchObject({ watchlisted: true, segments: ['new', 'at_risk'] });
+    });
+
+    it('orders newest first, paginated', async () => {
+      const page = (await http().get(`/api/customers/${ids['Karim Saïdi']}/orders`).set('Authorization', manager).expect(HttpStatus.OK)).body as AdminCustomerOrdersPage;
+      expect(page).toMatchObject({ total: TWO, page: 1, pageSize: CUSTOMER_ORDERS_PAGE_SIZE });
+      expect(page.items.map((item) => item.createdAt)).toEqual(['2026-11-20T10:00:00.000Z', '2026-10-01T10:00:00.000Z']);
+      expect(page.items[0]).toMatchObject({ status: 'awaiting_confirmation', total: '1000.00', wilayaName: 'Wilaya B' });
+    });
+
+    it('a note: trimmed, signed, audited, then on the page', async () => {
+      const note = (await http().post(`/api/customers/${ids['Karim Saïdi']}/notes`).set('Authorization', manager).send({ body: '  Rappeler après 18h  ' }).expect(HttpStatus.CREATED)).body as CustomerNoteView;
+      expect(note).toMatchObject({ body: 'Rappeler après 18h', authorName: 'Test order_manager' });
+      expect(await ctx.prisma.auditLog.count({ where: { action: 'customer.note_added', entityId: ids['Karim Saïdi'] } })).toBe(1);
+      const detail = (await http().get(`/api/customers/${ids['Karim Saïdi']}`).set('Authorization', manager).expect(HttpStatus.OK)).body as CustomerDetail;
+      expect(detail.notes.map((item) => item.body)).toEqual(['Rappeler après 18h']);
+    });
+
+    it('notes: empty or too long refused; customers.write required; unknown customer 404', async () => {
+      const notes = `/api/customers/${ids['Karim Saïdi']}/notes`;
+      await http().post(notes).set('Authorization', manager).send({ body: '   ' }).expect(HttpStatus.BAD_REQUEST);
+      await http().post(notes).set('Authorization', manager).send({ body: 'x'.repeat(NOTE_TOO_LONG) }).expect(HttpStatus.BAD_REQUEST);
+      const marketing = bearer(await login(ctx.app, await createUser(ctx.prisma, { roleKey: 'marketing_manager', email: 'cu-marketing@nuvora.test' })));
+      await http().post(notes).set('Authorization', marketing).send({ body: 'Note' }).expect(HttpStatus.FORBIDDEN);
+      await http().get('/api/customers/01a22bc2-9ef8-7ebb-9b22-000000000000').set('Authorization', manager).expect(HttpStatus.NOT_FOUND);
+    });
   });
 
   it('customers.read is required; a bad segment is refused', async () => {
