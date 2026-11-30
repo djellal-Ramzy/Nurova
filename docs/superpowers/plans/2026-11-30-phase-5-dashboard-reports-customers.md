@@ -288,4 +288,14 @@ docs/architecture/REPORTS.md
 
 ## Performance notes
 
-(Filled in by Task 6.)
+Measured 2026-11-30 by `pnpm --filter @nuvora/api perf:analytics` (local PostgreSQL 16, Windows dev machine): 100 000 orders over 365 days, 30 000 customers, one line and (when shipped) one shipment per order, a third attributed. Medians of 5 runs after one warm-up:
+
+| Call | Median |
+| --- | --- |
+| overview, 30 days | **99 ms** (budget 300 ms) |
+| overview, 365 days | 568 ms |
+| report sales / products / wilayas / confirmation / carriers, 30 days | 52 / 83 / 13 / 2 / 35 ms |
+| customers, first page (sorted by last order) | 313 ms |
+| customers, search by phone prefix / by name | 42 / 39 ms |
+
+Plans: the cohort count uses an index-only scan on `orders_created_at_idx` (1.5 ms); delivered money a bitmap scan on the new partial `orders_delivered_at_idx` (4.8 ms). No extra index needed. The customers first page sorts every customer by their latest order (lateral lookup); if it grows past ~1 s on a much larger store, maintain `customers.last_order_at` at order creation and index it.

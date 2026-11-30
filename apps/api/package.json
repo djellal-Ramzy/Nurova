@@ -25,7 +25,8 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "check-types": "tsc --noEmit",
-    "credentials:reencrypt": "node dist/cli/reencrypt-credentials.js"
+    "credentials:reencrypt": "node dist/cli/reencrypt-credentials.js",
+    "perf:analytics": "vitest run --config ./vitest.config.perf.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
