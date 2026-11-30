@@ -17,6 +17,8 @@ import {
   type RiskLevel,
   type RiskReason,
   type ShipmentStatus,
+  type ReturnKind,
+  type ReturnStatus,
 } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { normalizeAlgerianPhone } from '@nuvora/validation';
@@ -102,6 +104,7 @@ const DETAIL_INCLUDE = {
   notes: { orderBy: { createdAt: 'asc' }, include: { author: { select: { fullName: true } } } },
   riskAssessments: { orderBy: { createdAt: 'desc' }, take: 1 },
   shipments: { orderBy: { createdAt: 'asc' }, include: { provider: { select: { name: true } }, events: { orderBy: { occurredAt: 'asc' } } } },
+  returns: { orderBy: { createdAt: 'asc' }, select: { id: true, kind: true, status: true, createdAt: true, items: { select: { orderItemId: true, quantity: true } } } },
 } satisfies Prisma.OrderInclude;
 
 type DetailRow = Prisma.OrderGetPayload<{ include: typeof DETAIL_INCLUDE }>;
@@ -242,10 +245,17 @@ export class OrdersAdminService {
     return { csv, rows: kept.length, truncated };
   }
 
+  /** A parcel coming back without its return yet, or delivered units not yet claimed. */
+  private returnable(order: DetailRow, status: OrderStatus, claimed: ReadonlyMap<string, number>): boolean {
+    if (status === 'returning') return !order.returns.some((row) => row.kind === 'refusal' || row.kind === 'failed_delivery');
+    return status === 'delivered' && order.items.some((item) => item.fulfilledQty > (claimed.get(item.id) ?? 0));
+  }
+
   private toDetail(order: DetailRow, staff: Staff): AdminOrderDetail {
     const status = order.status as OrderStatus;
     const liveShipment = order.shipments.some((shipment) => shipment.kind === 'delivery' && !(ENDED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status));
     const [assessment] = order.riskAssessments;
+    const claimed = order.returns.flatMap((row) => row.items).reduce((sums, item) => sums.set(item.orderItemId, (sums.get(item.orderItemId) ?? 0) + item.quantity), new Map<string, number>());
     const profile = order.customer.riskProfile;
     return {
       id: order.id,
@@ -292,6 +302,7 @@ export class OrdersAdminService {
         lineTotal: money(item.lineTotal),
         weightGrams: item.weightGrams,
         weightIsDefault: item.weightIsDefault,
+        returnableQty: Math.max(0, item.fulfilledQty - (claimed.get(item.id) ?? 0)),
       })),
       usesDefaultWeight: order.items.some((item) => item.weightIsDefault),
       totals: { subtotal: money(order.subtotal), discountTotal: money(order.discountTotal), shippingFee: money(order.shippingFee), total: money(order.total), codAmount: money(order.codAmount) },
@@ -312,7 +323,10 @@ export class OrdersAdminService {
         createdAt: shipment.createdAt.toISOString(),
       })),
       timeline: this.timelineOf(order),
-      allowedActions: allowedActions(status, { type: 'staff', permissions: staff.permissions }),
+      // Returned only through a return (received, inspected, approved): stock comes back at approval.
+      allowedActions: allowedActions(status, { type: 'staff', permissions: staff.permissions }).filter((action) => action !== 'mark_returned'),
+      returnable: staff.permissions.has('orders.write') && this.returnable(order, status, claimed),
+      returns: order.returns.map((row) => ({ id: row.id, kind: row.kind as ReturnKind, status: row.status as ReturnStatus, createdAt: row.createdAt.toISOString() })),
       editable: EDITABLE_STATUSES.includes(status) && !liveShipment && staff.permissions.has('orders.write'),
     };
   }

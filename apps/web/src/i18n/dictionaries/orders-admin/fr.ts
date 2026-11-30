@@ -188,6 +188,7 @@ export const ordersAdminFr: typeof ordersAdminEn = {
     atLeastOne: 'Gardez au moins un article.',
   },
   errors: {
+    use_returns: 'Enregistrez plutôt un retour : les articles sont inspectés et approuvés avant de revenir en stock.',
     stale_order: 'Cette commande a changé entre-temps : rechargez-la.',
     out_of_stock: 'Stock insuffisant pour cette modification.',
     live_shipment: 'Annulez d’abord l’expédition chez le transporteur.',

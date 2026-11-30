@@ -186,6 +186,7 @@ export const ordersAdminEn = {
     atLeastOne: 'Keep at least one item.',
   },
   errors: {
+    use_returns: 'Record a return instead: the goods are inspected and approved before going back into stock.',
     stale_order: 'This order changed meanwhile: reload it.',
     out_of_stock: 'Not enough stock for this change.',
     live_shipment: 'Cancel the shipment with the carrier first.',

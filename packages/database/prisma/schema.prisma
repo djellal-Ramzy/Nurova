@@ -59,7 +59,8 @@ model User {
   payoutsReconciled         Payout[]
   reviewsModerated          Review[]
   adminNotifications        AdminNotification[]
-  returnsProcessed          Return[]
+  returnsProcessed          Return[]                  @relation("ReturnProcessedBy")
+  returnsApproved           Return[]                  @relation("ReturnApprovedBy")
   accountTokens             AccountToken[]
   confirmedLocationMappings ProviderLocationMapping[]
 
@@ -1710,13 +1711,18 @@ model Return {
   shipment      Shipment? @relation(fields: [shipmentId], references: [id])
   kind          String    @default("refusal") // refusal | customer_return | exchange | failed_delivery
   reason        String? // refused_price | absent | wrong_item | damaged | changed_mind | other
+  /// CHECK, migration 0027. Stock moves only at approval (spec §11).
   status        String    @default("announced") // announced | in_transit | received | inspected | restocked | written_off
   returnCost    Decimal   @default(0) @map("return_cost") @db.Decimal(10, 2)
   refundAmount  Decimal   @default(0) @map("refund_amount") @db.Decimal(12, 2)
   processedById String?   @map("processed_by_id") @db.Uuid
-  processedBy   User?     @relation(fields: [processedById], references: [id])
+  processedBy   User?     @relation("ReturnProcessedBy", fields: [processedById], references: [id])
   receivedAt    DateTime? @map("received_at")
   inspectedAt   DateTime? @map("inspected_at")
+  /// Approval is its own step (inventory.adjust), after inspection; it writes the stock movements.
+  approvedById  String?   @map("approved_by_id") @db.Uuid
+  approvedBy    User?     @relation("ReturnApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime? @map("approved_at")
   note          String?
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
@@ -1727,6 +1733,7 @@ model Return {
   @@index([shipmentId])
   @@index([status, createdAt])
   @@index([processedById])
+  @@index([approvedById])
   @@map("returns")
 }
 

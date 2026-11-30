@@ -1,5 +1,6 @@
 import type { ConfirmationStatus, OrderAction, OrderStatus, PaymentStatus } from './orders.js';
 import type { RiskLevel, RiskReason } from './risk.js';
+import type { ReturnKind, ReturnStatus } from './returns.js';
 import type { DeliveryMode, ShipmentStatus } from './shipping.js';
 
 /**
@@ -73,6 +74,8 @@ export type AdminOrderItem = {
   weightGrams: number | null;
   /** The store default parcel weight was used for this line. */
   weightIsDefault: boolean;
+  /** Delivered units not yet claimed by a return (what a customer return may still include). */
+  returnableQty: number;
 };
 
 export type AdminOrderShipment = {
@@ -114,6 +117,9 @@ export type AdminOrderDetail = {
   allowedActions: OrderAction[];
   /** Edits are possible: awaiting confirmation, confirmed or preparing, and nothing at a carrier. */
   editable: boolean;
+  /** The caller may record a return now (a parcel coming back, or delivered units left). Orders become "returned" only through returns. */
+  returnable: boolean;
+  returns: { id: string; kind: ReturnKind; status: ReturnStatus; createdAt: string }[];
 };
 
 export type TransitionOrderRequest = { action: OrderAction; expectedVersion: number; reasonCode?: string; comment?: string };

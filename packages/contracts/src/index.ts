@@ -20,3 +20,4 @@ export * from './checkout.js';
 export * from './order-public.js';
 export * from './confirmation.js';
 export * from './orders-admin.js';
+export * from './returns.js';

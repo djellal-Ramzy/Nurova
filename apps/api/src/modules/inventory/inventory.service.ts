@@ -7,6 +7,9 @@ type Tx = Prisma.TransactionClient;
 
 /** The one sellable location every variant's stock lives in (migration 0019). */
 const MAIN_LOCATION_CODE = 'MAIN';
+
+/** Where an adjustment lands: MAIN (sellable) or DAMAGED (returned damaged goods, migration 0021; never sold). */
+export type StockLocationCode = typeof MAIN_LOCATION_CODE | 'DAMAGED';
 const ORDER_REFERENCE = 'order';
 const MOVEMENTS_PAGE_SIZE = 50;
 const TRANSACTION_TIMEOUT_MS = 10_000;
@@ -22,6 +25,8 @@ export type StockAdjustment = {
   actorId: string | null;
   referenceType?: string | null;
   referenceId?: string | null;
+  /** MAIN when left out. */
+  location?: StockLocationCode;
 } & ChangeBy;
 
 export type OrderReference = { orderId: string };
@@ -152,7 +157,7 @@ export class InventoryService {
 
   private async applyAdjustment(tx: Tx, input: StockAdjustment): Promise<InventoryLevel> {
     await this.requireVariant(tx, input.variantId);
-    const item = await this.lockItem(tx, input.variantId);
+    const item = await this.lockItem(tx, input.variantId, input.location ?? MAIN_LOCATION_CODE);
     const delta = input.setTo === undefined ? input.delta : input.setTo - item.onHand;
     if (delta === 0) return toLevel(item);
     // Stock already promised to orders cannot be adjusted away.
@@ -190,9 +195,9 @@ export class InventoryService {
     return variant;
   }
 
-  /** Creates the item at MAIN if missing, then locks it until the transaction ends. */
-  private async lockItem(tx: Tx, variantId: string): Promise<LockedItem> {
-    const location = await tx.inventoryLocation.findUniqueOrThrow({ where: { code: MAIN_LOCATION_CODE }, select: { id: true } });
+  /** Creates the item at the location (MAIN by default) if missing, then locks it until the transaction ends. */
+  private async lockItem(tx: Tx, variantId: string, locationCode: StockLocationCode = MAIN_LOCATION_CODE): Promise<LockedItem> {
+    const location = await tx.inventoryLocation.findUniqueOrThrow({ where: { code: locationCode }, select: { id: true } });
     await tx.$executeRaw`
       INSERT INTO inventory_items (variant_id, location_id, updated_at)
       VALUES (${variantId}::uuid, ${location.id}::uuid, now())

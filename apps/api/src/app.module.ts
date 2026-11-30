@@ -34,6 +34,7 @@ import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ConfirmationModule } from './modules/confirmation/confirmation.module.js';
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
+import { ReturnsModule } from './modules/returns/returns.module.js';
 import { RequestIdempotencyModule } from './common/idempotency/request-idempotency.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -83,6 +84,7 @@ import { UsersModule } from './modules/users/users.module.js';
     NotificationsModule,
     ConfirmationModule,
     ShipmentsModule,
+    ReturnsModule,
   ],
   controllers: [AppController],
   providers: [AppService, HttpExceptionFilter, LoggingInterceptor],

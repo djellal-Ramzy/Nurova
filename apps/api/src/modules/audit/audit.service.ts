@@ -77,6 +77,10 @@ export const AUDIT_ACTIONS = [
   'shipping.default_changed',
   'shipping.connection_disconnected',
   'shipping.webhook_token_issued',
+  'return.created',
+  'return.received',
+  'return.inspected',
+  'return.approved',
   'shipping.sync_started',
   'shipping.mapping_changed',
   'shipping.rate_changed',
@@ -152,6 +156,10 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'shipping.default_changed': 'success',
   'shipping.connection_disconnected': 'success',
   'shipping.webhook_token_issued': 'success',
+  'return.created': 'success',
+  'return.received': 'success',
+  'return.inspected': 'success',
+  'return.approved': 'success',
   'shipping.sync_started': 'success',
   'shipping.mapping_changed': 'success',
   'shipping.rate_changed': 'success',
@@ -170,6 +178,7 @@ export type AuditEntityType =
   | 'settings'
   | 'order'
   | 'shipping_connection'
+  | 'return'
   | 'shipping_rule'
   | 'risk_rule'
   | 'customer'

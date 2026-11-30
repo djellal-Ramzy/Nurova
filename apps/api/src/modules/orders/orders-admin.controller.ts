@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AdminOrderDetail, AdminOrderListPage } from '@nuvora/contracts';
 import type { Response } from 'express';
@@ -57,6 +57,9 @@ export class OrdersAdminController {
   @HttpCode(HttpStatus.OK)
   async transition(@Param('id', ParseUUIDPipe) id: string, @Body() input: TransitionOrderDto, @CurrentUser() user: AuthenticatedUser, @RequestMeta() meta: RequestMetadata): Promise<AdminOrderDetail> {
     const staff = staffOf(user, meta);
+    if (input.action === 'mark_returned') {
+      throw new ConflictException({ message: 'Record the return instead: the goods are inspected and approved before going back into stock', code: 'use_returns' });
+    }
     await this.transitions.apply({
       orderId: id,
       action: input.action,

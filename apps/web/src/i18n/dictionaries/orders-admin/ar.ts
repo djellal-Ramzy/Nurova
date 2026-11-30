@@ -188,6 +188,7 @@ export const ordersAdminAr: typeof ordersAdminEn = {
     atLeastOne: 'أبقِ منتجًا واحدًا على الأقل.',
   },
   errors: {
+    use_returns: 'سجّل مرتجعًا بدلًا من ذلك: تُفحص السلع ويُوافَق عليها قبل عودتها إلى المخزون.',
     stale_order: 'تغيّر هذا الطلب في الأثناء: أعد تحميله.',
     out_of_stock: 'المخزون غير كافٍ لهذا التعديل.',
     live_shipment: 'ألغِ الشحنة لدى شركة التوصيل أولًا.',

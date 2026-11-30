@@ -26,6 +26,8 @@ import { actionButtons, errorCodeOf, isStaleOrder, type ActionButton } from '../
 import { OrderActionDialog } from './order-action-dialog';
 import { OrderEditDialog } from './order-edit-dialog';
 import { RISK_VARIANT, STATUS_VARIANT } from './orders-screen';
+import { RecordReturnDialog } from '@/features/returns-admin/components/record-return-dialog';
+import { returnHref } from '@/features/returns-admin/components/returns-screen';
 
 type OrdersCopy = Dictionary['admin']['orders'];
 
@@ -80,6 +82,7 @@ export const OrderDetailScreen = ({ id }: { id: string }): ReactNode => {
           <CustomerCard order={order.data} copy={copy} />
           <RiskCard order={order.data} copy={copy} />
           <ShipmentsCard order={order.data} copy={copy} />
+          <ReturnsCard order={order.data} />
           <NoteCard order={order.data} copy={copy} />
         </div>
       </div>
@@ -98,6 +101,7 @@ const OrderHeader = ({ order, onStale }: { order: AdminOrderDetail; onStale: () 
   const copy = t.admin.orders;
   const [action, setAction] = useState<OrderAction | null>(null);
   const [editing, setEditing] = useState(false);
+  const [recordingReturn, setRecordingReturn] = useState(false);
   const buttons = actionButtons(order.allowedActions);
 
   return (
@@ -122,14 +126,20 @@ const OrderHeader = ({ order, onStale }: { order: AdminOrderDetail; onStale: () 
         {order.holdReason ? <Badge variant="destructive">{fill(copy.detail.held, { reason: order.holdReason })}</Badge> : null}
       </div>
       <div className="flex flex-wrap gap-2">
-        {buttons.length === 0 ? <p className="text-sm text-muted-foreground">{copy.detail.noActions}</p> : null}
+        {buttons.length === 0 && !order.returnable ? <p className="text-sm text-muted-foreground">{copy.detail.noActions}</p> : null}
         {buttons.map((button) => (
           <Button key={button.action} variant={buttonVariant(button)} onClick={() => setAction(button.action)}>
             {copy.actions[button.action]}
           </Button>
         ))}
+        {order.returnable ? (
+          <Button variant="outline" onClick={() => setRecordingReturn(true)}>
+            {t.admin.returns.record.open}
+          </Button>
+        ) : null}
       </div>
       <OrderActionDialog order={order} action={action} onClose={() => setAction(null)} onStale={onStale} />
+      <RecordReturnDialog order={order} open={recordingReturn} onClose={() => setRecordingReturn(false)} />
       {editing ? <OrderEditDialog order={order} onClose={() => setEditing(false)} onStale={onStale} /> : null}
     </>
   );
@@ -260,6 +270,29 @@ const RiskCard = ({ order, copy }: { order: AdminOrderDetail; copy: OrdersCopy }
     </CardContent>
   </Card>
 );
+
+/** The order's returns, each a link to receive, inspect or approve it. */
+const ReturnsCard = ({ order }: { order: AdminOrderDetail }): ReactNode => {
+  const { locale, t } = useI18n();
+  const copy = t.admin.returns;
+  if (order.returns.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{copy.title}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {order.returns.map((row) => (
+          <div key={row.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span>{copy.kinds[row.kind]}</span>
+            <Badge variant="outline">{copy.statuses[row.status]}</Badge>
+            <Link href={returnHref(locale, row.id)} className="text-xs underline-offset-4 hover:underline">{copy.record.view}</Link>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+};
 
 const ShipmentsCard = ({ order, copy }: { order: AdminOrderDetail; copy: OrdersCopy }): ReactNode => (
   <Card>
