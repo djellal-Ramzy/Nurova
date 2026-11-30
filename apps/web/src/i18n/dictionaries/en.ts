@@ -6,6 +6,9 @@ import { ordersAdminEn } from './orders-admin/en';
 import { callQueueEn } from './call-queue/en';
 import { riskAdminEn } from './risk-admin/en';
 import { returnsAdminEn } from './returns-admin/en';
+import { dashboardEn } from './dashboard/en';
+import { reportsAdminEn } from './reports/en';
+import { customersAdminEn } from './customers/en';
 import { checkoutEn } from './checkout/en';
 import { orderPageEn } from './order-page/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
@@ -77,10 +80,6 @@ const permissions = {
 } satisfies Record<PermissionKey, string>;
 
 const plannedModules = {
-  customers: {
-    name: 'Customers',
-    summary: 'Customer records, addresses, notes and risk profile.',
-  },
   shipping: {
     name: 'Delivery',
     summary: 'Wilayas, communes, stop desks, carriers, rates and shipments.',
@@ -104,10 +103,6 @@ const plannedModules = {
   content: {
     name: 'Store content',
     summary: 'Pages and homepage sections.',
-  },
-  reports: {
-    name: 'Analytics and reports',
-    summary: 'Operational and financial reporting.',
   },
   notifications: {
     name: 'Notifications',
@@ -735,6 +730,9 @@ export const en = {
     callQueue: callQueueEn,
     risk: riskAdminEn,
     returns: returnsAdminEn,
+    dashboard: dashboardEn,
+    reports: reportsAdminEn,
+    customers: customersAdminEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',

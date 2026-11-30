@@ -6,6 +6,9 @@ import { ordersAdminFr } from './orders-admin/fr';
 import { callQueueFr } from './call-queue/fr';
 import { riskAdminFr } from './risk-admin/fr';
 import { returnsAdminFr } from './returns-admin/fr';
+import { dashboardFr } from './dashboard/fr';
+import { reportsAdminFr } from './reports/fr';
+import { customersAdminFr } from './customers/fr';
 import { checkoutFr } from './checkout/fr';
 import { orderPageFr } from './order-page/fr';
 import type { Dictionary } from './en';
@@ -614,6 +617,9 @@ export const fr = {
     callQueue: callQueueFr,
     risk: riskAdminFr,
     returns: returnsAdminFr,
+    dashboard: dashboardFr,
+    reports: reportsAdminFr,
+    customers: customersAdminFr,
     customerAccounts: {
       title: 'Comptes clients',
       lead: 'Comptes de la boutique. Les invités qui commandent sans compte n’apparaissent pas ici.',
@@ -987,10 +993,6 @@ export const fr = {
         operations: 'Exploitation',
       },
       items: {
-        customers: {
-          name: 'Clients',
-          summary: 'Fiches clients, adresses, notes et profil de risque.',
-        },
         shipping: {
           name: 'Livraison',
           summary: 'Wilayas, communes, points relais, transporteurs, tarifs et expéditions.',
@@ -1014,10 +1016,6 @@ export const fr = {
         content: {
           name: 'Contenu de la boutique',
           summary: "Pages et sections de la page d'accueil.",
-        },
-        reports: {
-          name: 'Analyses et rapports',
-          summary: 'Rapports opérationnels et financiers.',
         },
         notifications: {
           name: 'Notifications',

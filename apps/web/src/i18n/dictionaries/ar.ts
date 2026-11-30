@@ -6,6 +6,9 @@ import { ordersAdminAr } from './orders-admin/ar';
 import { callQueueAr } from './call-queue/ar';
 import { riskAdminAr } from './risk-admin/ar';
 import { returnsAdminAr } from './returns-admin/ar';
+import { dashboardAr } from './dashboard/ar';
+import { reportsAdminAr } from './reports/ar';
+import { customersAdminAr } from './customers/ar';
 import { checkoutAr } from './checkout/ar';
 import { orderPageAr } from './order-page/ar';
 import type { Dictionary } from './en';
@@ -605,6 +608,9 @@ export const ar = {
     callQueue: callQueueAr,
     risk: riskAdminAr,
     returns: returnsAdminAr,
+    dashboard: dashboardAr,
+    reports: reportsAdminAr,
+    customers: customersAdminAr,
     customerAccounts: {
       title: 'حسابات العملاء',
       lead: 'حسابات المتجر. الضيوف الذين يطلبون بدون حساب لا يظهرون هنا.',
@@ -974,10 +980,6 @@ export const ar = {
         operations: 'التشغيل',
       },
       items: {
-        customers: {
-          name: 'الزبائن',
-          summary: 'ملفات الزبائن والعناوين والملاحظات وملف المخاطر.',
-        },
         shipping: {
           name: 'التوصيل',
           summary: 'الولايات والبلديات ومكاتب الاستلام وشركات التوصيل والتسعيرات والشحنات.',
@@ -1001,10 +1003,6 @@ export const ar = {
         content: {
           name: 'محتوى المتجر',
           summary: 'الصفحات وأقسام الصفحة الرئيسية.',
-        },
-        reports: {
-          name: 'التحليلات والتقارير',
-          summary: 'التقارير التشغيلية والمالية.',
         },
         notifications: {
           name: 'الإشعارات',

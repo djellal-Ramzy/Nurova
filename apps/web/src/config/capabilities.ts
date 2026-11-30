@@ -43,11 +43,6 @@ type PlannedModule = {
  * have no working controller in apps/api yet.
  */
 export const PLANNED_ADMIN_MODULES = {
-  customers: {
-    area: 'sales',
-    models: ['Customer', 'CustomerAddress', 'CustomerNote', 'CustomerRiskProfile', 'WatchlistEntry'],
-    permissions: ['customers.read', 'customers.write', 'customers.manage_risk'],
-  },
   shipping: {
     area: 'sales',
     models: ['Wilaya', 'Commune', 'StopDesk', 'DeliveryProvider', 'ShippingRate', 'Shipment'],
@@ -77,11 +72,6 @@ export const PLANNED_ADMIN_MODULES = {
     area: 'growth',
     models: ['Page', 'PageTranslation', 'HomepageSection'],
     permissions: ['content.read', 'content.write'],
-  },
-  reports: {
-    area: 'operations',
-    models: [],
-    permissions: ['reports.read', 'reports.financial'],
   },
   notifications: {
     area: 'operations',

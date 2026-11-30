@@ -2,6 +2,7 @@ import type { PermissionKey } from '@nuvora/contracts';
 import {
   BarChart3Icon,
   BellIcon,
+  ContactIcon,
   CreditCardIcon,
   FileTextIcon,
   FolderTreeIcon,
@@ -50,9 +51,11 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'users', path: '/users', icon: UsersIcon, label: (c) => c.nav.users, permissions: ['users.read'] },
   { key: 'roles', path: '/roles', icon: ShieldCheckIcon, label: (c) => c.nav.roles, permissions: ['roles.read'] },
   { key: 'orders', path: '/orders', icon: ShoppingCartIcon, label: (c) => c.orders.nav, permissions: ['orders.read'] },
+  { key: 'customers', path: '/customers', icon: ContactIcon, label: (c) => c.customers.nav, permissions: ['customers.read'] },
   { key: 'returns', path: '/returns', icon: Undo2Icon, label: (c) => c.returns.nav, permissions: ['orders.read'] },
   { key: 'callQueue', path: '/call-queue', icon: PhoneIcon, label: (c) => c.callQueue.nav, permissions: ['orders.confirm'] },
   { key: 'risk', path: '/risk', icon: ShieldAlertIcon, label: (c) => c.risk.nav, permissions: ['customers.read'] },
+  { key: 'reports', path: '/reports', icon: BarChart3Icon, label: (c) => c.reports.nav, permissions: ['reports.read'] },
   { key: 'products', path: '/products', icon: PackageIcon, label: (c) => c.nav.products, permissions: ['products.read'] },
   { key: 'categories', path: '/categories', icon: FolderTreeIcon, label: (c) => c.nav.categories, permissions: ['products.read'] },
   { key: 'attributes', path: '/attributes', icon: SlidersHorizontalIcon, label: (c) => c.nav.attributes, permissions: ['products.read'] },
@@ -85,14 +88,12 @@ export const MODULES_NAV: AdminNavItem = {
 };
 
 export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
-  customers: UsersIcon,
   shipping: TruckIcon,
   payments: CreditCardIcon,
   discounts: TicketPercentIcon,
   marketing: MegaphoneIcon,
   reviews: StarIcon,
   content: FileTextIcon,
-  reports: BarChart3Icon,
   notifications: BellIcon,
   settings: SettingsIcon,
   audit: ScrollTextIcon,
