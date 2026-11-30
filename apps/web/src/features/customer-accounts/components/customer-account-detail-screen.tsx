@@ -92,7 +92,14 @@ export const CustomerAccountDetailScreen = ({ id }: { id: string }): ReactNode =
               <Badge variant="outline">{data.emailVerified ? copy.verified : copy.unverified}</Badge>
             </Row>
             <Row label={copy.columns.status}>{data.isActive ? copy.active : copy.inactive}</Row>
-            <Row label={copy.phone}><span dir="ltr">{data.phone ?? '—'}</span></Row>
+            <Row label={copy.phone}>
+              <span dir="ltr">{data.phone ?? '—'}</span>
+              {data.phone ? (
+                <Link href={`${localizePath(locale, '/admin/customers')}?q=${encodeURIComponent(data.phone)}`} className="ms-3 text-sm underline-offset-4 hover:underline">
+                  {t.admin.customers.openCustomer}
+                </Link>
+              ) : null}
+            </Row>
             <Row label={copy.language}>{data.locale}</Row>
             <Row label={copy.password}>{data.hasPassword ? copy.hasPassword : copy.noPassword}</Row>
             <Row label={copy.google}>{data.hasGoogle ? '✓' : '—'}</Row>

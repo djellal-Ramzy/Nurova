@@ -4,6 +4,7 @@ export const customersAdminEn = {
   title: 'Customers',
   lead: 'Everyone who ordered, with or without an account. Search by name or by phone in any format.',
   back: 'All customers',
+  openCustomer: 'Open the customer page',
   search: 'Name or phone',
   searchPlaceholder: '0555 12 34 56',
   segment: 'Segment',

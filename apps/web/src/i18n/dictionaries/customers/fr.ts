@@ -6,6 +6,7 @@ export const customersAdminFr: typeof customersAdminEn = {
   title: 'Clients',
   lead: 'Tous ceux qui ont commandé, avec ou sans compte. Recherche par nom ou par téléphone, quel que soit le format.',
   back: 'Tous les clients',
+  openCustomer: 'Ouvrir la fiche client',
   search: 'Nom ou téléphone',
   searchPlaceholder: '0555 12 34 56',
   segment: 'Segment',

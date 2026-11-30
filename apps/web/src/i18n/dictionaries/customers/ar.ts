@@ -6,6 +6,7 @@ export const customersAdminAr: typeof customersAdminEn = {
   title: 'الزبائن',
   lead: 'كل من طلب، بحساب أو بدونه. ابحث بالاسم أو برقم الهاتف بأي صيغة.',
   back: 'كل الزبائن',
+  openCustomer: 'فتح صفحة الزبون',
   search: 'الاسم أو الهاتف',
   searchPlaceholder: '0555 12 34 56',
   segment: 'الفئة',
