@@ -109,7 +109,7 @@ Two views, never mixed in one figure:
 | **Confirmation rate** | confirmed ÷ (confirmed + cancelled at confirmation). Orders still awaiting are excluded and shown apart. |
 | **Delivery rate** | delivered ÷ (delivered + refused / returned), among shipped orders that reached an end. In transit excluded and shown apart. |
 | Return rate (product) | units returned ÷ units delivered, for the product. |
-| **Estimated profit** (`reports.financial` only) | Cash view: delivered money − Σ(`order_items.unit_cost` × quantity) of those orders − Σ `shipments.carrier_cost` of shipments that ended (delivered or returned) in the period − Σ `returns.return_cost` recorded in the period. When some delivered units have no cost, the figure is marked incomplete with the share missing; it is never presented as exact. |
+| **Estimated profit** (`reports.financial` only) | Cash view: delivered money − Σ(`order_items.unit_cost` × quantity) of those orders − Σ `shipments.carrier_cost` of shipments that ended (delivered or returned) in the period − Σ `returns.return_cost` of returns received in the period (the carrier keeps its fee from the COD it pays out, so it is a cost even though the customer paid a shipping fee). When some delivered units have no cost, the figure is marked incomplete with the share missing; it is never presented as exact. |
 | Change vs previous | The same figure over the previous period of equal length; shown as % for amounts and counts, as points for rates. |
 
 Every staff screen states which view a figure belongs to in its help text
