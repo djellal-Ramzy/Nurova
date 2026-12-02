@@ -10,6 +10,7 @@ COPY packages/contracts/package.json ./packages/contracts/package.json
 COPY packages/types/package.json ./packages/types/package.json
 COPY packages/ui/package.json ./packages/ui/package.json
 COPY packages/utils/package.json ./packages/utils/package.json
+COPY packages/validation/package.json ./packages/validation/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM base AS build

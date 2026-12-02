@@ -24,14 +24,20 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "credentials:reencrypt": "node dist/cli/reencrypt-credentials.js",
+    "perf:analytics": "vitest run --config ./vitest.config.perf.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
-    "@nestjs/config": "^4.0.0",
+    "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
+    "@nestjs/idempotency": "0.0.4",
+    "@nestjs/jwt": "^12.0.5",
     "@nestjs/platform-express": "^12.0.1",
-    "@nestjs/swagger": "^11.0.0",
+    "@nestjs/swagger": "^12.1.2",
+    "@nestjs/throttler": "^6.7.1",
+    "@node-rs/argon2": "^2.2.2",
     "@nuvora/contracts": "workspace:*",
     "@nuvora/database": "workspace:*",
     "@nuvora/types": "workspace:*",
@@ -42,6 +48,8 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
     "helmet": "^8.0.0",
+    "ioredis": "^5.4.1",
+    "openid-client": "6.1.7",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },

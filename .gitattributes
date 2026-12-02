@@ -1,0 +1,4 @@
+# Prisma checksums migration files: a line-ending conversion on checkout would
+# make every applied migration look modified. Keep them byte-identical.
+packages/database/prisma/migrations/**/*.sql text eol=lf
+packages/database/prisma/migrations/migration_lock.toml text eol=lf

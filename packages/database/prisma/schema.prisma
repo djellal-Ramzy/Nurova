@@ -46,19 +46,23 @@ model User {
   updatedAt    DateTime  @updatedAt @map("updated_at")
   deletedAt    DateTime? @map("deleted_at")
 
-  sessions             Session[]
-  auditLogs            AuditLog[]
-  orderStatusChanges   OrderStatusHistory[]
-  verificationAttempts VerificationAttempt[]
-  assignedOrders       Order[]               @relation("OrderAssignedAgent")
-  orderNotes           OrderNote[]
-  customerNotes        CustomerNote[]
-  stockMovements       StockMovement[]
-  watchlistEntries     WatchlistEntry[]
-  payoutsReconciled    Payout[]
-  reviewsModerated     Review[]
-  adminNotifications   AdminNotification[]
-  returnsProcessed     Return[]
+  sessions                  Session[]
+  authAttempts              AuthAttempt[]
+  auditLogs                 AuditLog[]
+  orderStatusChanges        OrderStatusHistory[]
+  verificationAttempts      VerificationAttempt[]
+  assignedOrders            Order[]                   @relation("OrderAssignedAgent")
+  orderNotes                OrderNote[]
+  customerNotes             CustomerNote[]
+  stockMovements            StockMovement[]
+  watchlistEntries          WatchlistEntry[]
+  payoutsReconciled         Payout[]
+  reviewsModerated          Review[]
+  adminNotifications        AdminNotification[]
+  returnsProcessed          Return[]                  @relation("ReturnProcessedBy")
+  returnsApproved           Return[]                  @relation("ReturnApprovedBy")
+  accountTokens             AccountToken[]
+  confirmedLocationMappings ProviderLocationMapping[]
 
   @@index([roleId])
   @@map("users")
@@ -106,11 +110,181 @@ model Session {
   ipAddress        String?   @map("ip_address")
   expiresAt        DateTime  @map("expires_at")
   revokedAt        DateTime? @map("revoked_at")
+  revokedReason    String?   @map("revoked_reason") // logout | logout_all | reuse_detected | expired | user_revoked | password_changed | password_reset | deactivated | deleted | email_changed | admin_revoked
+  lastUsedAt       DateTime? @map("last_used_at") // dernier refresh
   createdAt        DateTime  @default(now()) @map("created_at")
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([revokedAt])
   @@map("sessions")
+}
+
+/// Tentatives de connexion du back-office : état du verrouillage anti-force-brute.
+/// Séparé du journal d'audit (qui garde les événements) : purgeable, compté
+/// avec réservation préalable (outcome "pending") pour borner les requêtes
+/// concurrentes. Jamais d'e-mail en clair : identity_key = SHA-256 de l'e-mail normalisé.
+model AuthAttempt {
+  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  identityKey String   @map("identity_key")
+  clientKey   String   @map("client_key") // IPv4, ou préfixe IPv6 /64
+  userId      String?  @map("user_id") @db.Uuid
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  outcome     String   @default("pending") // pending | failure | success | blocked | error (CHECK, migrations 0004/0006)
+  reason      String? // unknown_email | bad_password | inactive | deleted | mfa_required
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([identityKey, clientKey, createdAt])
+  @@index([identityKey, createdAt])
+  @@index([userId, clientKey, createdAt])
+  @@map("auth_attempts")
+}
+
+// =====================================================================
+//  COMPTES CLIENTS (phase 2)
+//  Distincts des `customers` (clés par téléphone, commandes invitées) :
+//  un compte = une adresse e-mail vérifiée. Aucun lien vers `customers`
+//  tant que le téléphone n'est pas vérifié (phase ultérieure, SMS).
+// =====================================================================
+
+/// Compte client. E-mail unique parmi les comptes non supprimés (index
+/// partiel, migration 0008). Mot de passe absent pour un compte Google seul.
+model CustomerAccount {
+  id                    String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  email                 String // normalisé (trim + minuscules)
+  emailVerifiedAt       DateTime? @map("email_verified_at")
+  passwordHash          String?   @map("password_hash")
+  fullName              String    @map("full_name")
+  phoneE164             String?   @map("phone_e164") // non vérifié : préremplissage seulement
+  locale                String    @default("ar") // ar | fr | en (CHECK)
+  marketingEmailOptIn   Boolean   @default(false) @map("marketing_email_opt_in")
+  marketingOptInAt      DateTime? @map("marketing_opt_in_at")
+  termsVersion          String?   @map("terms_version")
+  termsAcceptedAt       DateTime? @map("terms_accepted_at")
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") // null = écran d'accueil Google à compléter
+  isActive              Boolean   @default(true) @map("is_active")
+  lastLoginAt           DateTime? @map("last_login_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  deletedAt             DateTime? @map("deleted_at") // anonymisé
+
+  sessions      CustomerSession[]
+  addresses     AccountAddress[]
+  consents      AccountConsent[]
+  tokens        AccountToken[]
+  orders        Order[]
+  identities    CustomerIdentity[]
+  carts         Cart[]
+  statusHistory OrderStatusHistory[]
+
+  @@index([email])
+  @@index([emailVerifiedAt, createdAt])
+  @@map("customer_accounts")
+}
+
+/// Sessions clients : mêmes règles que `sessions` (staff), audience séparée.
+model CustomerSession {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  refreshTokenHash  String          @unique @map("refresh_token_hash")
+  userAgent         String?         @map("user_agent")
+  ipAddress         String?         @map("ip_address")
+  expiresAt         DateTime        @map("expires_at")
+  revokedAt         DateTime?       @map("revoked_at")
+  revokedReason     String?         @map("revoked_reason")
+  lastUsedAt        DateTime?       @map("last_used_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([customerAccountId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("customer_sessions")
+}
+
+/// Adresses enregistrées d'un compte (une seule par défaut : index partiel).
+model AccountAddress {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  wilayaId          Int             @map("wilaya_id")
+  wilaya            Wilaya          @relation(fields: [wilayaId], references: [id])
+  communeId         Int?            @map("commune_id")
+  commune           Commune?        @relation(fields: [communeId], references: [id])
+  addressLine       String?         @map("address_line")
+  landmark          String?
+  isDefault         Boolean         @default(false) @map("is_default")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@index([customerAccountId])
+  @@index([wilayaId])
+  @@index([communeId])
+  @@map("account_addresses")
+}
+
+/// Historique append-only des consentements (preuve) ; l'état courant est
+/// sur le compte. Écrit à la vérification de l'e-mail, jamais avant.
+model AccountConsent {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id])
+  kind              String // marketing_email | terms (CHECK)
+  granted           Boolean
+  policyVersion     String?         @map("policy_version")
+  source            String // signup | google_signup | account | unsubscribe_link | account_deleted
+  ipHash            String?         @map("ip_hash")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([customerAccountId, createdAt])
+  @@map("account_consents")
+}
+
+/// Comptes externes liés (Google). Retrouvés par `subject` (le `sub` stable
+/// de Google), jamais par e-mail.
+model CustomerIdentity {
+  id                String          @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  provider          String // google (CHECK)
+  subject           String
+  customerAccountId String          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  emailAtLink       String          @map("email_at_link")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  lastUsedAt        DateTime?       @map("last_used_at")
+
+  @@unique([provider, subject])
+  @@index([customerAccountId])
+  @@map("customer_identities")
+}
+
+/// Jetons à usage unique envoyés par e-mail. Seul le hash SHA-256 est stocké.
+/// Sujet : un compte client, ou un utilisateur (réinitialisation du
+/// propriétaire) — exactement un des deux (CHECK).
+model AccountToken {
+  id                  String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  purpose             String // verify_email | reset_password | change_email (CHECK)
+  customerAccountId   String?          @map("customer_account_id") @db.Uuid
+  customerAccount     CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  userId              String?          @map("user_id") @db.Uuid
+  user                User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash           String           @unique @map("token_hash")
+  newEmail            String?          @map("new_email")
+  /// Données d'une inscription, appliquées seulement quand CE lien est utilisé
+  /// (mot de passe haché, nom, téléphone, langue, consentements).
+  pendingRegistration Json?            @map("pending_registration")
+  /// Client (IP, IPv6 /64) qui a demandé le lien : limites d'envoi par demandeur.
+  requestedFrom       String?          @map("requested_from")
+  expiresAt           DateTime         @map("expires_at")
+  usedAt              DateTime?        @map("used_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  @@index([customerAccountId, purpose])
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("account_tokens")
 }
 
 /// Journal d'audit immuable (append-only ; aucune mise à jour applicative).
@@ -125,6 +299,9 @@ model AuditLog {
   before     Json?
   after      Json?
   ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  requestId  String?  @map("request_id") // corrèle les lignes d'une même requête HTTP
+  outcome    String? // success | failure | denied (null : lignes antérieures)
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([entityType, entityId, createdAt])
@@ -183,6 +360,7 @@ model Wilaya {
 
   communes         Commune[]
   addresses        CustomerAddress[]
+  accountAddresses AccountAddress[]
   orders           Order[]
   shippingRates    ShippingRate[]
   shippingRules    ShippingRule[]
@@ -203,6 +381,7 @@ model Commune {
   isActive   Boolean @default(true) @map("is_active")
 
   addresses        CustomerAddress[]
+  accountAddresses AccountAddress[]
   orders           Order[]
   locationMappings ProviderLocationMapping[]
   stopDesks        StopDesk[]
@@ -212,47 +391,73 @@ model Commune {
 }
 
 /// Correspondance entre notre référentiel et les identifiants propres à
-/// chaque transporteur. Jamais de correspondance par nom.
+/// chaque transporteur — et sa couverture : pas de ligne, ou
+/// is_deliverable = false, signifie « non desservi ». Jamais confirmée sur un
+/// simple nom (match_method = name_suggestion reste « suggested »).
 model ProviderLocationMapping {
-  id           String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId   String           @map("provider_id") @db.Uuid
-  provider     DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  wilayaId     Int?             @map("wilaya_id")
-  wilaya       Wilaya?          @relation(fields: [wilayaId], references: [id])
-  communeId    Int?             @map("commune_id")
-  commune      Commune?         @relation(fields: [communeId], references: [id])
-  externalCode String           @map("external_code")
-  externalName String?          @map("external_name")
-  syncedAt     DateTime         @default(now()) @map("synced_at")
+  id               String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId       String                   @map("provider_id") @db.Uuid
+  provider         DeliveryProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  /// Set when the ids or coverage belong to one connection (manual connections, per-account ids).
+  accountId        String?                  @map("account_id") @db.Uuid
+  account          DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  wilayaId         Int?                     @map("wilaya_id")
+  wilaya           Wilaya?                  @relation(fields: [wilayaId], references: [id])
+  communeId        Int?                     @map("commune_id")
+  commune          Commune?                 @relation(fields: [communeId], references: [id])
+  externalCode     String                   @map("external_code")
+  externalName     String?                  @map("external_name")
+  status           String                   @default("suggested") // suggested | confirmed | rejected
+  matchMethod      String                   @default("manual") @map("match_method") // code | name_suggestion | manual
+  source           String                   @default("manual") // provider_api | provider_file | manual
+  isDeliverable    Boolean?                 @map("is_deliverable")
+  supportsHome     Boolean?                 @map("supports_home")
+  supportsStopDesk Boolean?                 @map("supports_stop_desk")
+  confirmedById    String?                  @map("confirmed_by_id") @db.Uuid
+  confirmedBy      User?                    @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+  syncRunId        BigInt?                  @map("sync_run_id")
+  syncRun          ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+  syncedAt         DateTime                 @default(now()) @map("synced_at")
 
-  /// NULLS NOT DISTINCT (migration 0002)
-  @@unique([providerId, wilayaId, communeId], map: "provider_location_mappings_scope_unique")
+  /// NULLS NOT DISTINCT (migration 0023)
+  @@unique([providerId, accountId, wilayaId, communeId], map: "provider_location_mappings_scope_unique")
   @@index([providerId, wilayaId])
   @@index([communeId])
+  @@index([accountId])
+  @@index([confirmedById])
+  @@index([syncRunId])
   @@map("provider_location_mappings")
 }
 
-/// Bureaux stop desk d'un transporteur, synchronisés depuis son API.
+/// Bureaux stop desk d'un transporteur (synchronisés, importés ou saisis).
 model StopDesk {
-  id         String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId String           @map("provider_id") @db.Uuid
-  provider   DeliveryProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  externalId String           @map("external_id")
-  wilayaId   Int              @map("wilaya_id")
-  wilaya     Wilaya           @relation(fields: [wilayaId], references: [id])
-  communeId  Int?             @map("commune_id")
-  commune    Commune?         @relation(fields: [communeId], references: [id])
+  id         String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId String                   @map("provider_id") @db.Uuid
+  provider   DeliveryProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  accountId  String?                  @map("account_id") @db.Uuid
+  account    DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId String                   @map("external_id")
+  wilayaId   Int                      @map("wilaya_id")
+  wilaya     Wilaya                   @relation(fields: [wilayaId], references: [id])
+  communeId  Int?                     @map("commune_id")
+  commune    Commune?                 @relation(fields: [communeId], references: [id])
   name       String
   address    String?
-  isActive   Boolean          @default(true) @map("is_active")
-  syncedAt   DateTime         @default(now()) @map("synced_at")
+  isActive   Boolean                  @default(true) @map("is_active")
+  source     String                   @default("manual") // provider_api | provider_file | manual
+  syncRunId  BigInt?                  @map("sync_run_id")
+  syncRun    ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+  syncedAt   DateTime                 @default(now()) @map("synced_at")
 
   orders    Order[]
   shipments Shipment[]
 
-  @@unique([providerId, externalId])
+  /// NULLS NOT DISTINCT (migration 0023)
+  @@unique([providerId, accountId, externalId], map: "stop_desks_scope_unique")
   @@index([providerId, wilayaId, isActive])
   @@index([communeId])
+  @@index([accountId])
+  @@index([syncRunId])
   @@map("stop_desks")
 }
 
@@ -264,6 +469,8 @@ model Product {
   id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
   status      String    @default("draft") // draft | active | archived
   productType String    @default("standard") @map("product_type") // standard | bundle
+  /// Merchant-defined type ("T-shirt", "Smartphone"); filterable.
+  typeName    String?   @map("type_name")
   brand       String?
   hasVariants Boolean   @default(false) @map("has_variants")
   /// Attributs libres par catégorie (matière, garantie, volume…).
@@ -275,24 +482,26 @@ model Product {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
 
-  translations   ProductTranslation[]
-  options        ProductOption[]
-  variants       ProductVariant[]
-  media          ProductMedia[]
-  categories     ProductCategory[]
-  collections    CollectionProduct[]
-  tags           ProductTag[]
-  quantityTiers  QuantityTier[]
-  relatedFrom    RelatedProduct[]     @relation("RelatedFrom")
-  relatedTo      RelatedProduct[]     @relation("RelatedTo")
-  reviews        Review[]
-  discountScopes DiscountProduct[]
-  landingPages   LandingPage[]
-  orderItems     OrderItem[]
-  cartItems      CartItem[]
+  translations    ProductTranslation[]
+  options         ProductOption[]
+  variants        ProductVariant[]
+  media           ProductMedia[]
+  categories      ProductCategory[]
+  collections     CollectionProduct[]
+  tags            ProductTag[]
+  quantityTiers   QuantityTier[]
+  relatedFrom     RelatedProduct[]        @relation("RelatedFrom")
+  relatedTo       RelatedProduct[]        @relation("RelatedTo")
+  reviews         Review[]
+  discountScopes  DiscountProduct[]
+  landingPages    LandingPage[]
+  orderItems      OrderItem[]
+  cartItems       CartItem[]
+  attributeValues ProductAttributeValue[]
 
   @@index([status, publishedAt])
   @@index([productType])
+  @@index([typeName])
   @@index([attributes], type: Gin)
   @@map("products")
 }
@@ -322,6 +531,7 @@ model ProductOption {
   name      String // Size | Color — clé technique
   nameAr    String?              @map("name_ar")
   nameFr    String?              @map("name_fr")
+  nameEn    String?              @map("name_en")
   position  Int                  @default(0)
   values    ProductOptionValue[]
 
@@ -336,6 +546,7 @@ model ProductOptionValue {
   value     String // "M", "Black"
   valueAr   String?              @map("value_ar")
   valueFr   String?              @map("value_fr")
+  valueEn   String?              @map("value_en")
   swatchHex String?              @map("swatch_hex")
   position  Int                  @default(0)
   variants  VariantOptionValue[]
@@ -367,6 +578,8 @@ model ProductVariant {
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
   deletedAt      DateTime?     @map("deleted_at") // jamais de suppression physique après une commande
+  /// Sorted option-value ids, joined: unique per product among live variants (migration 0018).
+  combinationKey String?       @map("combination_key")
 
   optionValues   VariantOptionValue[]
   inventoryItems InventoryItem[]
@@ -410,21 +623,124 @@ model BundleItem {
   @@map("bundle_items")
 }
 
-model ProductMedia {
+/// Descriptive attribute (specifications, filters), distinct from the options
+/// that generate variants. The Arabic label is required.
+model AttributeDefinition {
   id         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  productId  String   @map("product_id") @db.Uuid
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  kind       String   @default("image") // image | video
-  storage    String   @default("local") // local | s3 | cloudinary
-  storageKey String   @map("storage_key") // chemin ou public_id
-  url        String
-  altAr      String?  @map("alt_ar")
-  altFr      String?  @map("alt_fr")
-  width      Int?
-  height     Int?
-  bytes      Int?
+  code       String   @unique // "ram", "material": technical key
+  kind       String // text | number | boolean | select | multiselect (CHECK)
+  unit       String? // "GB", "cm"
+  filterable Boolean  @default(false)
+  labelAr    String   @map("label_ar")
+  labelFr    String?  @map("label_fr")
+  labelEn    String?  @map("label_en")
   position   Int      @default(0)
+  isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  options    AttributeOption[]
+  categories CategoryAttribute[]
+  values     ProductAttributeValue[]
+
+  @@map("attribute_definitions")
+}
+
+model AttributeOption {
+  id          String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  attributeId String              @map("attribute_id") @db.Uuid
+  attribute   AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  code        String
+  labelAr     String              @map("label_ar")
+  labelFr     String?             @map("label_fr")
+  labelEn     String?             @map("label_en")
+  position    Int                 @default(0)
+
+  selections ProductAttributeValueOption[]
+
+  @@unique([attributeId, code])
+  @@map("attribute_options")
+}
+
+/// Attributes offered for a category (inherited by its sub-categories).
+model CategoryAttribute {
+  categoryId  String              @map("category_id") @db.Uuid
+  attributeId String              @map("attribute_id") @db.Uuid
+  category    Category            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  attribute   AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  isRequired  Boolean             @default(false) @map("is_required")
+  position    Int                 @default(0)
+
+  @@id([categoryId, attributeId])
+  @@index([attributeId])
+  @@map("category_attributes")
+}
+
+/// A product's value for one attribute; the column used follows the definition's kind.
+model ProductAttributeValue {
+  id           String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId    String              @map("product_id") @db.Uuid
+  attributeId  String              @map("attribute_id") @db.Uuid
+  product      Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute    AttributeDefinition @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  textAr       String?             @map("text_ar")
+  textFr       String?             @map("text_fr")
+  textEn       String?             @map("text_en")
+  numberValue  Decimal?            @map("number_value") @db.Decimal(14, 4)
+  booleanValue Boolean?            @map("boolean_value")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  options ProductAttributeValueOption[]
+
+  @@unique([productId, attributeId])
+  @@index([attributeId])
+  @@map("product_attribute_values")
+}
+
+model ProductAttributeValueOption {
+  valueId  String                @map("value_id") @db.Uuid
+  optionId String                @map("option_id") @db.Uuid
+  value    ProductAttributeValue @relation(fields: [valueId], references: [id], onDelete: Cascade)
+  option   AttributeOption       @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@id([valueId, optionId])
+  @@index([optionId])
+  @@map("product_attribute_value_options")
+}
+
+/// Every upload the API signed: only these can be attached to a product;
+/// those never attached are deleted from Cloudinary after 24 hours.
+model CloudinaryUpload {
+  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  publicId    String    @unique @map("public_id")
+  kind        String // image | video
+  requestedBy String?   @map("requested_by") @db.Uuid
+  attachedAt  DateTime? @map("attached_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([attachedAt, createdAt])
+  @@map("cloudinary_uploads")
+}
+
+model ProductMedia {
+  id              String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind            String   @default("image") // image | video
+  storage         String   @default("local") // local | s3 | cloudinary
+  storageKey      String   @map("storage_key") // chemin ou public_id
+  url             String
+  altAr           String?  @map("alt_ar")
+  altFr           String?  @map("alt_fr")
+  altEn           String?  @map("alt_en")
+  /// Format reported by the storage provider (jpg, webp, mp4…).
+  format          String?
+  durationSeconds Decimal? @map("duration_seconds") @db.Decimal(8, 2)
+  width           Int?
+  height          Int?
+  bytes           Int?
+  position        Int      @default(0)
+  createdAt       DateTime @default(now()) @map("created_at")
 
   variantsUsing ProductVariant[] @relation("VariantImage")
 
@@ -461,6 +777,7 @@ model Category {
 
   translations CategoryTranslation[]
   products     ProductCategory[]
+  attributes   CategoryAttribute[]
 
   @@index([parentId])
   @@index([path])
@@ -824,21 +1141,26 @@ model DataSubjectRequest {
 // =====================================================================
 
 model Cart {
-  id               String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  token            String    @unique // cookie anonyme
-  customerId       String?   @map("customer_id") @db.Uuid
-  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  status           String    @default("active") // active | converted | abandoned
-  couponCode       String?   @map("coupon_code")
-  attribution      Json? // UTM, click ids capturés à la première visite
-  convertedOrderId String?   @map("converted_order_id") @db.Uuid
-  lastActivityAt   DateTime  @default(now()) @map("last_activity_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  token             String           @unique // cookie anonyme
+  customerId        String?          @map("customer_id") @db.Uuid
+  customer          Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Customer account owning the cart (it follows a signed-in customer).
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
+  status            String           @default("active") // active | converted | abandoned
+  couponCode        String?          @map("coupon_code")
+  attribution       Json? // UTM, click ids capturés à la première visite
+  convertedOrderId  String?          @map("converted_order_id") @db.Uuid
+  lastActivityAt    DateTime         @default(now()) @map("last_activity_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
-  items CartItem[]
+  items  CartItem[]
+  orders Order[]
 
   @@index([customerId])
+  @@index([customerAccountId])
   @@index([status, lastActivityAt])
   @@map("carts")
 }
@@ -864,20 +1186,36 @@ model CartItem {
 /// Commande : toutes les données produit, prix et adresse sont des
 /// snapshots. Le catalogue peut changer, la commande non.
 model Order {
-  id          String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  orderNumber String   @unique @map("order_number") // NV-2026-000123 (séquence SQL)
-  customerId  String   @map("customer_id") @db.Uuid
-  customer    Customer @relation(fields: [customerId], references: [id])
+  id                String           @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderNumber       String           @unique @map("order_number") // NV-2026-000123 (séquence SQL)
+  customerId        String           @map("customer_id") @db.Uuid
+  customer          Customer         @relation(fields: [customerId], references: [id])
+  /// Set when a signed-in customer places the order: "my orders" (migration 0010).
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
 
-  // --- cycle de vie ---
-  status             String    @default("pending") // pending | awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | cancelled | returned | failed_delivery
-  confirmationStatus String    @default("awaiting") @map("confirmation_status") // awaiting | confirmed | no_answer | invalid_phone | customer_cancelled | suspicious | manual_review
-  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid | partially_paid | paid | refunded
+  // --- cycle de vie (CHECKs: migration 0022; only OrderTransitionService writes status) ---
+  status             String    @default("awaiting_confirmation") // awaiting_confirmation | confirmed | preparing | ready_to_ship | shipped | out_for_delivery | delivered | failed_delivery | returning | returned | cancelled
+  confirmationStatus String    @default("awaiting") @map("confirmation_status") // awaiting | in_progress | callback | manual_review | confirmed | cancelled
+  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid | collected | paid | failed | refunded | voided
   fulfillmentStatus  String    @default("unfulfilled") @map("fulfillment_status") // unfulfilled | partial | fulfilled
-  cancelReason       String?   @map("cancel_reason") // too_expensive | delay | ordered_elsewhere | mistake | changed_mind | misunderstood | unreachable | fraud
+  cancelReason       String?   @map("cancel_reason") // too_expensive | delay | ordered_elsewhere | mistake | changed_mind | misunderstood | unreachable | fraud | customer_request | duplicate | out_of_stock
   cancelledAt        DateTime? @map("cancelled_at")
   confirmedAt        DateTime? @map("confirmed_at")
   deliveredAt        DateTime? @map("delivered_at")
+  shippedAt          DateTime? @map("shipped_at")
+  returnedAt         DateTime? @map("returned_at")
+  /// Optimistic concurrency: bumped on every status change or edit.
+  version            Int       @default(0)
+  source             String    @default("cart") // cart | buy_now | landing | staff
+  cartId             String?   @map("cart_id") @db.Uuid
+  cart               Cart?     @relation(fields: [cartId], references: [id], onDelete: SetNull)
+  /// SHA-256 of the guest access token (the token itself is shown once).
+  accessTokenHash    String?   @unique @map("access_token_hash")
+  confirmationMethod String?   @map("confirmation_method") // staff_call | phone_code | whatsapp | auto_policy
+  phoneVerifiedAt    DateTime? @map("phone_verified_at")
+  holdReason         String?   @map("hold_reason")
+  riskScore          Int?      @map("risk_score")
 
   // --- confirmation center ---
   assignedAgentId String?   @map("assigned_agent_id") @db.Uuid
@@ -903,6 +1241,14 @@ model Order {
   stopDesk          StopDesk? @relation(fields: [stopDeskId], references: [id])
   customerNote      String?   @map("customer_note")
 
+  // --- transporteur choisi (snapshot du devis au checkout) ---
+  shippingProviderId String?                  @map("shipping_provider_id") @db.Uuid
+  shippingProvider   DeliveryProvider?        @relation(fields: [shippingProviderId], references: [id], onDelete: Restrict)
+  shippingAccountId  String?                  @map("shipping_account_id") @db.Uuid
+  shippingAccount    DeliveryProviderAccount? @relation(fields: [shippingAccountId], references: [id], onDelete: SetNull)
+  /// {providerCode, providerName, mode, fee, carrierCost, weightGrams, weightSource, rateId, rateSource, rateSyncedAt, quotedAt}
+  shippingQuote      Json?                    @map("shipping_quote")
+
   // --- montants ---
   currency      String   @default("DZD")
   subtotal      Decimal  @db.Decimal(12, 2)
@@ -920,7 +1266,10 @@ model Order {
   landingPageId  String?      @map("landing_page_id") @db.Uuid
   landingPage    LandingPage? @relation(fields: [landingPageId], references: [id])
   locale         String       @default("ar")
+  /// No longer written (privacy): see ipHash.
   ipAddress      String?      @map("ip_address")
+  /// Keyed HMAC of the client IP (IPv6 by /64); nulled after privacy.ipHashRetentionDays.
+  ipHash         String?      @map("ip_hash")
   userAgent      String?      @map("user_agent")
   idempotencyKey String?      @unique @map("idempotency_key")
 
@@ -933,6 +1282,7 @@ model Order {
   reservations      StockReservation[]
   riskAssessments   RiskAssessment[]
   verifications     VerificationAttempt[]
+  phoneChallenges   ConfirmationChallenge[]
   shipments         Shipment[]
   payments          Payment[]
   returns           Return[]
@@ -945,6 +1295,7 @@ model Order {
   couponRedemptions CouponRedemption[]
 
   @@index([customerId, createdAt])
+  @@index([customerAccountId, createdAt])
   @@index([status, createdAt])
   @@index([confirmationStatus, callbackAt])
   @@index([assignedAgentId, lockedAt])
@@ -954,6 +1305,9 @@ model Order {
   @@index([landingPageId])
   @@index([shippingPhoneE164, createdAt]) // détection de doublons
   @@index([createdAt])
+  @@index([cartId])
+  @@index([shippingProviderId])
+  @@index([shippingAccountId])
   @@map("orders")
 }
 
@@ -978,6 +1332,8 @@ model OrderItem {
   discountAmount  Decimal         @default(0) @map("discount_amount") @db.Decimal(12, 2)
   lineTotal       Decimal         @map("line_total") @db.Decimal(12, 2)
   weightGrams     Int?            @map("weight_grams")
+  /// The store default parcel weight was used (the variant had none).
+  weightIsDefault Boolean         @default(false) @map("weight_is_default")
   fulfilledQty    Int             @default(0) @map("fulfilled_qty")
   returnedQty     Int             @default(0) @map("returned_qty")
 
@@ -989,22 +1345,44 @@ model OrderItem {
   @@map("order_items")
 }
 
+/// Append-only (triggers, migrations 0002/0003). One row per changed field.
 model OrderStatusHistory {
-  id        BigInt   @id @default(autoincrement())
-  orderId   String   @map("order_id") @db.Uuid
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  field     String   @default("status") // status | confirmation_status | payment_status | fulfillment_status
-  fromValue String?  @map("from_value")
-  toValue   String   @map("to_value")
-  actorId   String?  @map("actor_id") @db.Uuid
-  actor     User?    @relation(fields: [actorId], references: [id])
-  source    String   @default("admin") // admin | system | carrier_webhook | customer | job
-  comment   String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id                BigInt           @id @default(autoincrement())
+  orderId           String           @map("order_id") @db.Uuid
+  order             Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  field             String           @default("status") // status | confirmation_status | payment_status | fulfillment_status
+  fromValue         String?          @map("from_value")
+  toValue           String           @map("to_value")
+  actorId           String?          @map("actor_id") @db.Uuid
+  actor             User?            @relation(fields: [actorId], references: [id])
+  /// Who acted: staff | customer | system | carrier (CHECK, migration 0022).
+  source            String           @default("staff")
+  customerAccountId String?          @map("customer_account_id") @db.Uuid
+  customerAccount   CustomerAccount? @relation(fields: [customerAccountId], references: [id], onDelete: Restrict)
+  reasonCode        String?          @map("reason_code")
+  comment           String?
+  metadata          Json?
+  requestId         String?          @map("request_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
 
   @@index([orderId, createdAt])
   @@index([actorId])
+  @@index([customerAccountId])
   @@map("order_status_history")
+}
+
+/// Order tracking lookups (number + phone), hashed: the brute-force guard
+/// shared by every API instance. Purged after 7 days.
+model OrderLookupAttempt {
+  id              BigInt   @id @default(autoincrement())
+  orderNumberHash String   @map("order_number_hash")
+  ipHash          String?  @map("ip_hash")
+  success         Boolean
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([orderNumberHash, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("order_lookup_attempts")
 }
 
 model OrderNote {
@@ -1019,6 +1397,28 @@ model OrderNote {
   @@index([orderId, createdAt])
   @@index([authorId])
   @@map("order_notes")
+}
+
+/// One-time codes sent to the order's phone (migration 0026). Only an HMAC of the code is stored;
+/// at most one active challenge per order (partial unique index in SQL).
+model ConfirmationChallenge {
+  id         String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel    String // sms | whatsapp
+  codeHash   String    @map("code_hash")
+  status     String    @default("active") // active | verified | expired | locked
+  attempts   Int       @default(0)
+  sendCount  Int       @default(1) @map("send_count")
+  expiresAt  DateTime  @map("expires_at")
+  lastSentAt DateTime  @default(now()) @map("last_sent_at")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([orderId, createdAt])
+  @@index([lastSentAt])
+  @@map("confirmation_challenges")
 }
 
 /// Tentatives de confirmation : chaque appel, SMS, WhatsApp est tracé.
@@ -1067,20 +1467,33 @@ model Invoice {
 //  8. LIVRAISON
 // =====================================================================
 
+/// A provider of the catalogue (seeded from the code catalogue at start-up,
+/// never deleted). The owner's accounts with it are DeliveryProviderAccount.
 model DeliveryProvider {
-  id                  String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  code                String   @unique // yalidine | guepex | zr_express | noest | maystro | dhd | manual
+  id                  String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  code                String    @unique // catalogue code: yalidine | zr_express | maystro | noest | guepex | ems_champion | …
   name                String
-  apiFamily           String   @map("api_family") // yalidine | ecotrack | procolis | zr_new | noest | maystro | manual
-  baseUrl             String?  @map("base_url") // tenant Ecotrack ou hôte réseau Yalidine
-  supportsStopDesk    Boolean  @default(true) @map("supports_stop_desk")
-  supportsExchange    Boolean  @default(false) @map("supports_exchange")
-  twoPhaseDispatch    Boolean  @default(false) @map("two_phase_dispatch") // créer puis valider
-  cancelWindowMinutes Int?     @map("cancel_window_minutes")
-  volumetricDivisor   Int?     @map("volumetric_divisor")
-  isActive            Boolean  @default(true) @map("is_active")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  /// Adapter family serving it once its docs are reviewed; "none" until then (manual only).
+  apiFamily           String    @map("api_family")
+  /// This provider's own API host within its family (e.g. an EcoTrack instance), from reviewed docs only.
+  baseUrl             String?   @map("base_url")
+  integrationMode     String    @default("direct") @map("integration_mode") // direct | aggregator | manual
+  catalogueStatus     String    @default("listed") @map("catalogue_status") // listed | docs_pending | docs_reviewed | adapter_available | retired
+  website             String?
+  /// Public tracking page with "{tracking}" in place of the number, when known.
+  trackingUrlTemplate String?   @map("tracking_url_template")
+  /// False once the code catalogue no longer lists it; its history stays.
+  isSupported         Boolean   @default(true) @map("is_supported")
+  docsReviewedAt      DateTime? @map("docs_reviewed_at")
+  adapterVersion      String?   @map("adapter_version")
+  supportsStopDesk    Boolean   @default(true) @map("supports_stop_desk")
+  supportsExchange    Boolean   @default(false) @map("supports_exchange")
+  twoPhaseDispatch    Boolean   @default(false) @map("two_phase_dispatch") // créer puis valider
+  cancelWindowMinutes Int?      @map("cancel_window_minutes")
+  volumetricDivisor   Int?      @map("volumetric_divisor")
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   accounts         DeliveryProviderAccount[]
   rates            ShippingRate[]
@@ -1090,30 +1503,73 @@ model DeliveryProvider {
   stopDesks        StopDesk[]
   payouts          Payout[]
   webhookEvents    WebhookEvent[]
+  orders           Order[]
 
   @@map("delivery_providers")
 }
 
-/// Plusieurs comptes par transporteur (un par dépôt / point d'expédition).
+/// The owner's connection to a provider (several per provider allowed, e.g.
+/// one per depot). Never deleted: disconnecting destroys the credential and
+/// keeps the row, so shipments and history still point at it.
 model DeliveryProviderAccount {
-  id           String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  providerId   String                @map("provider_id") @db.Uuid
-  provider     DeliveryProvider      @relation(fields: [providerId], references: [id])
-  credentialId String                @map("credential_id") @db.Uuid
-  credential   IntegrationCredential @relation(fields: [credentialId], references: [id])
-  label        String
-  fromWilayaId Int?                  @map("from_wilaya_id")
-  isDefault    Boolean               @default(false) @map("is_default")
-  isActive     Boolean               @default(true) @map("is_active")
-  createdAt    DateTime              @default(now()) @map("created_at")
-  updatedAt    DateTime              @updatedAt @map("updated_at")
+  id                   String                 @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  providerId           String                 @map("provider_id") @db.Uuid
+  provider             DeliveryProvider       @relation(fields: [providerId], references: [id])
+  /// Null for manual connections and once disconnected (CHECK, migration 0023).
+  credentialId         String?                @map("credential_id") @db.Uuid
+  credential           IntegrationCredential? @relation(fields: [credentialId], references: [id], onDelete: Restrict)
+  label                String
+  connectionMode       String                 @default("manual") @map("connection_mode") // manual | api
+  status               String                 @default("untested") // untested | connected | failing | disabled | disconnected
+  enabledModes         String[]               @default(["home", "stop_desk"]) @map("enabled_modes")
+  settings             Json                   @default("{}")
+  /// Capabilities this account reported (when the provider documents per-account options).
+  capabilitiesSnapshot Json?                  @map("capabilities_snapshot")
+  fromWilayaId         Int?                   @map("from_wilaya_id")
+  isDefault            Boolean                @default(false) @map("is_default")
+  isActive             Boolean                @default(true) @map("is_active")
+  lastTestedAt         DateTime?              @map("last_tested_at")
+  lastError            String?                @map("last_error")
+  disconnectedAt       DateTime?              @map("disconnected_at")
+  /// SHA-256 of the secret part of our webhook URL, for providers without signatures.
+  webhookTokenHash     String?                @unique @map("webhook_token_hash")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
 
-  shipments Shipment[]
-  rates     ShippingRate[]
+  shipments        Shipment[]
+  rates            ShippingRate[]
+  orders           Order[]
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  syncRuns         ShippingSyncRun[]
+  webhookEvents    WebhookEvent[]
 
   @@index([providerId, isActive])
   @@index([credentialId])
   @@map("delivery_provider_accounts")
+}
+
+/// One location / stop desk / rate synchronisation or file import of a
+/// connection. The last "succeeded" run of a kind is its last good sync.
+model ShippingSyncRun {
+  id         BigInt                  @id @default(autoincrement())
+  accountId  String                  @map("account_id") @db.Uuid
+  account    DeliveryProviderAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind       String // locations | stop_desks | rates
+  trigger    String // schedule | manual | file_import
+  status     String                  @default("running") // running | succeeded | partial | failed
+  fileName   String?                 @map("file_name")
+  counts     Json?
+  error      String?
+  startedAt  DateTime                @default(now()) @map("started_at")
+  finishedAt DateTime?               @map("finished_at")
+
+  locationMappings ProviderLocationMapping[]
+  stopDesks        StopDesk[]
+  rates            ShippingRate[]
+
+  @@index([accountId, kind, startedAt])
+  @@map("shipping_sync_runs")
 }
 
 /// Grille : transporteur × wilaya × mode × tranche de poids.
@@ -1133,8 +1589,12 @@ model ShippingRate {
   extraPerKg     Decimal?                 @map("extra_per_kg") @db.Decimal(10, 2)
   returnCost     Decimal?                 @map("return_cost") @db.Decimal(10, 2)
   codFeePct      Decimal?                 @map("cod_fee_pct") @db.Decimal(5, 2)
-  source         String                   @default("manual") // manual | api_sync
+  source         String                   @default("manual") // api_sync | provider_file | manual
   syncedAt       DateTime?                @map("synced_at")
+  /// Provider-synchronised rates only: hidden from checkout after this until the next successful sync.
+  staleAfter     DateTime?                @map("stale_after")
+  syncRunId      BigInt?                  @map("sync_run_id")
+  syncRun        ShippingSyncRun?         @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
   isActive       Boolean                  @default(true) @map("is_active")
   updatedAt      DateTime                 @updatedAt @map("updated_at")
 
@@ -1142,6 +1602,7 @@ model ShippingRate {
   @@unique([providerId, accountId, wilayaId, deliveryMode, maxWeightGrams], map: "shipping_rates_scope_unique")
   @@index([wilayaId, deliveryMode, isActive])
   @@index([accountId])
+  @@index([syncRunId])
   @@map("shipping_rates")
 }
 
@@ -1177,8 +1638,20 @@ model Shipment {
   kind                String                   @default("delivery") // delivery | exchange | reship
   trackingNumber      String?                  @map("tracking_number")
   externalId          String?                  @map("external_id")
-  status              String                   @default("draft") // draft | created | validated | picked_up | in_transit | at_hub | out_for_delivery | delivered | failed | returning | returned | cancelled
+  /// Provider-independent (CHECK, migration 0023; spec §8.4); separate from the order status.
+  status              String                   @default("pending_creation") // pending_creation | creation_failed | creation_unknown | created | handed_over | in_transit | out_for_delivery | delivery_failed | delivered | returning | returned_to_sender | cancelled
   rawStatus           String?                  @map("raw_status") // statut brut du transporteur, pour l'audit
+  /// The real carrier when it differs from the provider (aggregator, manual).
+  carrierName         String?                  @map("carrier_name")
+  trackingUrl         String?                  @map("tracking_url")
+  createdVia          String                   @default("api") @map("created_via") // api | manual
+  weightSource        String?                  @map("weight_source") // variants | default | mixed | manual
+  /// Customer shipping fee at order time.
+  feeSnapshot         Decimal?                 @map("fee_snapshot") @db.Decimal(12, 2)
+  /// What was sent to the provider (redacted), for support and retries.
+  requestSnapshot     Json?                    @map("request_snapshot")
+  nextPollAt          DateTime?                @map("next_poll_at")
+  lastEventAt         DateTime?                @map("last_event_at")
   deliveryMode        String                   @map("delivery_mode")
   stopDeskId          String?                  @map("stop_desk_id") @db.Uuid
   stopDesk            StopDesk?                @relation(fields: [stopDeskId], references: [id])
@@ -1238,13 +1711,18 @@ model Return {
   shipment      Shipment? @relation(fields: [shipmentId], references: [id])
   kind          String    @default("refusal") // refusal | customer_return | exchange | failed_delivery
   reason        String? // refused_price | absent | wrong_item | damaged | changed_mind | other
+  /// CHECK, migration 0027. Stock moves only at approval (spec §11).
   status        String    @default("announced") // announced | in_transit | received | inspected | restocked | written_off
   returnCost    Decimal   @default(0) @map("return_cost") @db.Decimal(10, 2)
   refundAmount  Decimal   @default(0) @map("refund_amount") @db.Decimal(12, 2)
   processedById String?   @map("processed_by_id") @db.Uuid
-  processedBy   User?     @relation(fields: [processedById], references: [id])
+  processedBy   User?     @relation("ReturnProcessedBy", fields: [processedById], references: [id])
   receivedAt    DateTime? @map("received_at")
   inspectedAt   DateTime? @map("inspected_at")
+  /// Approval is its own step (inventory.adjust), after inspection; it writes the stock movements.
+  approvedById  String?   @map("approved_by_id") @db.Uuid
+  approvedBy    User?     @relation("ReturnApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime? @map("approved_at")
   note          String?
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
@@ -1255,6 +1733,7 @@ model Return {
   @@index([shipmentId])
   @@index([status, createdAt])
   @@index([processedById])
+  @@index([approvedById])
   @@map("returns")
 }
 
@@ -1580,6 +2059,10 @@ model OrderAttribution {
   gclid      String?
   fbp        String?
   fbc        String?
+  /// Ad-pixel ids (fbp, fbc, ttp) only with ads consent (task G1, migration 0028).
+  ttp          String?
+  landingPath  String?  @map("landing_path")
+  referrerHost String?  @map("referrer_host")
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([source, campaign, createdAt])
@@ -1692,7 +2175,7 @@ model NotificationMessage {
   locale            String
   renderedBody      String                @map("rendered_body")
   renderedSubject   String?               @map("rendered_subject")
-  status            String                @default("queued") // queued | sending | sent | delivered | read | failed | skipped_opt_out | dead
+  status            String                @default("queued") // queued | sending | sent | delivered | read | failed | skipped_opt_out | skipped_no_provider | dead (CHECK, migration 0025)
   provider          String? // sms gateway | whatsapp_cloud | smtp
   providerMessageId String?               @map("provider_message_id")
   cost              Decimal?              @db.Decimal(8, 3)
@@ -1704,8 +2187,10 @@ model NotificationMessage {
   deliveredAt       DateTime?             @map("delivered_at")
   createdAt         DateTime              @default(now()) @map("created_at")
   updatedAt         DateTime              @updatedAt @map("updated_at")
+  /// Chosen by NotificationService, e.g. "order.placed:<orderId>:email" (migration 0025).
+  dedupKey          String?               @unique @map("dedup_key")
 
-  @@unique([orderId, eventKey, channel])
+  @@index([orderId, createdAt])
   @@index([status, nextAttemptAt])
   @@index([customerId, createdAt])
   @@index([providerMessageId])
@@ -1879,6 +2364,8 @@ model IdempotencyKey {
   responseCode Int?      @map("response_code")
   responseBody Json?     @map("response_body")
   lockedAt     DateTime? @map("locked_at")
+  /// Fencing token of the attempt holding the lock (migration 0024); null once completed.
+  owner        String?
   expiresAt    DateTime  @map("expires_at")
   createdAt    DateTime  @default(now()) @map("created_at")
 
@@ -1888,22 +2375,26 @@ model IdempotencyKey {
 
 /// Webhooks entrants (transporteurs, passerelle de paiement, WhatsApp).
 model WebhookEvent {
-  id          BigInt            @id @default(autoincrement())
+  id          BigInt                   @id @default(autoincrement())
   source      String // yalidine | chargily | whatsapp | ...
-  providerId  String?           @map("provider_id") @db.Uuid
-  provider    DeliveryProvider? @relation(fields: [providerId], references: [id])
-  externalId  String?           @map("external_id")
-  signatureOk Boolean           @map("signature_ok")
+  providerId  String?                  @map("provider_id") @db.Uuid
+  provider    DeliveryProvider?        @relation(fields: [providerId], references: [id])
+  /// The shipping connection the webhook URL belongs to.
+  accountId   String?                  @map("account_id") @db.Uuid
+  account     DeliveryProviderAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  externalId  String?                  @map("external_id")
+  signatureOk Boolean                  @map("signature_ok")
   headers     Json?
   payload     Json
-  status      String            @default("received") // received | processed | ignored | failed
+  status      String                   @default("received") // received | processed | ignored | failed
   error       String?
-  receivedAt  DateTime          @default(now()) @map("received_at")
-  processedAt DateTime?         @map("processed_at")
+  receivedAt  DateTime                 @default(now()) @map("received_at")
+  processedAt DateTime?                @map("processed_at")
 
   @@unique([source, externalId])
   @@index([status, receivedAt])
   @@index([providerId])
+  @@index([accountId])
   @@index([receivedAt], type: Brin, map: "webhook_events_received_brin")
   @@map("webhook_events")
 }

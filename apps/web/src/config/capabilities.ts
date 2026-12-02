@@ -1,0 +1,102 @@
+import type { PermissionKey } from '@nuvora/contracts';
+
+/**
+ * What the NestJS API actually implements today (audited against apps/api).
+ *
+ * This file is the single switch between "working" and "awaiting backend".
+ * Nothing in the UI may present a feature as operational unless it is listed
+ * as available here, and it may only be listed once its API module exists.
+ *
+ * To ship a module: build its feature folder against the real endpoints,
+ * add its route, then move its key out of PLANNED_ADMIN_MODULES (or flip the
+ * storefront flag). No other file needs to learn that the module is live.
+ */
+
+export const STOREFRONT_FEATURES = {
+  /** The public catalogue API exists (/api/catalog); the storefront pages arrive with the shop listing. */
+  catalog: true,
+  /** Search runs through the public catalogue (q on /api/catalog/products). */
+  search: true,
+  /** The cart API exists (/api/cart: cookie cart, account cart, claim). */
+  cart: true,
+  /** Checkout API (/api/checkout: delivery options, quote, place order), cash on delivery. */
+  checkout: true,
+  /** Order lookup by number and phone (/api/track, rate-limited), guest order page by cookie token. */
+  orderTracking: true,
+} as const satisfies Record<string, boolean>;
+
+export type StorefrontFeature = keyof typeof STOREFRONT_FEATURES;
+
+export const PLANNED_MODULE_AREAS = ['catalog', 'sales', 'growth', 'operations'] as const;
+export type PlannedModuleArea = (typeof PLANNED_MODULE_AREAS)[number];
+
+type PlannedModule = {
+  area: PlannedModuleArea;
+  /** Prisma models already migrated for this module (packages/database). */
+  models: readonly string[];
+  /** Permission keys already reserved in @nuvora/contracts for this module. */
+  permissions: readonly PermissionKey[];
+};
+
+/**
+ * Back-office modules whose database tables and permissions exist but which
+ * have no working controller in apps/api yet.
+ */
+export const PLANNED_ADMIN_MODULES = {
+  shipping: {
+    area: 'sales',
+    models: ['Wilaya', 'Commune', 'StopDesk', 'DeliveryProvider', 'ShippingRate', 'Shipment'],
+    permissions: ['shipping.read', 'shipping.manage'],
+  },
+  payments: {
+    area: 'sales',
+    models: ['Payment', 'PaymentTransaction', 'Payout', 'PayoutLine'],
+    permissions: ['payouts.read', 'payouts.reconcile'],
+  },
+  discounts: {
+    area: 'growth',
+    models: ['Discount', 'Coupon', 'CouponRedemption', 'OrderDiscount'],
+    permissions: ['discounts.read', 'discounts.write'],
+  },
+  marketing: {
+    area: 'growth',
+    models: ['TrackingIntegration', 'OrderAttribution', 'MarketingEvent', 'AdSpend', 'LandingPage'],
+    permissions: ['marketing.read', 'marketing.manage'],
+  },
+  reviews: {
+    area: 'growth',
+    models: ['Review'],
+    permissions: ['reviews.moderate'],
+  },
+  content: {
+    area: 'growth',
+    models: ['Page', 'PageTranslation', 'HomepageSection'],
+    permissions: ['content.read', 'content.write'],
+  },
+  notifications: {
+    area: 'operations',
+    models: ['NotificationTemplate', 'NotificationRule', 'NotificationMessage', 'AdminNotification'],
+    permissions: [],
+  },
+  settings: {
+    area: 'operations',
+    models: ['StoreSetting', 'IntegrationCredential'],
+    permissions: ['settings.read', 'settings.write', 'integrations.manage'],
+  },
+  audit: {
+    area: 'operations',
+    models: ['AuditLog'],
+    permissions: ['audit.read'],
+  },
+} as const satisfies Record<string, PlannedModule>;
+
+export type PlannedModuleKey = keyof typeof PLANNED_ADMIN_MODULES;
+
+// Object.keys widens to string[]; the keys are exactly PlannedModuleKey by construction.
+export const PLANNED_MODULE_KEYS = Object.keys(PLANNED_ADMIN_MODULES) as PlannedModuleKey[];
+
+export const isPlannedModuleKey = (value: string): value is PlannedModuleKey =>
+  value in PLANNED_ADMIN_MODULES;
+
+/** Back-office areas that are fully wired to the API. */
+export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products', 'categories', 'attributes'] as const;

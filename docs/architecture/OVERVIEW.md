@@ -28,3 +28,15 @@ The frontend is responsible for rendering experiences and calling the API. It do
 - Web -> API -> Prisma
 - Shared packages -> no database access from the frontend
 - Backend modules must not depend on web application code
+
+## Architecture pages
+
+- AUTH.md: staff and customer authentication, sessions, permissions.
+- CATALOG.md: products, categories, the public catalogue and the cart.
+- ORDERS.md: checkout, order lifecycle, confirmation, stock, returns, attribution, background work.
+- SHIPPING.md: carriers, connections, shipments, tracking, and how to add a carrier.
+- REPORTS.md: dashboard figures and their definitions, reports, CSV, customers.
+- INTEGRATIONS.md: encrypted provider credentials and key rotation.
+- EMAIL.md, MEDIA.md: e-mail delivery, product media.
+- FRONTEND.md: the Next.js app, its integration map and what is not built yet.
+- CONVENTIONS.md, DOCKER.md: code conventions, local containers.
