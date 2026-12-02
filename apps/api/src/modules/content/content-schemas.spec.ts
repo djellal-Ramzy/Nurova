@@ -1,5 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { imagePublicIds, parseSectionConfig } from '@nuvora/validation';
+import type { PageKey as ContractPageKey, PublicSection, SectionKind as ContractSectionKind } from '@nuvora/contracts';
+import {
+  BANNER_LAYOUTS,
+  BANNER_TONES,
+  imagePublicIds,
+  parseSectionConfig,
+  type PageKey,
+  type PromiseIcon,
+  type SectionKind,
+} from '@nuvora/validation';
+
+// Drift guards: contracts repeats these lists, so any divergence must fail `pnpm check-types`.
+type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Expect<T extends true> = T;
+type SectionOf<K extends PublicSection['kind']> = Extract<PublicSection, { kind: K }>;
+
+export type ContractsMatchValidation = [
+  Expect<Equal<ContractPageKey, PageKey>>,
+  Expect<Equal<ContractSectionKind, SectionKind>>,
+  Expect<Equal<PublicSection['kind'], SectionKind>>,
+  Expect<Equal<SectionOf<'promises'>['items'][number]['icon'], PromiseIcon>>,
+  Expect<Equal<SectionOf<'banner'>['tone'], (typeof BANNER_TONES)[number]>>,
+  Expect<Equal<SectionOf<'banner'>['layout'], (typeof BANNER_LAYOUTS)[number]>>,
+];
+
+const STEPS_MIN = 2;
+const STEPS_MAX = 6;
+const COLLECTIONS_MAX = 4;
+const NEW_ARRIVALS_MAX = 12;
+const NEW_ARRIVALS_DEFAULT = 8;
+const IMAGE_WIDTH = 800;
+const IMAGE_HEIGHT = 400;
 
 const cta = { label: { ar: 'تسوق' }, href: '/shop' };
 const hero = { title: { ar: 'عنوان' }, lead: { ar: 'نص' }, primaryCta: cta };
@@ -29,21 +60,21 @@ describe('parseSectionConfig', () => {
   });
 
   it('bounds repeatable items', () => {
-    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, 1) }).ok).toBe(false);
-    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, 7) }).ok).toBe(false);
-    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, 2) }).ok).toBe(true);
-    expect(parseSectionConfig('collections', { title: { ar: 'ك' }, items: repeat(collectionItem, 5) }).ok).toBe(false);
-    expect(parseSectionConfig('collections', { title: { ar: 'ك' }, items: repeat(collectionItem, 4) }).ok).toBe(true);
+    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, STEPS_MIN - 1) }).ok).toBe(false);
+    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, STEPS_MAX + 1) }).ok).toBe(false);
+    expect(parseSectionConfig('steps', { title: { ar: 'ك' }, items: repeat(stepItem, STEPS_MIN) }).ok).toBe(true);
+    expect(parseSectionConfig('collections', { title: { ar: 'ك' }, items: repeat(collectionItem, COLLECTIONS_MAX + 1) }).ok).toBe(false);
+    expect(parseSectionConfig('collections', { title: { ar: 'ك' }, items: repeat(collectionItem, COLLECTIONS_MAX) }).ok).toBe(true);
   });
 
   it('defaults new_arrivals count to 8', () => {
     const result = parseSectionConfig('new_arrivals', { title: { ar: 'ك' } });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.config).toMatchObject({ count: 8 });
+    if (result.ok) expect(result.config).toMatchObject({ count: NEW_ARRIVALS_DEFAULT });
   });
 
   it('rejects new_arrivals count 13', () => {
-    expect(parseSectionConfig('new_arrivals', { title: { ar: 'ك' }, count: 13 }).ok).toBe(false);
+    expect(parseSectionConfig('new_arrivals', { title: { ar: 'ك' }, count: NEW_ARRIVALS_MAX + 1 }).ok).toBe(false);
   });
 
   it("rejects unknown kind 'custom_html'", () => {
@@ -51,7 +82,7 @@ describe('parseSectionConfig', () => {
   });
 
   it('imagePublicIds lists banner image and mobileImage', () => {
-    const image = (publicId: string) => ({ publicId, width: 800, height: 400, alt: { ar: 'صورة' } });
+    const image = (publicId: string) => ({ publicId, width: IMAGE_WIDTH, height: IMAGE_HEIGHT, alt: { ar: 'صورة' } });
     const parsed = parseSectionConfig('banner', {
       title: { ar: 'ك' },
       image: image('img-1'),
