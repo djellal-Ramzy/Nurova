@@ -87,6 +87,12 @@ export const AUDIT_ACTIONS = [
   'shipping.rate_changed',
   'shipping.rule_changed',
   'shipping.file_imported',
+  'content.page_updated',
+  'content.section_created',
+  'content.section_updated',
+  'content.section_deleted',
+  'content.sections_reordered',
+  'content.sections_imported',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -167,6 +173,12 @@ const OUTCOME_OF: Readonly<Record<AuditAction, AuditOutcome>> = {
   'shipping.rate_changed': 'success',
   'shipping.rule_changed': 'success',
   'shipping.file_imported': 'success',
+  'content.page_updated': 'success',
+  'content.section_created': 'success',
+  'content.section_updated': 'success',
+  'content.section_deleted': 'success',
+  'content.sections_reordered': 'success',
+  'content.sections_imported': 'success',
 };
 
 export type AuditActorType = 'user' | 'system' | 'customer' | 'webhook';
@@ -185,7 +197,9 @@ export type AuditEntityType =
   | 'risk_rule'
   | 'customer'
   | 'watchlist_entry'
-  | 'shipment';
+  | 'shipment'
+  | 'page'
+  | 'homepage_section';
 
 export type AuditActor = {
   actorId: string | null;
