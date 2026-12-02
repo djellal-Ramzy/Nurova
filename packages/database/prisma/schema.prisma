@@ -2263,7 +2263,7 @@ model PageTranslation {
 /// Sections de la page d'accueil, ordonnables et activables.
 model HomepageSection {
   id        String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  kind      String // hero | banners | featured_collection | best_sellers | new_arrivals | reviews | brand_story | newsletter | custom_html
+  kind      String // hero | collections | categories | new_arrivals | steps | promises | help_cta | banner (see @nuvora/validation sectionConfigSchemas)
   config    Json      @default("{}") // structure propre à chaque kind
   position  Int       @default(0)
   isActive  Boolean   @default(true) @map("is_active")
