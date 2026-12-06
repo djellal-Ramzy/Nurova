@@ -11,6 +11,7 @@ import { reportsAdminEn } from './reports/en';
 import { customersAdminEn } from './customers/en';
 import { checkoutEn } from './checkout/en';
 import { orderPageEn } from './order-page/en';
+import { contentEn } from './content/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
 import type { PlannedModuleArea, PlannedModuleKey } from '@/config/capabilities';
 
@@ -99,10 +100,6 @@ const plannedModules = {
   reviews: {
     name: 'Reviews',
     summary: 'Moderation of product reviews.',
-  },
-  content: {
-    name: 'Store content',
-    summary: 'Pages and homepage sections.',
   },
   notifications: {
     name: 'Notifications',
@@ -719,6 +716,14 @@ export const en = {
       out_of_stock: 'Not enough stock for this quantity.',
       line_limit: 'You can buy at most 20 of one item.',
       csrf: 'Your session needs refreshing. Reload the page.',
+      unknown_page: 'This page does not exist.',
+      page_not_found: 'This page is not published.',
+      invalid_section: 'Some fields of this section are missing or invalid.',
+      invalid_schedule: 'The end must come after the start.',
+      singleton_kind: 'The homepage can have only one section of this kind.',
+      already_configured: 'The homepage already has sections. Reload the page.',
+      order_mismatch: 'The sections changed meanwhile. Reload the page.',
+      section_not_found: 'This section no longer exists. Reload the page.',
     },
   },
 
@@ -733,6 +738,7 @@ export const en = {
     dashboard: dashboardEn,
     reports: reportsAdminEn,
     customers: customersAdminEn,
+    content: contentEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',
@@ -1026,6 +1032,7 @@ export const en = {
         products: 'Products and variants',
         categories: 'Categories',
         attributes: 'Attributes and specifications',
+        content: 'Store content',
       },
       open: 'Open',
       detailLead:

@@ -66,6 +66,14 @@ export const API_ERROR_CODES = [
   'out_of_stock',
   'line_limit',
   'csrf',
+  'unknown_page',
+  'page_not_found',
+  'invalid_section',
+  'invalid_schedule',
+  'singleton_kind',
+  'already_configured',
+  'order_mismatch',
+  'section_not_found',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
