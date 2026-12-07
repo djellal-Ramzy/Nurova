@@ -73,7 +73,14 @@ export const ar = {
     categoriesTitle: 'تسوّق حسب الفئة',
     newArrivalsTitle: 'وصل حديثًا',
     viewAll: 'عرض الكل',
-    heroProducts: 'أُضيفت مؤخرًا إلى المتجر',
+    collectionsTitle: 'تسوّق المجموعات',
+    collections: {
+      electronics: 'إلكترونيات',
+      home: 'المنزل',
+      fashion: 'أزياء',
+      all: 'كل المتجر',
+      allNote: 'كل المنتجات بأسعار بالدينار',
+    },
     preOpening: 'التشكيلة قيد التحضير. الطلب عبر الإنترنت يفتح قريبًا.',
     stepsTitle: 'من المنتج إلى باب بيتك في أربع خطوات',
     steps: [

@@ -3,16 +3,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { SparkBadge } from '@/components/brand/spark-badge';
+import { Reveal, RevealGroup, RevealItem, WordReveal } from '@/components/motion/reveal';
 import { buttonVariants } from '@/components/ui/button';
 import { STOREFRONT_FEATURES } from '@/config/capabilities';
 import {
-  HeroShowcase,
-  HeroShowcaseSkeleton,
   HomeCategories,
+  HomeCollections,
+  HomeCollectionsSkeleton,
   HomeSectionSkeleton,
   NewArrivals,
 } from '@/features/storefront/components/home-catalog';
-import { NovaMark } from '@/features/storefront/components/nova-mark';
+import { HomeHeroArt } from '@/features/storefront/components/home-hero-art';
 import { localizePath } from '@/i18n/config';
 import { resolveI18n, type LocaleParams } from '@/i18n/server';
 import { cn } from '@/lib/utils';
@@ -24,8 +25,12 @@ export const generateMetadata = async (props: LocaleParams): Promise<Metadata> =
 
 const PROMISE_ICONS = [ReceiptTextIcon, LockKeyholeIcon, LanguagesIcon, BadgeCheckIcon] as const;
 
-/** Entrance motion for hero copy: transform and opacity only, skipped under reduced motion. */
-const ENTER = 'animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-700 motion-reduce:animate-none';
+/** Hero choreography (seconds): title words first, then the lead, then the actions. */
+const TITLE_DELAY = 0.1;
+const LEAD_DELAY = 0.45;
+const ACTIONS_DELAY = 0.6;
+/** Let the steps card settle before its items start. */
+const STEPS_DELAY = 0.15;
 
 export default async function HomePage(props: LocaleParams): Promise<ReactNode> {
   const { locale, t } = await resolveI18n(props);
@@ -33,46 +38,52 @@ export default async function HomePage(props: LocaleParams): Promise<ReactNode> 
 
   return (
     <div className="-mb-16 bg-surface-sunken pb-20">
-      {/* Hero: the squid-ink band (design system HomeHero), dark tokens scoped to it. */}
-      <section aria-labelledby="hero-title" className="dark bg-squid-ink text-foreground">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-12 pb-24 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-14 md:pt-16 md:pb-32 lg:pt-20">
-          <div className="flex flex-col items-start">
-            {storeIsOpen ? null : <SparkBadge className={cn('mb-6', ENTER)}>{t.home.preOpening}</SparkBadge>}
+      {/* Hero: 3D artwork on the hero-ink band, dark tokens scoped to it. */}
+      <section
+        aria-labelledby="hero-title"
+        className="dark relative isolate flex flex-col overflow-hidden bg-linear-to-b from-hero-ink to-hero-ink-deep text-foreground"
+      >
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pt-12 sm:px-6 md:pt-20 md:pb-44 lg:pt-24 lg:pb-52">
+          <div className="flex max-w-xl flex-col items-start">
+            {storeIsOpen ? null : (
+              <Reveal immediate className="mb-6">
+                <SparkBadge>{t.home.preOpening}</SparkBadge>
+              </Reveal>
+            )}
             <h1
               id="hero-title"
-              className={cn('max-w-[15ch] text-4xl leading-[1.12] font-semibold tracking-[-0.02em] sm:type-display-l lg:type-display-xl', ENTER)}
+              className="max-w-[15ch] text-4xl leading-[1.12] font-semibold tracking-[-0.02em] text-balance drop-shadow-[0_2px_12px_rgba(13,27,41,0.6)] sm:type-display-l lg:type-display-xl"
             >
-              {t.home.heroTitle}
+              <WordReveal text={t.home.heroTitle} delay={TITLE_DELAY} />
             </h1>
-            <p className={cn('mt-6 max-w-xl type-body-l text-muted-foreground delay-100', ENTER)}>{t.home.heroLead}</p>
-            <div className={cn('mt-8 flex flex-wrap gap-3 delay-200', ENTER)}>
+            <Reveal as="p" immediate delay={LEAD_DELAY} className="mt-6 max-w-lg type-body-l text-white/75">
+              {t.home.heroLead}
+            </Reveal>
+            <Reveal immediate delay={ACTIONS_DELAY} className="mt-8 flex flex-wrap gap-3">
               {storeIsOpen ? (
                 <Link href={localizePath(locale, '/shop')} className={buttonVariants({ size: 'lg' })}>
                   {t.home.shopNow}
                   <ArrowRightIcon data-icon="inline-end" aria-hidden className="rtl:rotate-180" />
                 </Link>
               ) : null}
-              <Link href="#how-it-works" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+              <Link
+                href="#how-it-works"
+                className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'border-white/40 bg-white/5 backdrop-blur-sm hover:bg-white/10')}
+              >
                 {t.home.heroPrimary}
               </Link>
-            </div>
-          </div>
-
-          <div className="w-full">
-            {storeIsOpen ? (
-              <Suspense fallback={<HeroShowcaseSkeleton />}>
-                <HeroShowcase locale={locale} t={t} />
-              </Suspense>
-            ) : (
-              <NovaMark className="mx-auto w-full max-w-sm" />
-            )}
+            </Reveal>
           </div>
         </div>
+        <HomeHeroArt />
       </section>
 
-      <div className="relative mx-auto -mt-14 flex max-w-7xl flex-col gap-10 px-4 sm:px-6 md:-mt-20 md:gap-14">
+      <div className="relative mx-auto -mt-16 flex max-w-7xl flex-col gap-10 px-4 sm:px-6 md:-mt-32 md:gap-14 lg:-mt-36">
         {storeIsOpen ? (
           <>
+            <Suspense fallback={<HomeCollectionsSkeleton />}>
+              <HomeCollections locale={locale} t={t} />
+            </Suspense>
             <Suspense fallback={<div className="h-56 rounded-xl bg-card shadow-sm" />}>
               <HomeCategories locale={locale} t={t} />
             </Suspense>
@@ -82,13 +93,13 @@ export default async function HomePage(props: LocaleParams): Promise<ReactNode> 
           </>
         ) : null}
 
-        <section id="how-it-works" className="scroll-mt-32 rounded-xl bg-card p-5 shadow-sm sm:p-8" aria-labelledby="steps-title">
+        <Reveal as="section" id="how-it-works" className="scroll-mt-32 rounded-xl bg-card p-5 shadow-sm sm:p-8" aria-labelledby="steps-title">
           <h2 id="steps-title" className="max-w-xl type-h2">
             {t.home.stepsTitle}
           </h2>
-          <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <RevealGroup as="ol" delay={STEPS_DELAY} className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {t.home.steps.map((step, index) => (
-              <li key={step.title} className="flex flex-col gap-3">
+              <RevealItem as="li" key={step.title} className="flex flex-col gap-3">
                 <span
                   aria-hidden
                   className="tabular flex size-10 items-center justify-center rounded-full bg-action font-heading text-sm font-semibold text-on-action"
@@ -97,33 +108,33 @@ export default async function HomePage(props: LocaleParams): Promise<ReactNode> 
                 </span>
                 <h3 className="text-base font-semibold">{step.title}</h3>
                 <p className="text-sm text-muted-foreground">{step.body}</p>
-              </li>
+              </RevealItem>
             ))}
-          </ol>
-        </section>
+          </RevealGroup>
+        </Reveal>
 
         <section aria-labelledby="promises-title" className="flex flex-col gap-5">
           <h2 id="promises-title" className="type-h2">
             {t.home.promisesTitle}
           </h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <RevealGroup as="ul" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {t.home.promises.map((promise, index) => {
               const Icon = PROMISE_ICONS[index] ?? BadgeCheckIcon;
               return (
-                <li key={promise.title} className="flex flex-col gap-3 rounded-xl bg-card p-5 shadow-sm">
+                <RevealItem as="li" key={promise.title} className="flex flex-col gap-3 rounded-xl bg-card p-5 shadow-sm">
                   <span aria-hidden className="flex size-11 items-center justify-center rounded-full bg-dawn/15">
                     <Icon className="size-5 text-foreground" />
                   </span>
                   <h3 className="font-semibold">{promise.title}</h3>
                   <p className="text-sm text-muted-foreground">{promise.body}</p>
-                </li>
+                </RevealItem>
               );
             })}
-          </ul>
+          </RevealGroup>
         </section>
 
         <section aria-labelledby="help-title" className="dark">
-          <div className="flex flex-col items-start gap-6 rounded-xl bg-nav-deep px-6 py-10 text-foreground sm:px-10 md:flex-row md:items-center md:justify-between">
+          <Reveal className="flex flex-col items-start gap-6 rounded-xl bg-nav-deep px-6 py-10 text-foreground sm:px-10 md:flex-row md:items-center md:justify-between">
             <div className="max-w-xl">
               <h2 id="help-title" className="type-h2">
                 {t.home.helpTitle}
@@ -138,7 +149,7 @@ export default async function HomePage(props: LocaleParams): Promise<ReactNode> 
                 {t.home.helpSecondary}
               </Link>
             </div>
-          </div>
+          </Reveal>
         </section>
       </div>
     </div>

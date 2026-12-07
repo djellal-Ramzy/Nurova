@@ -73,7 +73,14 @@ export const fr = {
     categoriesTitle: 'Acheter par catégorie',
     newArrivalsTitle: 'Nouveautés',
     viewAll: 'Tout voir',
-    heroProducts: 'Récemment ajoutés à la boutique',
+    collectionsTitle: 'Parcourir les collections',
+    collections: {
+      electronics: 'Électronique',
+      home: 'Maison',
+      fashion: 'Mode',
+      all: 'Tout le catalogue',
+      allNote: 'Chaque produit, prix en dinars',
+    },
     preOpening: 'Le catalogue est en préparation. La commande en ligne ouvre bientôt.',
     stepsTitle: 'Du produit à votre porte en quatre étapes',
     steps: [

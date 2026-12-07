@@ -181,7 +181,14 @@ export const en = {
     categoriesTitle: 'Shop by category',
     newArrivalsTitle: 'New arrivals',
     viewAll: 'View all',
-    heroProducts: 'Recently added to the shop',
+    collectionsTitle: 'Shop the collections',
+    collections: {
+      electronics: 'Electronics',
+      home: 'Home',
+      fashion: 'Fashion',
+      all: 'The whole catalogue',
+      allNote: 'Every product, priced in dinars',
+    },
     preOpening: 'The catalogue is being prepared. Online ordering opens soon.',
     stepsTitle: 'From product to doorstep in four steps',
     steps: [

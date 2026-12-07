@@ -1,22 +1,28 @@
 import type { PublicCategoryNode, PublicProductCard } from '@nuvora/contracts';
 import { ArrowRightIcon, ImageIcon } from 'lucide-react';
+import Image, { type StaticImageData } from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Reveal, RevealGroup, RevealItem } from '@/components/motion/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchCategories, fetchProducts } from '@/features/shop/catalog-api';
 import { CloudImage } from '@/features/shop/components/cloud-image';
-import { ProductCard, productPath } from '@/features/shop/components/product-card';
+import { ProductCard } from '@/features/shop/components/product-card';
 import { localizePath, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
-import { cn } from '@/lib/utils';
-import { NovaMark } from './nova-mark';
+import electronicsArt from '../assets/electronics.webp';
+import fashionArt from '../assets/fashion.webp';
+import homeArt from '../assets/home.webp';
 
 const NEW_ARRIVALS_COUNT = 10;
-const HERO_PRODUCTS_COUNT = 4;
 const CATEGORY_TILES = 8;
-/** Stagger between hero tiles, and how many load eagerly (the first row). */
-const STAGGER_MS = 90;
-const EAGER_TILES = 2;
+/** The collection tiles start once the hero copy is under way. */
+const COLLECTIONS_DELAY = 0.35;
+/** Long rows stagger faster so the last item is not left waiting. */
+const CATEGORY_STAGGER = 0.05;
+const PRODUCT_STAGGER = 0.06;
+/** The nova spark from the brand mark (viewBox 36 5 16 16). */
+const SPARK_PATH = 'M44 5Q44 13 52 13Q44 13 44 21Q44 13 36 13Q44 13 44 5Z';
 const SKELETON_CARDS = 5;
 
 type HomeSectionProps = { locale: Locale; t: Dictionary };
@@ -49,57 +55,83 @@ const SectionHeading = ({ id, title, href, action }: { id: string; title: string
   </div>
 );
 
-/* Hero showcase ---------------------------------------------------------- */
+/* Collections ----------------------------------------------------------- */
+
+type CollectionKey = 'electronics' | 'home' | 'fashion';
+
+type Collection = { key: CollectionKey; art: StaticImageData; matches: RegExp };
 
 /**
- * The hero's picture side. It shows real products (the newest ones that have
- * a photo) on white tiles, so the hero never advertises something the store
- * does not sell. Four or more photographed products make a 2×2 grid; fewer
- * show the newest one large; none falls back to the brand mark.
+ * The 3D collection tiles that overlap the hero. Each one opens the catalogue
+ * category whose slug matches; while no such category exists it opens the
+ * whole shop, so a tile never leads to an empty page.
  */
-export const HeroShowcase = async ({ locale, t }: HomeSectionProps): Promise<ReactNode> => {
-  const photographed = (await newestProducts(locale, NEW_ARRIVALS_COUNT)).filter((card) => card.image !== null);
-  if (photographed.length === 0) return <NovaMark className="mx-auto w-full max-w-sm" />;
+const COLLECTIONS: readonly Collection[] = [
+  { key: 'electronics', art: electronicsArt, matches: /electr|tech|high-tech|phone|audio/i },
+  { key: 'home', art: homeArt, matches: /home|maison|house|furniture|decor|living/i },
+  { key: 'fashion', art: fashionArt, matches: /fashion|mode|cloth|apparel|wear/i },
+];
 
-  const isGrid = photographed.length >= HERO_PRODUCTS_COUNT;
-  const picks = photographed.slice(0, isGrid ? HERO_PRODUCTS_COUNT : 1);
+const tileClass =
+  'group flex h-full flex-col overflow-hidden rounded-xl bg-card shadow-sm ring-1 ring-black/5 outline-offset-4 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+
+const categoryHref = (locale: Locale, categories: PublicCategoryNode[], matches: RegExp): string => {
+  const match = categories.find((category) => matches.test(category.slug));
+  return localizePath(locale, match ? `/shop/c/${encodeURIComponent(match.slug)}` : '/shop');
+};
+
+export const HomeCollections = async ({ locale, t }: HomeSectionProps): Promise<ReactNode> => {
+  const categories = await orEmpty(() => fetchCategories(locale));
 
   return (
-    <figure className={cn('m-0', !isGrid && 'mx-auto max-w-md')}>
-      <ul className={cn('grid gap-3 sm:gap-4', isGrid ? 'grid-cols-2' : 'grid-cols-1')}>
-        {picks.map((card, index) => (
-          <li
-            key={card.slug}
-            className="animate-in fade-in slide-in-from-bottom-4 fill-mode-both duration-700 motion-reduce:animate-none"
-            style={{ animationDelay: `${index * STAGGER_MS}ms` }}
-          >
-            <Link
-              href={productPath(locale, card.slug)}
-              className="group relative block aspect-square overflow-hidden rounded-xl bg-white outline-offset-4 ring-1 ring-black/5"
-            >
-              {card.image ? (
-                <CloudImage
-                  src={card.image.urls.original}
-                  alt={card.image.alt ?? card.title}
+    <section aria-labelledby="home-collections">
+      <h2 id="home-collections" className="sr-only">
+        {t.home.collectionsTitle}
+      </h2>
+      <RevealGroup as="ul" immediate delay={COLLECTIONS_DELAY} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {COLLECTIONS.map((collection) => (
+          <RevealItem as="li" key={collection.key}>
+            <Link href={categoryHref(locale, categories, collection.matches)} className={tileClass}>
+              <span className="relative block aspect-[4/3] overflow-hidden bg-[#e4e7eb]">
+                <Image
+                  src={collection.art}
+                  alt=""
                   fill
-                  priority={index < EAGER_TILES}
-                  sizes={isGrid ? '(min-width: 1024px) 22vw, (min-width: 768px) 30vw, 45vw' : '(min-width: 768px) 448px, 90vw'}
-                  className="object-contain p-4 transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
+                  placeholder="blur"
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
                 />
-              ) : null}
+              </span>
+              <span className="flex items-center justify-between gap-2 px-4 py-3.5 font-semibold">
+                {t.home.collections[collection.key]}
+                <ArrowRightIcon aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+              </span>
             </Link>
-          </li>
+          </RevealItem>
         ))}
-      </ul>
-      <figcaption className="mt-3 text-sm text-muted-foreground">{t.home.heroProducts}</figcaption>
-    </figure>
+        <RevealItem as="li">
+          <Link href={localizePath(locale, '/shop')} className={tileClass}>
+            <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-dawn">
+              <span aria-hidden className="absolute size-2/3 rounded-full bg-[#ffd21f]/40 blur-2xl" />
+              <svg viewBox="36 5 16 16" aria-hidden className="relative size-1/3 text-[#ffd21f] drop-shadow-[0_6px_18px_rgba(199,81,31,0.45)] transition-transform duration-500 group-hover:scale-110 group-hover:rotate-12 motion-reduce:transition-none">
+                <path d={SPARK_PATH} fill="currentColor" />
+              </svg>
+            </span>
+            <span className="flex flex-col gap-0.5 px-4 py-3.5">
+              <span className="font-semibold">{t.home.collections.all}</span>
+              <span className="text-xs font-medium text-dawn-ink">{t.home.collections.allNote}</span>
+            </span>
+          </Link>
+        </RevealItem>
+      </RevealGroup>
+    </section>
   );
 };
 
-export const HeroShowcaseSkeleton = (): ReactNode => (
-  <div className="grid grid-cols-2 gap-3 sm:gap-4" aria-hidden>
-    {Array.from({ length: HERO_PRODUCTS_COUNT }, (_, index) => (
-      <Skeleton key={index} className="aspect-square rounded-xl bg-white/10" />
+export const HomeCollectionsSkeleton = (): ReactNode => (
+  <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-hidden>
+    {Array.from({ length: COLLECTIONS.length + 1 }, (_, index) => (
+      <Skeleton key={index} className="aspect-[4/3.9] rounded-xl bg-card shadow-sm" />
     ))}
   </div>
 );
@@ -107,7 +139,7 @@ export const HeroShowcaseSkeleton = (): ReactNode => (
 /* Categories ------------------------------------------------------------- */
 
 const CategoryTile = ({ category, locale }: { category: PublicCategoryNode; locale: Locale }): ReactNode => (
-  <li>
+  <RevealItem as="li">
     <Link
       href={localizePath(locale, `/shop/c/${encodeURIComponent(category.slug)}`)}
       className="group flex flex-col items-center gap-3 rounded-lg p-2 text-center outline-offset-2"
@@ -131,7 +163,7 @@ const CategoryTile = ({ category, locale }: { category: PublicCategoryNode; loca
         {category.name}
       </span>
     </Link>
-  </li>
+  </RevealItem>
 );
 
 /** Top-level categories from the catalogue; the section disappears when there are none. */
@@ -140,14 +172,14 @@ export const HomeCategories = async ({ locale, t }: HomeSectionProps): Promise<R
   if (categories.length === 0) return null;
 
   return (
-    <section aria-labelledby="home-categories" className="rounded-xl bg-card p-5 shadow-sm sm:p-7">
+    <Reveal as="section" aria-labelledby="home-categories" className="rounded-xl bg-card p-5 shadow-sm sm:p-7">
       <SectionHeading id="home-categories" title={t.home.categoriesTitle} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
-      <ul className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+      <RevealGroup as="ul" stagger={CATEGORY_STAGGER} className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         {categories.map((category) => (
           <CategoryTile key={category.slug} category={category} locale={locale} />
         ))}
-      </ul>
-    </section>
+      </RevealGroup>
+    </Reveal>
   );
 };
 
@@ -159,16 +191,16 @@ export const NewArrivals = async ({ locale, t }: HomeSectionProps): Promise<Reac
   if (cards.length === 0) return null;
 
   return (
-    <section aria-labelledby="home-new" className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-sm sm:p-7">
+    <Reveal as="section" aria-labelledby="home-new" className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-sm sm:p-7">
       <SectionHeading id="home-new" title={t.home.newArrivalsTitle} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-5">
+      <RevealGroup as="ul" stagger={PRODUCT_STAGGER} className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-5">
         {cards.map((card) => (
-          <li key={card.slug} className="flex w-44 shrink-0 snap-start sm:w-auto">
+          <RevealItem as="li" key={card.slug} className="flex w-44 shrink-0 snap-start sm:w-auto">
             <ProductCard card={card} locale={locale} t={t} sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 176px" className="w-full" />
-          </li>
+          </RevealItem>
         ))}
-      </ul>
-    </section>
+      </RevealGroup>
+    </Reveal>
   );
 };
 
