@@ -10,6 +10,9 @@ import { resolveI18n } from '@/i18n/server';
 
 type PageEditorProps = { params: Promise<{ lang: string; key: string }> };
 
+/** The six pages are known ahead, so each editor is prerendered like the rest of the admin. */
+export const generateStaticParams = (): Array<{ key: PageKey }> => PAGE_KEYS.map((key) => ({ key }));
+
 const isPageKey = (value: string): value is PageKey => (PAGE_KEYS as readonly string[]).includes(value);
 
 /** The page key from the URL; anything outside the six pages is a 404. */
