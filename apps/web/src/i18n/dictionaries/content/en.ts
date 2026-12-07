@@ -103,6 +103,14 @@ export const contentEn = {
       contact: 'This text appears above the contact channels, which stay as they are.',
     },
     back: 'All pages',
+    save: 'Save',
+    saving: 'Saving…',
+    unsavedBadge: 'Unsaved changes',
+    counter: '{count} / {max}',
+    required: 'Required when this language has text.',
+    tooLong: 'At most {max} characters.',
+    fixErrors: 'Some fields need attention. The languages concerned are marked.',
+    helpTitle: 'Writing this page',
   },
 
   toast: {

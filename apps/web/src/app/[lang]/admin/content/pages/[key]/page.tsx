@@ -1,9 +1,11 @@
-import { PAGE_KEYS, type PageKey } from '@nuvora/validation';
+import { CONTENT_LOCALES, PAGE_KEYS, type PageKey } from '@nuvora/validation';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { AdminPageHeader } from '@/features/admin/components/admin-page-header';
 import { RequirePermission } from '@/features/auth/components/require-permission';
+import { defaultPageDraft } from '@/features/content/pages/page-defaults';
+import { PageEditor } from '@/features/content/pages/page-editor';
+import { getDictionary } from '@/i18n/dictionaries';
 import { resolveI18n } from '@/i18n/server';
 
 type PageEditorProps = { params: Promise<{ lang: string; key: string }> };
@@ -22,13 +24,13 @@ export const generateMetadata = async (props: PageEditorProps): Promise<Metadata
   return { title: t.admin.content.pages.names[key] };
 };
 
-/** One store page; the editor arrives with the pages editor. */
+/** The built-in copy is turned into Markdown here, on the server, so the client never loads all three dictionaries. */
 export default async function ContentPageEditorPage(props: PageEditorProps): Promise<ReactNode> {
-  const [{ t }, key] = await Promise.all([resolveI18n(props), resolvePageKey(props)]);
-  const copy = t.admin.content.pages;
+  const key = await resolvePageKey(props);
+  const dictionaries = Object.fromEntries(CONTENT_LOCALES.map((locale) => [locale, getDictionary(locale)])) as Parameters<typeof defaultPageDraft>[1];
   return (
     <RequirePermission permissions={['content.read']}>
-      <AdminPageHeader title={copy.names[key]} lead={copy.lead} />
+      <PageEditor pageKey={key} defaults={defaultPageDraft(key, dictionaries)} />
     </RequirePermission>
   );
 }

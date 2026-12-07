@@ -105,6 +105,14 @@ export const contentFr = {
       contact: 'Ce texte s’affiche au-dessus des moyens de contact, qui restent inchangés.',
     },
     back: 'Toutes les pages',
+    save: 'Enregistrer',
+    saving: 'Enregistrement…',
+    unsavedBadge: 'Modifications non enregistrées',
+    counter: '{count} / {max}',
+    required: 'Obligatoire dès que cette langue a du texte.',
+    tooLong: '{max} caractères au maximum.',
+    fixErrors: 'Certains champs sont à corriger. Les langues concernées sont signalées.',
+    helpTitle: 'Rédiger cette page',
   },
 
   toast: {
