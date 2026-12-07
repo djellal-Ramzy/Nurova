@@ -223,7 +223,22 @@
 - [ ] **Step 4: Run** → FAIL. **Step 5: Implement.** **Step 6: Run** → PASS; lint + check-types.
 - [ ] **Step 7: Commit** `feat(web): homepage from content`.
 
-### Task 10: Verification
+### Task 10: Shop and product pages in the new storefront design
+
+Added by the owner on 2026-12-07; started right away, ahead of Tasks 6–9.
+
+**Goal:** the shop listing, category and product pages share the homepage's new look (owner's hero-ink band, `components/motion/` reveals, card treatment of `home-catalog.tsx`), so the storefront reads as one design.
+
+**Files:** `apps/web/src/app/[lang]/(store)/shop/**`, the product route, and their components under `features/storefront` / `features/shop` (exact list fixed when the task starts). Builds on the owner's uncommitted motion and hero files without staging them.
+
+- [ ] **Step 1:** Study the homepage design pieces (tokens, `Reveal`/`WordReveal`/`RevealGroup`, card styles) and the current shop/product components.
+- [ ] **Step 2:** Shop and category pages: page header band, filters and product grid in the new style, staggered reveal on the grid.
+- [ ] **Step 3:** Product page: gallery, buy box and details in the new style, reveal on scroll.
+- [ ] **Step 4:** Motion uses transform/opacity only and is final-state under reduced motion; RTL mirrored; light + dark; no layout shift.
+- [ ] **Step 5:** `pnpm --filter web test`, lint, check-types; browser check (AR/FR/EN, mobile 375 and desktop, light/dark).
+- [ ] **Step 6: Commit** `feat(web): shop and product pages in the new design`.
+
+### Task 11: Verification
 
 - [ ] **Step 1:** `pnpm lint`, `pnpm check-types`, `pnpm --filter @nuvora/api test`, `pnpm --filter @nuvora/api test:e2e`, `pnpm --filter web test` → all green.
 - [ ] **Step 2:** Browser pane (owner signs in themselves): admin → import current homepage, add a banner with an image, reorder, hide one, schedule one; edit the FAQ in AR/FR. Storefront: home and the six pages in AR/FR/EN, light/dark, mobile (375) and desktop; reduced motion emulated; console clean. Screenshots as proof.

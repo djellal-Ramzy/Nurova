@@ -92,8 +92,9 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
       </Button>
     ) : null;
 
+  // grid-cols-1 (minmax(0, 1fr)) lets the column shrink with narrow cards instead of growing to its content.
   return (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
       <ProductGallery media={product.media} title={product.title} focusId={variant?.imageId ?? null} />
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">

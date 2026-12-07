@@ -45,11 +45,12 @@ export const ProductCard = ({ card, locale, t, priority = false, sizes = DEFAULT
     <Link
       href={productPath(locale, card.slug)}
       className={cn(
-        'group flex flex-col gap-3 rounded-lg bg-card p-3 outline-offset-4 ring-1 ring-border transition-shadow hover:shadow-md sm:p-4',
+        // The homepage tile gesture: a short lift and a deeper shadow; still under reduced motion.
+        'group flex flex-col gap-3 rounded-xl bg-card p-3 shadow-sm ring-1 ring-black/5 outline-offset-4 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-4 dark:ring-white/10',
         className,
       )}
     >
-      <div className="relative aspect-square overflow-hidden rounded-md bg-white">
+      <div className="relative aspect-square overflow-hidden rounded-lg bg-white">
         {card.image ? (
           <CloudImage
             src={card.image.urls.original}

@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
 import { fetchCategories, fetchCategory, fetchProducts } from '@/features/shop/catalog-api';
+import { ShopSkeleton } from '@/features/shop/components/shop-skeleton';
 import { categoryPath, ShopView } from '@/features/shop/components/shop-view';
 import { parseShopParams, shopSearch, toCatalogQuery, type RawSearchParams } from '@/features/shop/shop-params';
-import { PageIntro } from '@/features/storefront/components/page-intro';
+import { PageIntro, STORE_CANVAS } from '@/features/storefront/components/page-intro';
 import { isLocale, LOCALES, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { getDictionary } from '@/i18n/dictionaries';
@@ -35,9 +35,18 @@ export const generateMetadata = async ({ params }: Pick<CategoryParams, 'params'
 /** One category and its sub-categories' products, with the category's own filters. */
 export default function CategoryPage(props: CategoryParams): ReactNode {
   return (
-    <Suspense fallback={<Skeleton className="mx-auto my-10 h-[70vh] max-w-6xl rounded-xl" />}>
-      <CategoryContent {...props} />
-    </Suspense>
+    <div className={STORE_CANVAS}>
+      <Suspense
+        fallback={
+          <>
+            <div aria-hidden className="h-56 bg-linear-to-b from-hero-ink to-hero-ink-deep sm:h-64" />
+            <ShopSkeleton />
+          </>
+        }
+      >
+        <CategoryContent {...props} />
+      </Suspense>
+    </div>
   );
 }
 
@@ -52,7 +61,7 @@ const CategoryContent = async ({ params, searchParams }: CategoryParams): Promis
   const [page, categories] = await Promise.all([fetchProducts(toCatalogQuery(query, locale, category.canonicalSlug)), fetchCategories(locale)]);
   return (
     <>
-      <PageIntro title={category.name} lead={category.description ?? ''} />
+      <PageIntro title={category.name} lead={category.description ?? undefined} overlap />
       <ShopView
         locale={locale}
         t={t}
