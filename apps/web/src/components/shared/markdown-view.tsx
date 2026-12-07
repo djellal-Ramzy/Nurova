@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { parseMarkdown, type Inline } from '@/lib/markdown';
+import { parseMarkdown, type Block, type Inline } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
 
 const renderInline = (inline: Inline, index: number): ReactNode => {
@@ -15,10 +15,10 @@ const renderInline = (inline: Inline, index: number): ReactNode => {
   return <span key={index}>{inline.text}</span>;
 };
 
-/** A product description: the safe Markdown subset, rendered as elements (never as HTML). */
-export const MarkdownView = ({ source, className }: { source: string; className?: string }): ReactNode => (
+/** Already parsed Markdown blocks, rendered as elements (never as HTML). */
+export const MarkdownBlocks = ({ blocks, className }: { blocks: readonly Block[]; className?: string }): ReactNode => (
   <div className={cn('flex flex-col gap-3 text-pretty leading-relaxed', className)}>
-    {parseMarkdown(source).map((block, index) => {
+    {blocks.map((block, index) => {
       if (block.type === 'heading') {
         const Heading = block.level;
         return (
@@ -49,4 +49,9 @@ export const MarkdownView = ({ source, className }: { source: string; className?
       );
     })}
   </div>
+);
+
+/** A product description: the safe Markdown subset, rendered as elements (never as HTML). */
+export const MarkdownView = ({ source, className }: { source: string; className?: string }): ReactNode => (
+  <MarkdownBlocks blocks={parseMarkdown(source)} className={className} />
 );
