@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { AdminPageHeader } from '@/features/admin/components/admin-page-header';
 import { RequirePermission } from '@/features/auth/components/require-permission';
-import { ContentNav } from '@/features/content/content-nav';
+import { defaultSections } from '@/features/content/home/default-sections';
+import { SectionsScreen } from '@/features/content/home/sections-screen';
+import { getDictionary } from '@/i18n/dictionaries';
 import { resolveI18n, type LocaleParams } from '@/i18n/server';
 
 export const generateMetadata = async (props: LocaleParams): Promise<Metadata> => {
@@ -10,13 +11,11 @@ export const generateMetadata = async (props: LocaleParams): Promise<Metadata> =
   return { title: t.admin.content.home.title };
 };
 
-/** Homepage sections; the manager screen arrives with the sections UI. */
-export default async function ContentHomePage(props: LocaleParams): Promise<ReactNode> {
-  const { t } = await resolveI18n(props);
+/** Homepage sections; the built-in homepage is computed here so the client never loads every dictionary. */
+export default function ContentHomePage(): ReactNode {
   return (
     <RequirePermission permissions={['content.read']}>
-      <AdminPageHeader title={t.admin.content.title} lead={t.admin.content.home.lead} />
-      <ContentNav />
+      <SectionsScreen defaults={defaultSections({ ar: getDictionary('ar'), fr: getDictionary('fr'), en: getDictionary('en') })} />
     </RequirePermission>
   );
 }
