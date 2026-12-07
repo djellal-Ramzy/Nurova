@@ -17,10 +17,18 @@ export type SectionActor = { actorId: string; ipAddress: string | null };
 
 type Checked = { kind: SectionKind; config: SectionConfig; publicIds: string[] };
 
-const toAdmin = (row: SectionRow): AdminSection => ({
+/** Preview addresses of the images a stored config references, for the admin forms. */
+const imageUrlsOf = (row: SectionRow, storage: MediaStorage): Record<string, string> => {
+  const parsed = parseSectionConfig(row.kind, row.config);
+  if (!parsed.ok) return {};
+  return Object.fromEntries(imagePublicIds(parsed.kind, parsed.config).map((publicId) => [publicId, storage.deliveryUrl('image', publicId)]));
+};
+
+const toAdmin = (row: SectionRow, storage: MediaStorage): AdminSection => ({
   id: row.id,
   kind: row.kind as SectionKind,
   config: row.config,
+  imageUrls: imageUrlsOf(row, storage),
   position: row.position,
   isActive: row.isActive,
   startsAt: row.startsAt?.toISOString() ?? null,
@@ -48,7 +56,7 @@ export class SectionsService {
   ) {}
 
   async list(): Promise<AdminSection[]> {
-    return (await this.prisma.homepageSection.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] })).map(toAdmin);
+    return (await this.prisma.homepageSection.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] })).map((row) => toAdmin(row, this.storage));
   }
 
   async create(input: CreateSectionDto, actor: SectionActor): Promise<AdminSection> {
@@ -68,7 +76,7 @@ export class SectionsService {
           { ...actor, action: 'content.section_created', entityType: 'homepage_section', entityId: row.id, after: { id: row.id, kind: row.kind, position: row.position } },
           tx,
         );
-        return toAdmin(row);
+        return toAdmin(row, this.storage);
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
     );
@@ -102,7 +110,7 @@ export class SectionsService {
           },
           tx,
         );
-        return toAdmin(row);
+        return toAdmin(row, this.storage);
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
     );
@@ -130,7 +138,7 @@ export class SectionsService {
         if (!exact) throw new BadRequestException({ message: 'The order must list every section exactly once', code: 'order_mismatch' });
         await Promise.all(ids.map((id, position) => tx.homepageSection.update({ where: { id }, data: { position } })));
         await this.audit.record({ ...actor, action: 'content.sections_reordered', entityType: 'homepage_section', entityId: 'home', after: { ids: [...ids] } }, tx);
-        return (await tx.homepageSection.findMany({ orderBy: { position: 'asc' } })).map(toAdmin);
+        return (await tx.homepageSection.findMany({ orderBy: { position: 'asc' } })).map((row) => toAdmin(row, this.storage));
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
     );
@@ -169,7 +177,7 @@ export class SectionsService {
           { ...actor, action: 'content.sections_imported', entityType: 'homepage_section', entityId: 'home', after: { ids: rows.map((row) => row.id), count: rows.length } },
           tx,
         );
-        return rows.map(toAdmin);
+        return rows.map((row) => toAdmin(row, this.storage));
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
     );

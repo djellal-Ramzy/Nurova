@@ -59,7 +59,10 @@ const TEXT_LIMITS = {
 
 const COLLECTION_ITEMS = { min: 1, max: 4 } as const;
 const REPEATABLE_ITEMS = { min: 2, max: 6 } as const;
-const NEW_ARRIVALS_COUNT = { min: 4, max: 12, fallback: 8 } as const;
+export const NEW_ARRIVALS_COUNT = { min: 4, max: 12, fallback: 8 } as const;
+
+/** How many items each repeatable section holds. */
+export const SECTION_ITEM_LIMITS = { collections: COLLECTION_ITEMS, steps: REPEATABLE_ITEMS, promises: REPEATABLE_ITEMS } as const;
 
 // An in-site path ("/shop", "/shop#top"), an in-page anchor ("#how-it-works") or an https URL.
 // Matches "/shop", "/shop#top", "#how-it-works", "https://nuvora.dz/x"; rejects "//evil.com", "javascript:alert(1)", "http://x.dz", "mailto:a@b".

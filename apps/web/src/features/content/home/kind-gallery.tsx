@@ -100,13 +100,11 @@ type KindGalleryProps = {
   onOpenChange: (open: boolean) => void;
   /** Kinds already on the homepage; hero and steps can only appear once. */
   presentKinds: readonly SectionKind[];
-  /** Kinds that can be added right now; the others are shown but disabled. */
-  availableKinds: readonly SectionKind[];
   onPick: (kind: SectionKind) => void;
 };
 
 /** Every section kind as a card with a sketch of its layout. */
-export const KindGallery = ({ open, onOpenChange, presentKinds, availableKinds, onPick }: KindGalleryProps): ReactNode => {
+export const KindGallery = ({ open, onOpenChange, presentKinds, onPick }: KindGalleryProps): ReactNode => {
   const { t } = useI18n();
   const copy = t.admin.content;
 
@@ -120,13 +118,12 @@ export const KindGallery = ({ open, onOpenChange, presentKinds, availableKinds, 
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SECTION_KINDS.map((kind) => {
             const taken = SINGLETON_KINDS.includes(kind) && presentKinds.includes(kind);
-            const disabled = taken || !availableKinds.includes(kind);
             const Schematic = SCHEMATICS[kind];
             return (
               <li key={kind}>
                 <button
                   type="button"
-                  disabled={disabled}
+                  disabled={taken}
                   onClick={() => onPick(kind)}
                   className="group flex h-full w-full flex-col gap-3 rounded-lg border bg-card p-3 text-start transition-[border-color,box-shadow] outline-none hover:border-primary/50 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-border disabled:hover:shadow-none"
                 >

@@ -87,6 +87,7 @@ describe('Content sections (e2e)', () => {
     const publicId = await signed();
     const banner = await created('banner', bannerWith(publicId));
     expect(banner).toMatchObject({ kind: 'banner', position: FIRST, isActive: true, startsAt: null, endsAt: null });
+    expect(banner.imageUrls).toEqual({ [publicId]: media.deliveryUrl('image', publicId) });
 
     const patched = await http()
       .patch(`/api/content/sections/${banner.id}`)

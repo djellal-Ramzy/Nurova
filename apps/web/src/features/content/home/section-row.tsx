@@ -26,7 +26,9 @@ const DRAG_SHADOW = '0 12px 28px -8px rgb(13 27 41 / 0.25)';
 const ENTER_OFFSET = 8;
 const ENTER = { opacity: 0, y: ENTER_OFFSET };
 const SETTLED = { opacity: 1, y: 0 };
-const EXIT = { opacity: 0, transition: { duration: 0.15 } };
+/** Exits are quicker than entries so the list never waits on a leaving row. */
+const EXIT_SECONDS = 0.15;
+const EXIT = { opacity: 0, transition: { duration: EXIT_SECONDS } };
 
 type SectionRowProps = {
   section: AdminSection;
@@ -39,8 +41,7 @@ type SectionRowProps = {
   onDragStart: () => void;
   onDragEnd: () => void;
   onToggle: (isActive: boolean) => void;
-  /** Absent until the section forms exist for this screen. */
-  onEdit?: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 };
 
@@ -154,11 +155,9 @@ export const SectionRow = ({
             >
               <ArrowDownIcon aria-hidden />
             </Button>
-            {onEdit ? (
-              <Button variant="ghost" size="icon" aria-label={`${copy.home.edit}: ${headline}`} title={copy.home.edit} onClick={onEdit}>
-                <PencilIcon aria-hidden />
-              </Button>
-            ) : null}
+            <Button variant="ghost" size="icon" aria-label={`${copy.home.edit}: ${headline}`} title={copy.home.edit} onClick={onEdit}>
+              <PencilIcon aria-hidden />
+            </Button>
             <Button
               variant="ghost"
               size="icon"

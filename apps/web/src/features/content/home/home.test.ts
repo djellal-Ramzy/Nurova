@@ -13,6 +13,7 @@ const section = (overrides: Partial<AdminSection> = {}): AdminSection => ({
   id: 's1',
   kind: 'steps',
   config: { title: { ar: 'كيف نعمل' } },
+  imageUrls: {},
   position: 0,
   isActive: true,
   startsAt: null,

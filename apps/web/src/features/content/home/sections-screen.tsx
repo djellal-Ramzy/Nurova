@@ -17,7 +17,8 @@ import { fill } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import type { CreateSectionInput } from '../api';
 import { ContentNav } from '../content-nav';
-import { useCreateSection, useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
+import { useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
+import { SectionSheet, type SheetTarget } from './forms/section-sheet';
 import { KindGallery } from './kind-gallery';
 import { SectionRow } from './section-row';
 import { sectionHeadline } from './section-status';
@@ -38,6 +39,7 @@ const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
 type SectionListProps = {
   sections: AdminSection[];
   canWrite: boolean;
+  onEdit: (section: AdminSection) => void;
   onDelete: (section: AdminSection) => void;
 };
 
@@ -45,7 +47,7 @@ type SectionListProps = {
  * The ordered rows. The order lives here while dragging and is saved once on
  * release; it follows the server again whenever the sections change.
  */
-const SectionList = ({ sections, canWrite, onDelete }: SectionListProps): ReactNode => {
+const SectionList = ({ sections, canWrite, onEdit, onDelete }: SectionListProps): ReactNode => {
   const { t } = useI18n();
   const copy = t.admin.content.home;
   const serverOrder = sections.map((section) => section.id);
@@ -83,10 +85,16 @@ const SectionList = ({ sections, canWrite, onDelete }: SectionListProps): ReactN
 
   return (
     <MotionConfig reducedMotion="user">
-      <Reorder.Group as="ol" axis="y" values={order} onReorder={(next: string[]) => {
+      <Reorder.Group
+        as="ol"
+        axis="y"
+        values={order}
+        onReorder={(next: string[]) => {
           dragOrder.current = next;
           setOrder(next);
-        }} className="flex flex-col gap-2">
+        }}
+        className="flex flex-col gap-2"
+      >
         <AnimatePresence initial={false}>
           {order.map((id, index) => {
             const section = byId.get(id);
@@ -106,6 +114,7 @@ const SectionList = ({ sections, canWrite, onDelete }: SectionListProps): ReactN
                 }}
                 onDragEnd={() => save(dragOrder.current)}
                 onToggle={(isActive) => update.mutate({ id, input: { isActive } })}
+                onEdit={() => onEdit(section)}
                 onDelete={() => onDelete(section)}
               />
             );
@@ -124,25 +133,23 @@ type SectionsScreenProps = {
   defaults: CreateSectionInput[];
 };
 
-/** The homepage sections, top to bottom, with add, reorder, show/hide and delete. */
+/** The homepage sections, top to bottom, with add, edit, reorder, show/hide and delete. */
 export const SectionsScreen = ({ defaults }: SectionsScreenProps): ReactNode => {
   const { t } = useI18n();
   const copy = t.admin.content;
   const canWrite = usePermission('content.write');
   const sections = useSections();
-  const create = useCreateSection();
   const remove = useDeleteSection();
   const importDefaults = useImportSections();
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [deleting, setDeleting] = useState<AdminSection | null>(null);
+  const [editing, setEditing] = useState<SheetTarget | null>(null);
 
   const list = sections.data ?? [];
   const presentKinds = list.map((section) => section.kind);
-  // Until the section forms exist, a new section starts from its built-in text.
   const pick = (kind: SectionKind): void => {
-    const starter = defaults.find((section) => section.kind === kind);
-    if (!starter) return;
-    create.mutate(starter, { onSuccess: () => setGalleryOpen(false) });
+    setGalleryOpen(false);
+    setEditing({ mode: 'create', kind });
   };
 
   const addButton = canWrite ? (
@@ -189,16 +196,21 @@ export const SectionsScreen = ({ defaults }: SectionsScreenProps): ReactNode => 
         </Empty>
       ) : null}
       {list.length > 0 ? (
-        <SectionList sections={list} canWrite={canWrite} onDelete={setDeleting} />
+        <SectionList
+          sections={list}
+          canWrite={canWrite}
+          onEdit={(section) => setEditing({ mode: 'edit', section })}
+          onDelete={setDeleting}
+        />
       ) : null}
 
       <KindGallery
         open={galleryOpen}
         onOpenChange={setGalleryOpen}
         presentKinds={presentKinds}
-        availableKinds={defaults.map((section) => section.kind)}
         onPick={pick}
       />
+      <SectionSheet target={editing} onClose={() => setEditing(null)} canWrite={canWrite} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {

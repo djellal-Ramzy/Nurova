@@ -46,6 +46,8 @@ export type AdminSection = {
   id: string;
   kind: SectionKind;
   config: unknown;
+  /** Preview address of every image the config references, by publicId. */
+  imageUrls: Record<string, string>;
   position: number;
   isActive: boolean;
   startsAt: string | null;
