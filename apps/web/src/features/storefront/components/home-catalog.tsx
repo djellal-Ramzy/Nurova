@@ -22,10 +22,13 @@ const COLLECTIONS_DELAY = 0.35;
 const CATEGORY_STAGGER = 0.05;
 const PRODUCT_STAGGER = 0.06;
 /** The nova spark from the brand mark (viewBox 36 5 16 16). */
-const SPARK_PATH = 'M44 5Q44 13 52 13Q44 13 44 21Q44 13 36 13Q44 13 44 5Z';
+export const SPARK_PATH = 'M44 5Q44 13 52 13Q44 13 44 21Q44 13 36 13Q44 13 44 5Z';
 const SKELETON_CARDS = 5;
 
 type HomeSectionProps = { locale: Locale; t: Dictionary };
+
+/** Content-managed homes pass their own heading and an id unique on the page. */
+type CatalogSectionProps = HomeSectionProps & { title?: string; headingId?: string };
 
 /**
  * The home page is the store's front door: it must render when the catalogue
@@ -72,8 +75,21 @@ const COLLECTIONS: readonly Collection[] = [
   { key: 'fashion', art: fashionArt, matches: /fashion|mode|cloth|apparel|wear/i },
 ];
 
-const tileClass =
+export const tileClass =
   'group flex h-full flex-col overflow-hidden rounded-xl bg-card shadow-sm ring-1 ring-black/5 outline-offset-4 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+
+/** The built-in collection art, in tile order, for tiles that bring no picture of their own. */
+export const COLLECTION_ART: readonly StaticImageData[] = COLLECTIONS.map((collection) => collection.art);
+
+/** The glowing nova spark on dawn that marks the "whole shop" tile. */
+export const SparkTileArt = (): ReactNode => (
+  <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-dawn">
+    <span aria-hidden className="absolute size-2/3 rounded-full bg-[#ffd21f]/40 blur-2xl" />
+    <svg viewBox="36 5 16 16" aria-hidden className="relative size-1/3 text-[#ffd21f] drop-shadow-[0_6px_18px_rgba(199,81,31,0.45)] transition-transform duration-500 group-hover:scale-110 group-hover:rotate-12 motion-reduce:transition-none">
+      <path d={SPARK_PATH} fill="currentColor" />
+    </svg>
+  </span>
+);
 
 const categoryHref = (locale: Locale, categories: PublicCategoryNode[], matches: RegExp): string => {
   const match = categories.find((category) => matches.test(category.slug));
@@ -111,12 +127,7 @@ export const HomeCollections = async ({ locale, t }: HomeSectionProps): Promise<
         ))}
         <RevealItem as="li">
           <Link href={localizePath(locale, '/shop')} className={tileClass}>
-            <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-dawn">
-              <span aria-hidden className="absolute size-2/3 rounded-full bg-[#ffd21f]/40 blur-2xl" />
-              <svg viewBox="36 5 16 16" aria-hidden className="relative size-1/3 text-[#ffd21f] drop-shadow-[0_6px_18px_rgba(199,81,31,0.45)] transition-transform duration-500 group-hover:scale-110 group-hover:rotate-12 motion-reduce:transition-none">
-                <path d={SPARK_PATH} fill="currentColor" />
-              </svg>
-            </span>
+            <SparkTileArt />
             <span className="flex flex-col gap-0.5 px-4 py-3.5">
               <span className="font-semibold">{t.home.collections.all}</span>
               <span className="text-xs font-medium text-dawn-ink">{t.home.collections.allNote}</span>
@@ -167,13 +178,13 @@ const CategoryTile = ({ category, locale }: { category: PublicCategoryNode; loca
 );
 
 /** Top-level categories from the catalogue; the section disappears when there are none. */
-export const HomeCategories = async ({ locale, t }: HomeSectionProps): Promise<ReactNode> => {
+export const HomeCategories = async ({ locale, t, title = t.home.categoriesTitle, headingId = 'home-categories' }: CatalogSectionProps): Promise<ReactNode> => {
   const categories = (await orEmpty(() => fetchCategories(locale))).slice(0, CATEGORY_TILES);
   if (categories.length === 0) return null;
 
   return (
-    <Reveal as="section" aria-labelledby="home-categories" className="rounded-xl bg-card p-5 shadow-sm sm:p-7">
-      <SectionHeading id="home-categories" title={t.home.categoriesTitle} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
+    <Reveal as="section" aria-labelledby={headingId} className="rounded-xl bg-card p-5 shadow-sm sm:p-7">
+      <SectionHeading id={headingId} title={title} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
       <RevealGroup as="ul" stagger={CATEGORY_STAGGER} className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         {categories.map((category) => (
           <CategoryTile key={category.slug} category={category} locale={locale} />
@@ -186,13 +197,19 @@ export const HomeCategories = async ({ locale, t }: HomeSectionProps): Promise<R
 /* New arrivals ----------------------------------------------------------- */
 
 /** The newest published products, in a row that scrolls sideways on small screens. */
-export const NewArrivals = async ({ locale, t }: HomeSectionProps): Promise<ReactNode> => {
-  const cards = await newestProducts(locale, NEW_ARRIVALS_COUNT);
+export const NewArrivals = async ({
+  locale,
+  t,
+  title = t.home.newArrivalsTitle,
+  headingId = 'home-new',
+  count = NEW_ARRIVALS_COUNT,
+}: CatalogSectionProps & { count?: number }): Promise<ReactNode> => {
+  const cards = await newestProducts(locale, count);
   if (cards.length === 0) return null;
 
   return (
-    <Reveal as="section" aria-labelledby="home-new" className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-sm sm:p-7">
-      <SectionHeading id="home-new" title={t.home.newArrivalsTitle} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
+    <Reveal as="section" aria-labelledby={headingId} className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-sm sm:p-7">
+      <SectionHeading id={headingId} title={title} href={localizePath(locale, '/shop')} action={t.home.viewAll} />
       <RevealGroup as="ul" stagger={PRODUCT_STAGGER} className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-5">
         {cards.map((card) => (
           <RevealItem as="li" key={card.slug} className="flex w-44 shrink-0 snap-start sm:w-auto">

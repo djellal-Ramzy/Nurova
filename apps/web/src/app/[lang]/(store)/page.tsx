@@ -6,6 +6,8 @@ import { SparkBadge } from '@/components/brand/spark-badge';
 import { Reveal, RevealGroup, RevealItem, WordReveal } from '@/components/motion/reveal';
 import { buttonVariants } from '@/components/ui/button';
 import { STOREFRONT_FEATURES } from '@/config/capabilities';
+import { fetchPublicHome } from '@/features/content/content-api';
+import { ContentHome, hasContentHome } from '@/features/content/storefront/home-sections';
 import {
   HomeCategories,
   HomeCollections,
@@ -14,7 +16,8 @@ import {
   NewArrivals,
 } from '@/features/storefront/components/home-catalog';
 import { HomeHeroArt } from '@/features/storefront/components/home-hero-art';
-import { localizePath } from '@/i18n/config';
+import { localizePath, type Locale } from '@/i18n/config';
+import type { Dictionary } from '@/i18n/dictionaries';
 import { resolveI18n, type LocaleParams } from '@/i18n/server';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +38,17 @@ const STEPS_DELAY = 0.15;
 export default async function HomePage(props: LocaleParams): Promise<ReactNode> {
   const { locale, t } = await resolveI18n(props);
   const storeIsOpen = STOREFRONT_FEATURES.catalog;
+  const home = await fetchPublicHome(locale);
 
+  return hasContentHome(home, storeIsOpen) ? (
+    <ContentHome home={home} locale={locale} t={t} storeOpen={storeIsOpen} />
+  ) : (
+    <BuiltInHome locale={locale} t={t} storeIsOpen={storeIsOpen} />
+  );
+}
+
+/** The home page from the dictionary, shown until the homepage is arranged in the content admin. */
+const BuiltInHome = ({ locale, t, storeIsOpen }: { locale: Locale; t: Dictionary; storeIsOpen: boolean }): ReactNode => {
   return (
     <div className="-mb-16 bg-surface-sunken pb-20">
       {/* Hero: 3D artwork on the hero-ink band, dark tokens scoped to it. */}
@@ -154,4 +167,4 @@ export default async function HomePage(props: LocaleParams): Promise<ReactNode> 
       </div>
     </div>
   );
-}
+};

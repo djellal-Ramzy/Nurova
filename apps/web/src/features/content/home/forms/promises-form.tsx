@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useI18n } from '@/i18n/i18n-provider';
 import { ChoiceGroup } from './choice-group';
 import { LocalizedField } from './localized-field';
-import { PROMISE_ICON_COMPONENTS } from './promise-icons';
+import { PROMISE_ICON_COMPONENTS } from '../../promise-icons';
 import { RepeatableItems } from './repeatable-items';
 import { ITEM_LIMITS, emptyItem, errorsUnder, fieldSetter, type SectionFormProps } from './section-draft';
 
