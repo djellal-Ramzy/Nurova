@@ -124,6 +124,7 @@ export class ProductCardsService {
         compareAtPrice: row.compareAt,
         available: row.available,
         image,
+        sale: null,
       };
       return [{ productId: row.id, card }];
     });

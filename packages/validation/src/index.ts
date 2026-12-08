@@ -9,3 +9,4 @@ export * from './password-policy.js';
 export * from './phone.js';
 export * from './catalog.js';
 export * from './content.js';
+export * from './discounts.js';

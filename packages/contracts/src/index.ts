@@ -25,3 +25,4 @@ export * from './reports.js';
 export * from './analytics.js';
 export * from './customers-admin.js';
 export * from './content.js';
+export * from './discounts.js';

@@ -70,6 +70,7 @@ const cardOf = (product: PublicProductDetail): PublicProductCard => {
     priceMin: Math.min(...prices).toFixed(PRICE_DECIMALS),
     priceMax: Math.max(...prices).toFixed(PRICE_DECIMALS),
     compareAtPrice: null,
+    sale: product.sale,
     available: product.available,
     image,
   };

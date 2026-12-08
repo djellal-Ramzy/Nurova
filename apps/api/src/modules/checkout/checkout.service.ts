@@ -43,13 +43,15 @@ export class CheckoutService {
     const lines = await this.orders.linesFor(await this.sourceOf(input.source, owner), input.locale);
     const quote = await this.pricing.quote(lines, input.shipping, input.destination);
     return {
-      lines: quote.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, basePrice: line.basePrice, unitPrice: line.unitPrice, lineTotal: line.lineTotal, tier: line.tier })),
+      lines: quote.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, basePrice: line.basePrice, unitPrice: line.unitPrice, lineTotal: line.lineTotal, tier: line.tier, campaign: null })),
       subtotal: quote.subtotal,
       discountTotal: quote.discountTotal,
       shippingFee: quote.shippingFee,
       total: quote.total,
       currency: 'DZD',
       delivery: deliveryOf(quote.shipping),
+      discount: null,
+      coupon: null,
       quoteToken: this.tokens.issue(),
     };
   }

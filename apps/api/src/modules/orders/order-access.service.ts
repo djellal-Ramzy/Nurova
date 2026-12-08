@@ -111,6 +111,7 @@ export class OrderAccessService {
       currency: 'DZD',
       subtotal: money(order.subtotal),
       discountTotal: money(order.discountTotal),
+      discounts: [],
       shippingFee: money(order.shippingFee),
       total: money(order.total),
       codAmount: money(order.codAmount),

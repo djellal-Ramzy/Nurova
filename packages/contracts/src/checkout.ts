@@ -1,4 +1,5 @@
 import type { ContentLocaleKey } from './catalog-admin.js';
+import type { CheckoutCoupon, CheckoutDiscount, LineCampaign } from './discounts.js';
 import type { DeliveryMode } from './shipping.js';
 
 /**
@@ -41,6 +42,8 @@ export type CheckoutQuoteLine = {
   unitPrice: string;
   lineTotal: string;
   tier: { minQty: number; label: string | null } | null;
+  /** The seasonal campaign that set unitPrice, if any (basePrice is then the struck-through price). */
+  campaign: LineCampaign | null;
 };
 
 export type CheckoutQuote = {
@@ -51,6 +54,10 @@ export type CheckoutQuote = {
   total: string;
   currency: 'DZD';
   delivery: CheckoutDelivery;
+  /** The one basket discount (code or automatic), already in discountTotal. */
+  discount: CheckoutDiscount | null;
+  /** What became of the code the customer typed, when one was sent. */
+  coupon: CheckoutCoupon | null;
   /** Signed proof of when the quote was shown; placing the order needs it (anti-bot minimum delay, 2 h validity). */
   quoteToken: string;
 };

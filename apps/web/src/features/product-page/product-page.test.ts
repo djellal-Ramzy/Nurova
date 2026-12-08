@@ -40,6 +40,7 @@ const PRODUCT: PublicProductDetail = {
   specifications: [],
   breadcrumbs: [],
   related: [],
+  sale: null,
 };
 
 describe('variant selection', () => {

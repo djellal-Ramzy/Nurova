@@ -777,6 +777,7 @@ model Category {
 
   translations CategoryTranslation[]
   products     ProductCategory[]
+  discounts    DiscountCategory[]
   attributes   CategoryAttribute[]
 
   @@index([parentId])
@@ -1885,11 +1886,17 @@ model Discount {
   name                  String // interne
   titleAr               String?   @map("title_ar") // affiché au client
   titleFr               String?   @map("title_fr")
+  titleEn               String?   @map("title_en")
+  /// Campaigns only: the /offers/<slug> page.
+  slug                  String?   @unique
+  bannerPublicId        String?   @map("banner_public_id")
+  bannerUrl             String?   @map("banner_url")
+  showCountdown         Boolean   @default(false) @map("show_countdown")
   method                String    @default("code") // code | automatic
   valueType             String    @map("value_type") // percentage | fixed_amount | free_shipping | buy_x_get_y
   value                 Decimal?  @db.Decimal(12, 2) // % ou montant selon valueType
   maxDiscountAmount     Decimal?  @map("max_discount_amount") @db.Decimal(12, 2) // plafond pour les %
-  appliesTo             String    @default("order") @map("applies_to") // order | products | collections | shipping
+  appliesTo             String    @default("order") @map("applies_to") // order (basket) | store | categories | products (campaigns) | collections
   // --- conditions ---
   minSubtotal           Decimal?  @map("min_subtotal") @db.Decimal(12, 2)
   minQuantity           Int?      @map("min_quantity")
@@ -1916,6 +1923,7 @@ model Discount {
   coupons        Coupon[]
   products       DiscountProduct[] // portée "appliesTo = products" ou les X de buy_x_get_y
   collections    DiscountCollection[]
+  categories     DiscountCategory[] // portée des campagnes "appliesTo = categories" (sous-catégories incluses)
   wilayas        DiscountWilaya[] // portée géographique (livraison offerte par wilaya)
   orderDiscounts OrderDiscount[]
   redemptions    CouponRedemption[]
@@ -1971,6 +1979,17 @@ model DiscountCollection {
   @@map("discount_collections")
 }
 
+model DiscountCategory {
+  discountId String   @map("discount_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  discount   Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([discountId, categoryId])
+  @@index([categoryId])
+  @@map("discount_categories")
+}
+
 model DiscountWilaya {
   discountId String   @map("discount_id") @db.Uuid
   wilayaId   Int      @map("wilaya_id")
@@ -1984,17 +2003,21 @@ model DiscountWilaya {
 
 /// Remises effectivement appliquées à une commande (snapshot).
 model OrderDiscount {
-  id          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  orderId     String    @map("order_id") @db.Uuid
-  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  discountId  String?   @map("discount_id") @db.Uuid
-  discount    Discount? @relation(fields: [discountId], references: [id], onDelete: SetNull)
-  couponCode  String?   @map("coupon_code")
-  label       String // snapshot du titre
-  valueType   String    @map("value_type")
-  amount      Decimal   @db.Decimal(12, 2) // montant réellement déduit
-  target      String    @default("order") // order | line | shipping
-  orderItemId String?   @map("order_item_id") @db.Uuid
+  id                String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discountId        String?   @map("discount_id") @db.Uuid
+  discount          Discount? @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  couponCode        String?   @map("coupon_code")
+  label             String // snapshot du titre
+  valueType         String    @map("value_type")
+  amount            Decimal   @db.Decimal(12, 2) // montant réellement déduit
+  // --- snapshot of the rules, so later edits of the discount never touch this order ---
+  value             Decimal?  @db.Decimal(12, 2)
+  maxDiscountAmount Decimal?  @map("max_discount_amount") @db.Decimal(12, 2)
+  minSubtotal       Decimal?  @map("min_subtotal") @db.Decimal(12, 2)
+  target            String    @default("order") // order | line | shipping
+  orderItemId       String?   @map("order_item_id") @db.Uuid
 
   @@index([orderId])
   @@index([discountId])
@@ -2045,25 +2068,25 @@ model TrackingIntegration {
 
 /// Premier et dernier point de contact d'une commande.
 model OrderAttribution {
-  orderId    String   @id @map("order_id") @db.Uuid
-  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  firstTouch Json     @map("first_touch") // {utm_source, utm_medium, utm_campaign, utm_content, utm_term, landing, referrer, fbclid, ttclid, gclid, at}
-  lastTouch  Json     @map("last_touch")
+  orderId      String   @id @map("order_id") @db.Uuid
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  firstTouch   Json     @map("first_touch") // {utm_source, utm_medium, utm_campaign, utm_content, utm_term, landing, referrer, fbclid, ttclid, gclid, at}
+  lastTouch    Json     @map("last_touch")
   // colonnes extraites du last touch pour les agrégations
-  source     String?
-  medium     String?
-  campaign   String?
-  content    String?
-  fbclid     String?
-  ttclid     String?
-  gclid      String?
-  fbp        String?
-  fbc        String?
+  source       String?
+  medium       String?
+  campaign     String?
+  content      String?
+  fbclid       String?
+  ttclid       String?
+  gclid        String?
+  fbp          String?
+  fbc          String?
   /// Ad-pixel ids (fbp, fbc, ttp) only with ads consent (task G1, migration 0028).
   ttp          String?
   landingPath  String?  @map("landing_path")
   referrerHost String?  @map("referrer_host")
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at")
 
   @@index([source, campaign, createdAt])
   @@map("order_attributions")

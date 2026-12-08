@@ -34,6 +34,8 @@ export type OrderPublicView = {
   currency: 'DZD';
   subtotal: string;
   discountTotal: string;
+  /** The basket discount lines that make up discountTotal (label in the order language). */
+  discounts: { label: string; amount: string }[];
   shippingFee: string;
   total: string;
   /** Cash to hand over on delivery. */

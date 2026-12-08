@@ -1,3 +1,4 @@
+import type { PublicSale } from './discounts.js';
 import type { AttributeKind, ContentLocaleKey } from './catalog-admin.js';
 import type { MediaKindKey, MediaUrls } from './products-admin.js';
 
@@ -30,6 +31,8 @@ export type PublicProductCard = {
   compareAtPrice: string | null;
   available: boolean;
   image: PublicMedia | null;
+  /** A live campaign or compare-at price on the cheapest variant. */
+  sale: PublicSale | null;
 };
 
 export type PublicProductsPage = {
@@ -98,6 +101,7 @@ export type PublicProductDetail = {
   /** Primary category first, each with its ancestors before it (breadcrumbs). */
   breadcrumbs: PublicCategoryLink[];
   related: PublicProductCard[];
+  sale: PublicSale | null;
 };
 
 export type PublicCategoryNode = {

@@ -177,6 +177,7 @@ export class PublicProductsService {
       }),
       breadcrumbs: product.categories[0] ? await this.categories.breadcrumbs(product.categories[0].categoryId, locale) : [],
       related: await this.related(product.id, product.relatedFrom, product.categories[0]?.categoryId ?? null, locale),
+      sale: null,
     };
   }
 
