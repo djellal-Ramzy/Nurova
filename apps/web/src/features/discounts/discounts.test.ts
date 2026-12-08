@@ -1,6 +1,7 @@
 import { DISCOUNT_STATUSES, type DiscountDetail } from '@nuvora/contracts';
 import { describe, expect, it } from 'vitest';
 import { en } from '@/i18n/dictionaries/en';
+import { EMPTY_CAMPAIGN, campaignProblems, campaignRequestOf, suggestedSlug } from './campaign-form';
 import { EMPTY_CODE, EMPTY_DISCOUNT, STATUS_TONE, codeRequestOf, discountProblems, discountRequestOf, draftOfDiscount, showsCap, showsValue } from './discount-form';
 
 const FIFTEEN = 15;
@@ -10,6 +11,7 @@ const LIMIT = 100;
 const PER_CUSTOMER = 1;
 const PRIORITY = 50;
 const CODE_LIMIT = 20;
+const TWENTY = 20;
 
 const detail: DiscountDetail = {
   kind: 'basket',
@@ -83,5 +85,36 @@ describe('discount form', () => {
     expect(codeRequestOf({ ...EMPTY_CODE, mode: 'typed', code: ' amina10 ', usageLimit: String(CODE_LIMIT) })).toEqual({ code: 'AMINA10', usageLimit: CODE_LIMIT, expiresAt: null });
     expect(codeRequestOf({ ...EMPTY_CODE, mode: 'typed', code: 'a!' })).toBeNull();
     expect(codeRequestOf({ ...EMPTY_CODE, usageLimit: '0' })).toBeNull();
+  });
+});
+
+describe('campaign form', () => {
+  const ready = { ...EMPTY_CAMPAIGN, name: 'Eid 2026', titleAr: 'عروض العيد', slug: 'eid-2026', value: '20', startsAt: '2026-03-18T00:00', endsAt: '2026-03-22T23:00' };
+
+  it('campaign draft requires dates', () => {
+    expect(campaignProblems(ready)).toEqual([]);
+    expect(campaignProblems({ ...ready, startsAt: '', endsAt: '' })).toEqual(['startsAt', 'endsAt']);
+    expect(campaignProblems({ ...ready, endsAt: '2026-03-17T00:00' })).toEqual(['endsAt']);
+    expect(campaignRequestOf({ ...ready, startsAt: '' })).toBeNull();
+  });
+
+  it('slug suggested from FR/AR title via slugify', () => {
+    expect(suggestedSlug({ ...ready, titleFr: "Soldes d'été" })).toBe('soldes-d-ete');
+    // An Arabic title gives no Latin slug: the internal name is used instead.
+    expect(suggestedSlug({ ...ready, titleFr: '', titleEn: '' })).toBe('eid-2026');
+    expect(suggestedSlug({ ...ready, name: 'عيد', titleFr: '', titleEn: '' })).toBe('');
+  });
+
+  it('target payload carries only the chosen list', () => {
+    const lists = { categoryIds: ['0190a000-0000-7000-8000-00000000000a'], productIds: ['0190a000-0000-7000-8000-00000000000b'] };
+    const store = campaignRequestOf({ ...ready, ...lists, target: 'store' });
+    expect(store).toMatchObject({ kind: 'campaign', target: 'store', value: TWENTY });
+    expect(store).not.toHaveProperty('categoryIds');
+    expect(store).not.toHaveProperty('productIds');
+    const categories = campaignRequestOf({ ...ready, ...lists, target: 'categories' });
+    expect(categories).toMatchObject({ categoryIds: lists.categoryIds });
+    expect(categories).not.toHaveProperty('productIds');
+    expect(campaignRequestOf({ ...ready, ...lists, target: 'products' })).toMatchObject({ productIds: lists.productIds });
+    expect(campaignProblems({ ...ready, target: 'products' })).toEqual(['productIds']);
   });
 });
