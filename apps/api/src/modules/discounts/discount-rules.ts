@@ -56,7 +56,10 @@ const capped = (amount: Decimal, cap: Decimal | null): Decimal => (cap !== null 
 
 const atMost = (amount: Decimal, ceiling: Decimal): Decimal => Prisma.Decimal.min(amount, ceiling);
 
-export const basketAmount = (rule: BasketRule, subtotal: Decimal, shippingFee: Decimal): Decimal => {
+/** What a basket rule takes off; reads only the amount fields, so an order's rule snapshot can be priced too. */
+export type BasketAmountRule = Pick<BasketRule, 'valueType' | 'value' | 'maxDiscountAmount'>;
+
+export const basketAmount = (rule: BasketAmountRule, subtotal: Decimal, shippingFee: Decimal): Decimal => {
   if (rule.valueType === 'free_shipping') return shippingFee;
   const value = rule.value ?? ZERO;
   if (rule.valueType === 'fixed_amount') return atMost(toDinar(value), subtotal);

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { ConfirmationMethod } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
+import { releaseUses } from '../discounts/discount-usage.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { ENDED_SHIPMENT_STATUSES, NOT_REGISTERED_SHIPMENT_STATUSES } from './state-machine/shipment-liveness.js';
 import type { TransitionEffect, TransitionGuard } from './state-machine/transitions.js';
@@ -84,6 +85,8 @@ export class TransitionEffects {
     },
     cancel: async (tx, order, context) => {
       await this.count(tx, order, 'cancelledOrders');
+      // A cancelled order gives its discount use back (spec §6.6); delivered, refused or returned ones keep it.
+      await releaseUses(tx, order.id);
       return { cancelledAt: context.now, cancelReason: context.reasonCode, ...(order.confirmationStatus === 'confirmed' ? {} : { confirmationStatus: 'cancelled' }) };
     },
     release_stock: async (tx, order) => {
