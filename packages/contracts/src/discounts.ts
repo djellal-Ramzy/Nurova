@@ -63,6 +63,7 @@ export type CouponView = {
 };
 
 export type DiscountListItem = {
+  kind: 'basket';
   id: string;
   name: string;
   title: DiscountTitle;
@@ -90,6 +91,7 @@ export type DiscountDetail = DiscountListItem & {
 };
 
 export type CampaignListItem = {
+  kind: 'campaign';
   id: string;
   name: string;
   title: DiscountTitle;

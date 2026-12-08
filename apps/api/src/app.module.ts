@@ -23,6 +23,7 @@ import { CatalogAdminModule } from './modules/catalog-admin/catalog-admin.module
 import { MediaModule } from './modules/media/media.module.js';
 import { CatalogPublicModule } from './modules/catalog-public/catalog-public.module.js';
 import { ContentModule } from './modules/content/content.module.js';
+import { DiscountsModule } from './modules/discounts/discounts.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { IntegrationsModule } from './modules/integrations/integrations.module.js';
@@ -78,6 +79,7 @@ import { UsersModule } from './modules/users/users.module.js';
     CatalogAdminModule,
     CatalogPublicModule,
     ContentModule,
+    DiscountsModule,
     CartModule,
     InventoryModule,
     OrdersModule,

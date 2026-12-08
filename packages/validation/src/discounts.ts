@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { localizedText } from './content.js';
 
 /** Codes are stored upper-case: "AMINA10", "EID-2026", "VIP_5". https://regex101.com/r/4uX2pQ/1 */
 export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
@@ -44,7 +43,15 @@ const money = z.number().positive().max(DISCOUNT_LIMITS.maxAmount);
 const optionalMoney = money.nullable().optional();
 const optionalCount = z.number().int().positive().nullable().optional();
 const optionalDate = z.iso.datetime().nullable().optional();
-const titleText = localizedText(DISCOUNT_LIMITS.title);
+/** A title in the other languages may be absent, empty or null (the detail answers null): all mean "none". */
+const otherTitle = z
+  .string()
+  .trim()
+  .max(DISCOUNT_LIMITS.title)
+  .nullable()
+  .optional()
+  .transform((value) => value || null);
+const titleText = z.object({ ar: z.string().trim().min(1).max(DISCOUNT_LIMITS.title), fr: otherTitle, en: otherTitle });
 const name = z.string().trim().min(1).max(DISCOUNT_LIMITS.name);
 
 const endsAfterStart = (value: { startsAt?: string | null; endsAt?: string | null }): boolean =>
@@ -110,3 +117,40 @@ export const couponInputSchema = z.object({
   expiresAt: optionalDate,
 });
 export type CouponInput = z.infer<typeof couponInputSchema>;
+
+/** Changes to an existing code; the code itself never changes (orders keep it). */
+export const couponUpdateSchema = z.object({
+  isActive: z.boolean().optional(),
+  source: z.string().trim().max(DISCOUNT_LIMITS.source).nullable().optional(),
+  usageLimit: optionalCount,
+  expiresAt: optionalDate,
+});
+export type CouponUpdate = z.infer<typeof couponUpdateSchema>;
+
+export type DiscountParseIssue = { path: string; message: string };
+export type DiscountParsed<T> = { ok: true; value: T } | { ok: false; issues: DiscountParseIssue[] };
+
+const parseWith = <T>(schema: z.ZodType<T>, input: unknown): DiscountParsed<T> => {
+  const result = schema.safeParse(input);
+  if (result.success) return { ok: true, value: result.data };
+  return { ok: false, issues: result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })) };
+};
+
+/** A create or edit body of the back office: `kind` says which schema applies. */
+export type DiscountBody = { kind: 'basket'; input: DiscountInput } | { kind: 'campaign'; input: CampaignInput };
+
+export const parseDiscountBody = (body: unknown): DiscountParsed<DiscountBody> => {
+  const kind = typeof body === 'object' && body !== null ? (body as { kind?: unknown }).kind : undefined;
+  if (kind === 'basket') {
+    const parsed = parseWith(discountInputSchema, body);
+    return parsed.ok ? { ok: true, value: { kind, input: parsed.value } } : parsed;
+  }
+  if (kind === 'campaign') {
+    const parsed = parseWith(campaignInputSchema, body);
+    return parsed.ok ? { ok: true, value: { kind, input: parsed.value } } : parsed;
+  }
+  return { ok: false, issues: [{ path: 'kind', message: 'Choose basket or campaign' }] };
+};
+
+export const parseCouponInput = (body: unknown): DiscountParsed<CouponInput> => parseWith(couponInputSchema, body);
+export const parseCouponUpdate = (body: unknown): DiscountParsed<CouponUpdate> => parseWith(couponUpdateSchema, body);
