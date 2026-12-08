@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { ContentLocaleKey, PublicMedia, PublicProductCard, PublicProductSort } from '@nuvora/contracts';
+import type { ContentLocaleKey, PublicMedia, PublicProductCard, PublicProductSort, PublicSale } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
+import { DiscountLookupService } from '../discounts/discount-lookup.service.js';
+import type { CampaignRule } from '../discounts/discount-rules.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
 import { pick, pickRow } from './localize.js';
+import { saleOf } from './sale-of.js';
 
 /** A product customers may see: active, published (not in the future), not deleted. */
 export const VISIBLE_PRODUCT = Prisma.sql`p.status = 'active' AND p.published_at <= now() AND p.deleted_at IS NULL`;
@@ -33,6 +36,8 @@ type CardRow = {
   priceMin: string;
   priceMax: string;
   compareAt: string | null;
+  cheapestCompareAt: string | null;
+  categoryPaths: string[];
   available: boolean;
   total: number;
 };
@@ -51,6 +56,7 @@ export class ProductCardsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: MediaStorage,
+    private readonly discounts: DiscountLookupService,
   ) {}
 
   async query(locale: ContentLocaleKey, query: CardQuery): Promise<{ items: PublicProductCard[]; total: number }> {
@@ -76,6 +82,9 @@ export class ProductCardsService {
                min(v.price) AS price_min,
                max(v.price) AS price_max,
                max(v.compare_at_price) FILTER (WHERE v.compare_at_price > v.price) AS compare_at,
+               (array_agg(v.compare_at_price ORDER BY v.price, v.position, v.id))[1] AS cheapest_compare_at,
+               coalesce((SELECT array_agg(c.path) FROM product_categories pc JOIN categories c ON c.id = pc.category_id
+                          WHERE pc.product_id = p.id), '{}') AS category_paths,
                bool_or(${VARIANT_AVAILABLE}) AS available
           FROM products p
           JOIN product_variants v ON v.product_id = p.id AND v.deleted_at IS NULL AND v.is_active
@@ -84,7 +93,8 @@ export class ProductCardsService {
          WHERE ${VISIBLE_PRODUCT} AND ${and(query.where)}
          GROUP BY p.id)
       SELECT s.id, s.price_min::text AS "priceMin", s.price_max::text AS "priceMax",
-             s.compare_at::text AS "compareAt", s.available, count(*) OVER ()::int AS total
+             s.compare_at::text AS "compareAt", s.cheapest_compare_at::text AS "cheapestCompareAt",
+             s.category_paths AS "categoryPaths", s.available, count(*) OVER ()::int AS total
         FROM s
        WHERE ${and(query.having)}
        ORDER BY ${ORDER_BY[query.sort]}, s.id
@@ -94,9 +104,10 @@ export class ProductCardsService {
 
   private async build(locale: ContentLocaleKey, rows: readonly CardRow[]): Promise<IdentifiedCard[]> {
     const ids = rows.map((row) => row.id);
-    const [translations, media] = await Promise.all([
+    const [translations, media, campaigns] = await Promise.all([
       this.prisma.productTranslation.findMany({ where: { productId: { in: ids } }, select: { productId: true, locale: true, title: true, slug: true } }),
       this.prisma.productMedia.findMany({ where: { productId: { in: ids }, kind: 'image' }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }),
+      this.discounts.liveCampaigns(new Date()),
     ]);
     return rows.flatMap((row): IdentifiedCard[] => {
       const chosen = pickRow(
@@ -124,9 +135,18 @@ export class ProductCardsService {
         compareAtPrice: row.compareAt,
         available: row.available,
         image,
-        sale: null,
+        sale: this.saleOfRow(campaigns, row),
       };
       return [{ productId: row.id, card }];
+    });
+  }
+
+  private saleOfRow(campaigns: readonly CampaignRule[], row: CardRow): PublicSale | null {
+    return saleOf(campaigns, {
+      productId: row.id,
+      categoryPaths: row.categoryPaths,
+      price: new Prisma.Decimal(row.priceMin),
+      compareAt: row.cheapestCompareAt === null ? null : new Prisma.Decimal(row.cheapestCompareAt),
     });
   }
 }

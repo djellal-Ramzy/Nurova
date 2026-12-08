@@ -1,8 +1,9 @@
-import { Controller, Get, Header, Param, Query } from '@nestjs/common';
+import { Controller, Get, Header, NotFoundException, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
+import type { PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
 import { Public } from '../../common/auth/decorators.js';
 import { PUBLIC_CACHE_CONTROL } from './localize.js';
+import { PublicCampaignsService } from './public-campaigns.service.js';
 import { PublicCategoriesService } from './public-categories.service.js';
 import { PublicProductsService } from './public-products.service.js';
 import { LocaleQuery, PublicProductsQuery } from './public-query.dto.js';
@@ -14,6 +15,7 @@ export class CatalogPublicController {
   constructor(
     private readonly products: PublicProductsService,
     private readonly categories: PublicCategoriesService,
+    private readonly campaigns: PublicCampaignsService,
   ) {}
 
   @Get('products')
@@ -43,5 +45,15 @@ export class CatalogPublicController {
   @Header('Cache-Control', PUBLIC_CACHE_CONTROL)
   async category(@Param('slug') slug: string, @Query() query: LocaleQuery): Promise<PublicCategoryPage> {
     return this.categories.page(slug, query.locale ?? 'ar');
+  }
+
+  /** A live seasonal campaign; 404 when unknown, not started, ended or stopped, so search engines drop its page. */
+  @Get('campaigns/:slug')
+  @Public()
+  @Header('Cache-Control', PUBLIC_CACHE_CONTROL)
+  async campaign(@Param('slug') slug: string, @Query() query: LocaleQuery): Promise<PublicCampaign> {
+    const campaign = await this.campaigns.page(slug, query.locale ?? 'ar');
+    if (!campaign) throw new NotFoundException('Campaign not found');
+    return campaign;
   }
 }

@@ -3,10 +3,12 @@ import type { CouponStatus } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { normalizeCouponCode } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
-import { couponWindowStatus, type BasketRule, type CampaignRule } from './discount-rules.js';
+import { couponWindowStatus, type BasketRule, type CampaignRule, type Localized } from './discount-rules.js';
 
 export type BasketCandidate = { rule: BasketRule; couponId: string | null; code: string | null };
 export type CodeLookup = { code: string; status: CouponStatus };
+/** What the public campaign page shows. */
+export type LiveCampaignPage = { slug: string; label: Localized; bannerUrl: string | null; startsAt: Date; endsAt: Date; showCountdown: boolean };
 export type PhoneBlock = 'first_order_only' | 'already_used';
 
 /** How long live campaigns are reused between prices (cart views come often; campaigns change rarely). */
@@ -125,6 +127,16 @@ export class DiscountLookupService {
     const rules = rows.filter(hasEnd).map(toCampaignRule);
     this.cached = { at: now.getTime(), minute, rules };
     return rules;
+  }
+
+  /** The live campaign behind `/offers/<slug>`, or null when unknown, not started, ended or stopped. */
+  async liveCampaignPage(slug: string, now: Date): Promise<LiveCampaignPage | null> {
+    const row = await this.prisma.discount.findFirst({
+      where: { ...liveAt(now), slug, method: 'automatic', appliesTo: { in: [...CAMPAIGN_TARGETS] }, endsAt: { gt: now } },
+      select: { slug: true, name: true, titleAr: true, titleFr: true, titleEn: true, bannerUrl: true, startsAt: true, endsAt: true, showCountdown: true, createdAt: true },
+    });
+    if (!row?.slug || !row.endsAt) return null;
+    return { slug: row.slug, label: labelOf(row), bannerUrl: row.bannerUrl, startsAt: row.startsAt ?? row.createdAt, endsAt: row.endsAt, showCountdown: row.showCountdown };
   }
 
   /** Drops the campaign cache: after a campaign is saved, and in tests. */

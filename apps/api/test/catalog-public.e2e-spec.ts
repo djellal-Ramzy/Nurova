@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
-import type { AdminProduct, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
+import type { AdminProduct, PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
 import request from 'supertest';
+import { DiscountLookupService } from '../src/modules/discounts/discount-lookup.service.js';
 import { bearer, createTestApp, createUser, login, resetDatabase, type TestContext } from './support/harness.js';
 
 const CHEAP = '1500.00';
@@ -214,5 +215,111 @@ describe('Public catalogue (e2e)', () => {
     const response = await http().get('/api/catalog/products').expect(HttpStatus.OK);
     expect(response.headers['cache-control']).toContain('public');
     await http().get('/api/catalog/products/robe').query({ locale: 'de' }).expect(HttpStatus.BAD_REQUEST);
+  });
+  describe('sales and campaigns', () => {
+    const LIST = '2000.00';
+    const TWENTY = '20.00';
+    const CAMPAIGN_PRICE = '1200.00';
+    const TWENTY_PERCENT = 20;
+    const FORTY_PERCENT = 40;
+    const QUARTER = 25;
+
+    type CampaignSeed = Partial<{ appliesTo: string; categoryIds: string[]; productIds: string[]; startsAt: Date; endsAt: Date; isActive: boolean; titleFr: string; titleEn: string }>;
+
+    beforeEach(() => {
+      ctx.app.get(DiscountLookupService).forget();
+    });
+
+    const campaign = async (slug: string, seed: CampaignSeed = {}) =>
+      ctx.prisma.discount.create({
+        data: {
+          name: slug,
+          titleAr: `عرض ${slug}`,
+          titleFr: seed.titleFr,
+          titleEn: seed.titleEn,
+          slug,
+          method: 'automatic',
+          valueType: 'percentage',
+          value: TWENTY,
+          appliesTo: seed.appliesTo ?? 'store',
+          showCountdown: true,
+          isActive: seed.isActive ?? true,
+          startsAt: seed.startsAt ?? new Date(Date.now() - MS_PER_DAY),
+          endsAt: seed.endsAt ?? new Date(Date.now() + MS_PER_DAY),
+          categories: { create: (seed.categoryIds ?? []).map((categoryId) => ({ categoryId })) },
+          products: { create: (seed.productIds ?? []).map((productId) => ({ productId })) },
+        },
+      });
+
+    const compareAt = (created: AdminProduct, price: string) => ctx.prisma.productVariant.update({ where: { id: created.variants[0].id }, data: { compareAtPrice: price } });
+
+    it('card shows sale for a live category campaign', async () => {
+      const clothes = await category('vetements', 'ملابس');
+      const dresses = await category('robes', 'فساتين', clothes.id);
+      await product('robe', 'فستان', { categoryId: dresses.id });
+      await product('lampe', 'مصباح');
+      const eid = await campaign('eid', { appliesTo: 'categories', categoryIds: [clothes.id] });
+
+      const cards = (await list()).items;
+      expect(cards.find((card) => card.slug === 'robe')?.sale).toEqual({
+        price: CAMPAIGN_PRICE,
+        listPrice: CHEAP,
+        percent: TWENTY_PERCENT,
+        endsAt: eid.endsAt?.toISOString(),
+        showCountdown: true,
+        campaignSlug: 'eid',
+      });
+      expect(cards.find((card) => card.slug === 'lampe')?.sale).toBeNull();
+      expect(((await detail('robe').expect(HttpStatus.OK)).body as PublicProductDetail).sale).toMatchObject({ price: CAMPAIGN_PRICE, campaignSlug: 'eid' });
+    });
+
+    it('sale percent from list price', async () => {
+      await compareAt(await product('robe', 'فستان'), LIST);
+      await campaign('soldes');
+      expect((await list()).items[0].sale).toMatchObject({ price: CAMPAIGN_PRICE, listPrice: LIST, percent: FORTY_PERCENT });
+    });
+
+    it('compareAtPrice above price counts as onSale', async () => {
+      await compareAt(await product('barre', 'مشطوب'), LIST);
+      await compareAt(await product('egal', 'مساو'), CHEAP);
+      await product('normal', 'عادي');
+      const chosen = await product('choisi', 'مختار');
+      await campaign('choix', { appliesTo: 'products', productIds: [chosen.id] });
+
+      const page = await list({ onSale: true });
+      expect(slugs(page).toSorted()).toEqual(['barre', 'choisi']);
+      expect(page.items.find((card) => card.slug === 'barre')?.sale).toEqual({ price: CHEAP, listPrice: LIST, percent: QUARTER, endsAt: null, showCountdown: false, campaignSlug: null });
+    });
+
+    it('campaign=<slug> lists only covered products', async () => {
+      const chosen = await product('choisi', 'مختار');
+      await product('autre', 'آخر');
+      await campaign('choix', { appliesTo: 'products', productIds: [chosen.id] });
+      await campaign('fini', { endsAt: new Date(Date.now() - 1) });
+
+      expect(slugs(await list({ campaign: 'choix' }))).toEqual(['choisi']);
+      expect(slugs(await list({ campaign: 'fini' }))).toEqual([]);
+      expect(slugs(await list({ campaign: 'inconnu' }))).toEqual([]);
+    });
+
+    it('campaign page 404 when ended, stopped or unknown', async () => {
+      await campaign('vivant');
+      await campaign('fini', { startsAt: new Date(Date.now() - 2 * MS_PER_DAY), endsAt: new Date(Date.now() - MS_PER_DAY) });
+      await campaign('arrete', { isActive: false });
+      await campaign('bientot', { startsAt: new Date(Date.now() + MS_PER_DAY), endsAt: new Date(Date.now() + 2 * MS_PER_DAY) });
+
+      const live = await http().get('/api/catalog/campaigns/vivant').expect(HttpStatus.OK);
+      expect(live.body).toMatchObject({ slug: 'vivant', title: 'عرض vivant', bannerUrl: null, showCountdown: true });
+      expect(live.headers['cache-control']).toContain('public');
+      await Promise.all(['fini', 'arrete', 'bientot', 'inconnu'].map((slug) => http().get(`/api/catalog/campaigns/${slug}`).expect(HttpStatus.NOT_FOUND)));
+    });
+
+    it('campaign title falls back EN→FR→AR', async () => {
+      await campaign('aid', { titleFr: 'Aïd' });
+      const title = async (locale: string) => ((await http().get('/api/catalog/campaigns/aid').query({ locale }).expect(HttpStatus.OK)).body as PublicCampaign).title;
+      expect(await title('en')).toBe('Aïd');
+      expect(await title('fr')).toBe('Aïd');
+      expect(await title('ar')).toBe('عرض aid');
+    });
   });
 });

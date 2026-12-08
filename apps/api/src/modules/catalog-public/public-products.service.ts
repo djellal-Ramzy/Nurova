@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { MAX_RELATED_PRODUCTS, type ContentLocaleKey, type PublicProductDetail, type PublicProductsPage, type PublicSpecification } from '@nuvora/contracts';
+import { MAX_RELATED_PRODUCTS, type ContentLocaleKey, type PublicProductDetail, type PublicProductsPage, type PublicSale, type PublicSpecification } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
+import { DiscountLookupService } from '../discounts/discount-lookup.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
@@ -10,6 +11,7 @@ import { alternatesOf, pick, pickRow, preferLocale } from './localize.js';
 import { ProductCardsService } from './product-cards.service.js';
 import { PublicCategoriesService } from './public-categories.service.js';
 import { DEFAULT_PUBLIC_PAGE_SIZE, type PublicProductsQuery } from './public-query.dto.js';
+import { coveredBy, onSaleCondition, saleOf } from './sale-of.js';
 
 const PRICE_DECIMALS = 2;
 const FILTER_SEPARATOR = ':';
@@ -34,7 +36,7 @@ const DETAIL_INCLUDE = {
     orderBy: { attribute: { position: 'asc' } },
     include: { attribute: true, options: { include: { option: true } } },
   },
-  categories: { orderBy: { isPrimary: 'desc' }, select: { categoryId: true } },
+  categories: { orderBy: { isPrimary: 'desc' }, select: { categoryId: true, category: { select: { path: true } } } },
   relatedFrom: { where: { kind: 'related' }, orderBy: { position: 'asc' }, select: { relatedProductId: true } },
 } satisfies Prisma.ProductInclude;
 
@@ -66,6 +68,7 @@ export class PublicProductsService {
     private readonly storage: MediaStorage,
     private readonly cards: ProductCardsService,
     private readonly categories: PublicCategoriesService,
+    private readonly discounts: DiscountLookupService,
   ) {}
 
   async list(query: PublicProductsQuery): Promise<PublicProductsPage> {
@@ -86,6 +89,15 @@ export class PublicProductsService {
          WHERE st.product_id = p.id
            AND (st.search_vector @@ plainto_tsquery('nuvora_search', normalize_search_text(${query.q}))
                 OR normalize_search_text(st.title) LIKE '%' || normalize_search_text(${escapeLike(query.q)}) || '%'))`);
+    }
+    if (query.campaign !== undefined || query.onSale) {
+      const campaigns = await this.discounts.liveCampaigns(new Date());
+      if (query.onSale) where.push(onSaleCondition(campaigns));
+      if (query.campaign !== undefined) {
+        const chosen = campaigns.find((rule) => rule.slug === query.campaign);
+        if (!chosen) return { items: [], total: 0, page, pageSize };
+        where.push(coveredBy(chosen));
+      }
     }
     groupFilters(query.filter ?? []).forEach((values, code) => where.push(attributeCondition(code, values)));
     const having: Prisma.Sql[] = [];
@@ -177,8 +189,20 @@ export class PublicProductsService {
       }),
       breadcrumbs: product.categories[0] ? await this.categories.breadcrumbs(product.categories[0].categoryId, locale) : [],
       related: await this.related(product.id, product.relatedFrom, product.categories[0]?.categoryId ?? null, locale),
-      sale: null,
+      sale: await this.saleOfDetail(product),
     };
+  }
+
+  /** The sale of the cheapest active variant (the first of them on a tie). */
+  private async saleOfDetail(product: Prisma.ProductGetPayload<{ include: typeof DETAIL_INCLUDE }>): Promise<PublicSale | null> {
+    const cheapest = product.variants.reduce<(typeof product.variants)[number] | null>((best, variant) => (best === null || variant.price.lt(best.price) ? variant : best), null);
+    if (!cheapest) return null;
+    return saleOf(await this.discounts.liveCampaigns(new Date()), {
+      productId: product.id,
+      categoryPaths: product.categories.map((link) => link.category.path),
+      price: cheapest.price,
+      compareAt: cheapest.compareAtPrice,
+    });
   }
 
   /** The merchant's choice when any of it is visible, else other products of the primary category. */

@@ -62,6 +62,18 @@ export class PublicProductsQuery extends LocaleQuery {
   @IsBoolean()
   inStock?: boolean;
 
+  @ApiPropertyOptional({ description: 'Only products a live campaign covers (its slug); an unknown or ended campaign lists nothing.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(SLUG_MAX_LENGTH)
+  campaign?: string;
+
+  @ApiPropertyOptional({ description: 'Only products in a live campaign or marked down (compare-at price above the price).' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  onSale?: boolean;
+
   @ApiPropertyOptional({ type: [String], description: 'Repeatable "attribute:value" (e.g. material:cotton); values of one attribute are alternatives.' })
   @IsOptional()
   @Transform(toArray)
