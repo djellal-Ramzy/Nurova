@@ -146,17 +146,22 @@ export class DiscountLookupService {
     return { candidates: typed.candidate ? [...candidates, typed.candidate] : candidates, coupon: typed.coupon };
   }
 
-  /** Why this phone may not use the rule, or null. Only rules with a phone condition read the database. */
-  async phoneBlock(rule: BasketRule, phoneE164: string): Promise<PhoneBlock | null> {
+  /**
+   * Why this phone may not use the rule, or null. Only rules with a phone
+   * condition read the database. Order creation runs it again inside its
+   * transaction, after locking the customer row, so two orders from one
+   * phone are checked one after the other.
+   */
+  async phoneBlock(rule: BasketRule, phoneE164: string, client: Prisma.TransactionClient = this.prisma): Promise<PhoneBlock | null> {
     if (!rule.firstOrderOnly && rule.usageLimitPerCustomer === null) return null;
-    const customer = await this.prisma.customer.findUnique({ where: { phoneE164 }, select: { id: true } });
+    const customer = await client.customer.findUnique({ where: { phoneE164 }, select: { id: true } });
     if (!customer) return null;
     if (rule.firstOrderOnly) {
-      const earlier = await this.prisma.order.count({ where: { customerId: customer.id, status: { not: CANCELLED } } });
+      const earlier = await client.order.count({ where: { customerId: customer.id, status: { not: CANCELLED } } });
       if (earlier > 0) return 'first_order_only';
     }
     if (rule.usageLimitPerCustomer === null) return null;
-    const uses = await this.prisma.couponRedemption.count({ where: { discountId: rule.id, customerId: customer.id, status: APPLIED } });
+    const uses = await client.couponRedemption.count({ where: { discountId: rule.id, customerId: customer.id, status: APPLIED } });
     return uses >= rule.usageLimitPerCustomer ? 'already_used' : null;
   }
 

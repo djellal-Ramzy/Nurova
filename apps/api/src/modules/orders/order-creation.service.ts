@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
-import { MAX_CART_LINE_QUANTITY, RISK_LEVELS, type CheckoutConsent, type ContentLocaleKey, type OrderActorType, type RiskLevel } from '@nuvora/contracts';
+import { MAX_CART_LINE_QUANTITY, RISK_LEVELS, type CheckoutConsent, type ContentLocaleKey, type OrderActorType, type PlaceDiscountReason, type RiskLevel } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
 import { normalizeAlgerianPhone } from '@nuvora/validation';
 import { AttributionRecorder } from '../attribution/attribution-recorder.js';
@@ -10,12 +10,14 @@ import { PrivacyHasher } from '../../common/security/privacy-hasher.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CartViewService, isSellable } from '../cart/cart-view.service.js';
 import { pick, pickRow } from '../catalog-public/localize.js';
+import { DiscountLookupService } from '../discounts/discount-lookup.service.js';
+import { consumeUse } from '../discounts/discount-usage.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { MONEY_DECIMALS } from '../pricing/pricing.js';
-import { PricingService, type LineRequest, type OrderQuote } from '../pricing/pricing.service.js';
+import { PricingService, type LineRequest, type OrderQuote, type QuoteOptions } from '../pricing/pricing.service.js';
 import { RiskService } from '../risk/risk.service.js';
 import type { RiskResult } from '../risk/risk-engine.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -33,6 +35,8 @@ export type OrderDraft = {
   destination: { wilayaId: number; communeId: number; addressLine?: string | null };
   shipping: ShippingChoice;
   note?: string | null;
+  /** The discount code as typed; the order is re-priced with it and the phone. */
+  couponCode?: string;
   /** The total the customer saw; a different server total answers 409 price_changed with the new quote. */
   expectedTotal?: string;
   /** Already sanitised by the API layer (task G1). */
@@ -87,6 +91,18 @@ const SNAPSHOT_INCLUDE = {
 
 type SnapshotVariant = Prisma.ProductVariantGetPayload<{ include: typeof SNAPSHOT_INCLUDE }>;
 
+/** Thrown inside the order transaction when the discount was lost there (last use taken, phone rule); answered as price_changed after a fresh quote. */
+class DiscountLost extends Error {
+  constructor(readonly reason: PlaceDiscountReason) {
+    super(reason);
+  }
+}
+
+const hasPhoneRule = (rule: { firstOrderOnly: boolean; usageLimitPerCustomer: number | null }): boolean => rule.firstOrderOnly || rule.usageLimitPerCustomer !== null;
+
+/** Why the discount the customer saw is not on the new quote, when a discount rule explains it. */
+const reasonOf = (quote: OrderQuote): PlaceDiscountReason | null => quote.phoneBlock ?? (quote.coupon && quote.coupon.status !== 'applied' ? quote.coupon.status : null);
+
 const invalid = (field: string, message: string): BadRequestException => new BadRequestException({ message, code: 'invalid_order', fields: { [field]: message } });
 const isCode = (error: unknown, code: string): boolean => error instanceof HttpException && (error.getResponse() as { code?: string }).code === code;
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -123,6 +139,7 @@ export class OrderCreationService {
     private readonly hasher: PrivacyHasher,
     private readonly storage: MediaStorage,
     private readonly attribution: AttributionRecorder,
+    private readonly discounts: DiscountLookupService,
   ) {}
 
   async create(draft: OrderDraft, context: CreationContext): Promise<PlacedOrder> {
@@ -131,10 +148,11 @@ export class OrderCreationService {
     const duplicate = await this.findDuplicate(customer.phoneE164, lines);
     if (duplicate) return duplicate;
 
-    const quote = await this.pricing.quote(lines, draft.shipping, draft.destination);
-    if (draft.expectedTotal !== undefined && !new Prisma.Decimal(draft.expectedTotal).equals(quote.total)) {
-      throw new ConflictException({ message: 'Prices or delivery changed: check the new total', code: 'price_changed', quote: this.publicQuote(quote) });
-    }
+    const quoteOptions: QuoteOptions = { couponCode: draft.couponCode, phoneE164: customer.phoneE164, locale: draft.locale };
+    const quote = await this.pricing.quote(lines, draft.shipping, draft.destination, quoteOptions);
+    // A discount lost between quote and order must end in the 409, never in an order at another price (spec §6.4).
+    if (draft.expectedTotal === undefined && (draft.couponCode?.trim() || quote.discount)) throw invalid('expectedTotal', 'The total shown to the customer is required with a discount');
+    if (draft.expectedTotal !== undefined && !new Prisma.Decimal(draft.expectedTotal).equals(quote.total)) throw this.priceChanged(quote, reasonOf(quote));
     const [variants, geography, settings] = await Promise.all([this.snapshotsOf(lines), this.geographyOf(draft.destination), this.creationSettings()]);
     const ipHash = settings.storeIpHash ? this.hasher.ipHash(context.ipAddress) : null;
     const assessment = await this.risk.assess({
@@ -152,6 +170,7 @@ export class OrderCreationService {
     const order = await this.prisma.$transaction(
       async (tx) => {
         const customerId = await this.upsertCustomer(tx, customer, draft.locale);
+        await this.recheckPhone(tx, quote, customer.phoneE164);
         const [{ number }] = await tx.$queryRaw<[{ number: string }]>`SELECT next_order_number() AS number`;
         const created = await tx.order.create({
           data: {
@@ -192,6 +211,7 @@ export class OrderCreationService {
           },
           select: { id: true, orderNumber: true, status: true },
         });
+        await this.recordDiscounts(tx, created.id, customerId, quote);
         await this.reserve(tx, created.id, lines);
         await this.recordHistory(tx, created.id, context, assessment);
         await this.risk.record(created.id, assessment, tx);
@@ -201,7 +221,10 @@ export class OrderCreationService {
         return created;
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
-    );
+    ).catch(async (error: unknown) => {
+      if (!(error instanceof DiscountLost)) throw error;
+      throw this.priceChanged(await this.pricing.quote(lines, draft.shipping, draft.destination, quoteOptions), error.reason);
+    });
 
     return {
       orderId: order.id,
@@ -324,6 +347,7 @@ export class OrderCreationService {
       listPrice: line.basePrice,
       unitCost: variant.costPrice,
       lineTotal: line.lineTotal,
+      discountAmount: line.campaign?.saving ?? '0.00',
       weightGrams: line.unitWeightGrams,
       weightIsDefault: line.weightIsDefault,
     };
@@ -383,6 +407,44 @@ export class OrderCreationService {
     const message = (topic: string) => ({ topic, aggregateType: 'order', aggregateId: order.id, payload: { orderId: order.id, orderNumber: order.orderNumber, ...(topic === 'notification.send' ? { event: 'order.placed', occurrence: 'once' } : {}) }, dedupKey: `order:${order.id}:${topic}` });
     const topics = ['notification.send', ...(verifyPhone ? ['phone_verification.start'] : []), ...(autoConfirm ? ['auto_confirmation.evaluate'] : [])];
     await topics.reduce<Promise<unknown>>((previous, topic) => previous.then(() => this.outbox.enqueue(tx, message(topic))), Promise.resolve());
+  }
+
+  private priceChanged(quote: OrderQuote, reason: PlaceDiscountReason | null): ConflictException {
+    return new ConflictException({ message: 'Prices or delivery changed: check the new total', code: 'price_changed', reason, quote: this.publicQuote(quote) });
+  }
+
+  /** Phone rules again, now that the customer row is locked: a parallel order from the same phone has committed or waits. */
+  private async recheckPhone(tx: Tx, quote: OrderQuote, phoneE164: string): Promise<void> {
+    const rule = quote.discount?.rule;
+    if (!rule || !hasPhoneRule(rule)) return;
+    const block = await this.discounts.phoneBlock(rule, phoneE164, tx);
+    if (block) throw new DiscountLost(block);
+  }
+
+  /**
+   * The basket discount with its rule snapshot, its redemption and one use of
+   * its counters (spec §6.5); one line row per campaign-priced item, for
+   * reporting only (not in discountTotal, spec §6.8).
+   */
+  private async recordDiscounts(tx: Tx, orderId: string, customerId: string, quote: OrderQuote): Promise<void> {
+    const applied = quote.discount;
+    if (applied) {
+      if (!(await consumeUse(tx, applied.rule.id, applied.couponId))) throw new DiscountLost('used_up');
+      const { rule } = applied;
+      await tx.orderDiscount.create({
+        data: { orderId, discountId: rule.id, couponCode: applied.code, label: applied.label, valueType: rule.valueType, amount: applied.amount, value: rule.value, maxDiscountAmount: rule.maxDiscountAmount, minSubtotal: rule.minSubtotal, target: applied.target },
+      });
+      await tx.couponRedemption.create({ data: { couponId: applied.couponId, discountId: rule.id, customerId, orderId, status: 'applied' } });
+    }
+    const onSale = quote.lines.filter((line) => line.campaign !== null);
+    if (onSale.length === 0) return;
+    const items = await tx.orderItem.findMany({ where: { orderId }, select: { id: true, variantId: true } });
+    const itemOf = new Map(items.map((item) => [item.variantId, item.id]));
+    await tx.orderDiscount.createMany({
+      data: onSale.flatMap((line) =>
+        line.campaign ? [{ orderId, discountId: line.campaign.discountId, label: line.campaign.label, valueType: line.campaign.valueType, amount: line.campaign.saving, value: line.campaign.value, target: 'line', orderItemId: itemOf.get(line.variantId) ?? null }] : [],
+      ),
+    });
   }
 
   /** What a customer may see of a quote (no carrier cost, no rate ids). */

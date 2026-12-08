@@ -1,10 +1,12 @@
 import { ConflictException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import type { CheckoutDelivery, CheckoutQuote, PlacedOrderResponse } from '@nuvora/contracts';
+import { normalizeIp } from '@nestjs/throttler';
+import type { CheckoutDelivery, CheckoutDiscount, CheckoutQuote, PlacedOrderResponse } from '@nuvora/contracts';
 import { normalizeAlgerianPhone } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CartService, type CartOwner } from '../cart/cart.service.js';
 import { OrderCreationService, type CheckoutSource, type CreationContext } from '../orders/order-creation.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PrivacyHasher } from '../../common/security/privacy-hasher.js';
+import { PricingService, type AppliedBasketDiscount } from '../pricing/pricing.service.js';
 import type { ShippingQuote } from '../shipping/options/delivery-options.service.js';
 import type { CheckoutQuoteDto, CheckoutSourceDto, PlaceOrderDto } from './checkout.dto.js';
 import { sanitizeAttribution } from '../attribution/attribution-sanitizer.js';
@@ -13,6 +15,14 @@ import { invalidRequest, QuoteTokens } from './quote-tokens.js';
 /** Hard ceiling per phone, whatever the risk score says (bursts above it are scored, not refused). */
 const PHONE_ORDERS_PER_HOUR = 5;
 const MS_PER_HOUR = 3_600_000;
+
+const discountOf = (applied: AppliedBasketDiscount): CheckoutDiscount => ({
+  label: applied.label,
+  amount: applied.amount,
+  code: applied.code,
+  source: applied.code ? 'code' : 'automatic',
+  conditional: applied.conditional,
+});
 
 const deliveryOf = (quote: ShippingQuote): CheckoutDelivery => ({
   providerName: quote.providerName,
@@ -37,21 +47,23 @@ export class CheckoutService {
     private readonly orders: OrderCreationService,
     private readonly pricing: PricingService,
     private readonly tokens: QuoteTokens,
+    private readonly hasher: PrivacyHasher,
   ) {}
 
-  async quote(input: CheckoutQuoteDto, owner: CartOwner): Promise<CheckoutQuote> {
+  /** The summary before the phone is known: phone-based discount rules show as conditional (spec §6.4). */
+  async quote(input: CheckoutQuoteDto, owner: CartOwner, ipAddress: string | null): Promise<CheckoutQuote> {
     const lines = await this.orders.linesFor(await this.sourceOf(input.source, owner), input.locale);
-    const quote = await this.pricing.quote(lines, input.shipping, input.destination);
+    const quote = await this.pricing.quote(lines, input.shipping, input.destination, { couponCode: input.couponCode, ipHash: this.guessKeyOf(ipAddress), locale: input.locale });
     return {
-      lines: quote.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, basePrice: line.basePrice, unitPrice: line.unitPrice, lineTotal: line.lineTotal, tier: line.tier, campaign: null })),
+      lines: quote.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, basePrice: line.basePrice, unitPrice: line.unitPrice, lineTotal: line.lineTotal, tier: line.tier, campaign: line.campaign ? { label: line.campaign.label, endsAt: line.campaign.endsAt, showCountdown: line.campaign.showCountdown, slug: line.campaign.slug } : null })),
       subtotal: quote.subtotal,
       discountTotal: quote.discountTotal,
       shippingFee: quote.shippingFee,
       total: quote.total,
       currency: 'DZD',
       delivery: deliveryOf(quote.shipping),
-      discount: null,
-      coupon: null,
+      discount: quote.discount ? discountOf(quote.discount) : null,
+      coupon: quote.coupon,
       quoteToken: this.tokens.issue(),
     };
   }
@@ -69,6 +81,7 @@ export class CheckoutService {
         destination: input.destination,
         shipping: input.shipping,
         note: input.note,
+        couponCode: input.couponCode,
         expectedTotal: input.expectedTotal,
         // Untrusted browser data: known keys only, capped; ad-pixel ids only with ads consent.
         attribution: sanitizeAttribution(input.attribution, input.consent?.ads === true),
@@ -86,6 +99,12 @@ export class CheckoutService {
       delivery: placed.shipping ? deliveryOf(placed.shipping) : null,
       nextStep: placed.nextStep,
     };
+  }
+
+  /** Who counts as one guesser of codes: the keyed IP hash, or the normalised IP when no key is set (kept in the rate-limit store only). */
+  private guessKeyOf(ipAddress: string | null): string | undefined {
+    if (!ipAddress) return undefined;
+    return this.hasher.ipHash(ipAddress) ?? `ip:${normalizeIp(ipAddress)}`;
   }
 
   private async sourceOf(source: CheckoutSourceDto, owner: CartOwner): Promise<CheckoutSource> {

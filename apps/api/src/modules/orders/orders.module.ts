@@ -3,6 +3,7 @@ import { AttributionModule } from '../attribution/attribution.module.js';
 import { CartModule } from '../cart/cart.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { MediaModule } from '../media/media.module.js';
+import { DiscountsModule } from '../discounts/discounts.module.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { RiskModule } from '../risk/risk.module.js';
 import { OrderAccessController } from './order-access.controller.js';
@@ -25,7 +26,7 @@ import { OrdersAdminService } from './orders-admin.service.js';
  * export, edits).
  */
 @Module({
-  imports: [InventoryModule, CartModule, PricingModule, RiskModule, MediaModule, AttributionModule],
+  imports: [InventoryModule, CartModule, PricingModule, RiskModule, MediaModule, AttributionModule, DiscountsModule],
   controllers: [OrderAccessController, OrderTrackingController, OrdersAdminController],
   providers: [OrderCreationService, OrderTransitionService, TransitionEffects, OrderAccessService, OrderTrackingService, OrdersAdminService, OrderEditService],
   exports: [OrderCreationService, OrderTransitionService, OrderAccessService, OrdersAdminService],

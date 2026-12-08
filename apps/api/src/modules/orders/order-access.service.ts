@@ -17,6 +17,8 @@ const PUBLIC_ORDER = {
   statusHistory: { where: { field: 'status' }, orderBy: { id: 'asc' }, select: { toValue: true, createdAt: true } },
   shippingProvider: { select: { name: true } },
   stopDesk: { select: { name: true, address: true } },
+  // Basket discounts only: campaign line rows are already in the unit prices.
+  discounts: { where: { target: { not: 'line' } }, orderBy: { id: 'asc' }, select: { label: true, amount: true } },
 } satisfies Prisma.OrderInclude;
 
 type PublicOrderRow = Prisma.OrderGetPayload<{ include: typeof PUBLIC_ORDER }>;
@@ -111,7 +113,7 @@ export class OrderAccessService {
       currency: 'DZD',
       subtotal: money(order.subtotal),
       discountTotal: money(order.discountTotal),
-      discounts: [],
+      discounts: order.discounts.map((discount) => ({ label: discount.label, amount: money(discount.amount) })),
       shippingFee: money(order.shippingFee),
       total: money(order.total),
       codAmount: money(order.codAmount),
