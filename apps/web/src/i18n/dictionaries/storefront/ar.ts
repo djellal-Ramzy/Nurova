@@ -37,6 +37,8 @@ export const shopAr = {
   hours: '{count} سا',
   minutes: '{count} د',
   offerProducts: 'منتجات هذا العرض',
+  offerEndedBody: 'انتهى هذا العرض أو غير موجود. تجد كل المنتجات الأخرى في المتجر.',
+  toShop: 'الذهاب إلى المتجر',
   breadcrumbs: 'مسار التصفح',
   home: 'الرئيسية',
   searchResults: 'نتائج البحث عن «{q}»',

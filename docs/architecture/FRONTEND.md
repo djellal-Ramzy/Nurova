@@ -91,8 +91,10 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | My account | `GET /auth/me`, `PATCH /auth/change-password`, `GET/DELETE /sessions`, `POST /auth/logout-all` | connected |
 | Modules | none | static status of every planned module (`config/capabilities.ts`) |
 | Storefront content pages | none needed | static, prerendered per locale |
-| Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md) |
-| Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, sends attribution touches and consent (if answered) |
+| Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md); sale badges, "On sale" filter |
+| Offers | `GET /catalog/campaigns/:slug`, `/catalog/products?campaign=` | connected: `/offers/<slug>` (DISCOUNTS.md) |
+| Discounts (back office) | `/discounts/*` | connected: discounts and campaigns tabs (DISCOUNTS.md) |
+| Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, discount code, sends attribution touches and consent (if answered) |
 | Order page, tracking | `GET /order-access/:number`, `POST /track`, phone code endpoints | connected |
 | Account orders | `/customer/me/orders`, `/customer/me/orders/:number` | connected |
 | Orders (back office) | `/orders`, `/orders/:id`, transitions, edit, notes, export | connected; "Record a return" instead of "mark returned" |
@@ -115,7 +117,7 @@ API exists, screen missing:
 
 Not in the API yet (tables and reserved permissions only):
 payments / COD payouts (task F2, waits for a carrier statement sample),
-discounts, marketing, reviews, content, notifications admin, the audit log.
+marketing, reviews, notifications admin, the audit log.
 
 Storefront: no cookie-consent banner yet. Checkout sends ads consent only
 from the `nv_consent` cookie ({"ads": true|false}) that such a banner would

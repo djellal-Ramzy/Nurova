@@ -210,7 +210,7 @@ describe('Checkout discounts (e2e)', () => {
       place(await shopper(), orderBody({ couponCode: 'LAST1', expectedTotal: '2850.00' })),
       place(await shopper(), orderBody({ couponCode: 'LAST1', expectedTotal: '2850.00' })),
     ]);
-    expect([first.status, second.status].toSorted()).toEqual([HttpStatus.CREATED, HttpStatus.CONFLICT]);
+    expect([first.status, second.status].toSorted((a, b) => a - b)).toEqual([HttpStatus.CREATED, HttpStatus.CONFLICT]);
     const refused = first.status === HttpStatus.CONFLICT ? first : second;
     expect(refused.body).toMatchObject({ code: 'price_changed', reason: 'used_up' });
     expect((await ctx.prisma.discount.findUniqueOrThrow({ where: { id: created.id } })).usageCount).toBe(ONE_USE);

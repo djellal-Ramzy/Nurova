@@ -35,6 +35,8 @@ export const shopEn = {
   hours: '{count} h',
   minutes: '{count} min',
   offerProducts: 'Products in this offer',
+  offerEndedBody: 'This offer has ended or does not exist. The shop has everything else.',
+  toShop: 'Go to the shop',
   breadcrumbs: 'Breadcrumbs',
   home: 'Home',
   searchResults: 'Results for “{q}”',

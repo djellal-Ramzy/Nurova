@@ -37,6 +37,8 @@ export const shopFr = {
   hours: '{count} h',
   minutes: '{count} min',
   offerProducts: 'Produits de cette offre',
+  offerEndedBody: 'Cette offre est terminée ou n’existe pas. La boutique a tout le reste.',
+  toShop: 'Aller à la boutique',
   breadcrumbs: 'Fil d’Ariane',
   home: 'Accueil',
   searchResults: 'Résultats pour « {q} »',
