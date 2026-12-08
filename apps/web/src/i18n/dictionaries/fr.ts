@@ -5,6 +5,7 @@ import { confirmationSettingsFr } from './confirmation-settings/fr';
 import { ordersAdminFr } from './orders-admin/fr';
 import { callQueueFr } from './call-queue/fr';
 import { riskAdminFr } from './risk-admin/fr';
+import { discountsFr } from './discounts/fr';
 import { returnsAdminFr } from './returns-admin/fr';
 import { dashboardFr } from './dashboard/fr';
 import { reportsAdminFr } from './reports/fr';
@@ -629,6 +630,7 @@ export const fr = {
     orders: ordersAdminFr,
     callQueue: callQueueFr,
     risk: riskAdminFr,
+    discounts: discountsFr,
     returns: returnsAdminFr,
     dashboard: dashboardFr,
     reports: reportsAdminFr,
@@ -990,6 +992,7 @@ export const fr = {
         categories: 'Catégories',
         attributes: 'Attributs et caractéristiques',
         content: 'Contenu de la boutique',
+        discounts: 'Remises et offres',
       },
       open: 'Ouvrir',
       detailLead:
@@ -1015,10 +1018,6 @@ export const fr = {
         payments: {
           name: 'Paiements',
           summary: 'Paiements et rapprochement des reversements de paiement à la livraison.',
-        },
-        discounts: {
-          name: 'Remises et coupons',
-          summary: 'Promotions, codes de réduction et leurs utilisations.',
         },
         marketing: {
           name: 'Marketing et suivi',

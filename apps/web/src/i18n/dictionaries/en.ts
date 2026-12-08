@@ -5,6 +5,7 @@ import { confirmationSettingsEn } from './confirmation-settings/en';
 import { ordersAdminEn } from './orders-admin/en';
 import { callQueueEn } from './call-queue/en';
 import { riskAdminEn } from './risk-admin/en';
+import { discountsEn } from './discounts/en';
 import { returnsAdminEn } from './returns-admin/en';
 import { dashboardEn } from './dashboard/en';
 import { reportsAdminEn } from './reports/en';
@@ -88,10 +89,6 @@ const plannedModules = {
   payments: {
     name: 'Payments',
     summary: 'Payments and cash-on-delivery payout reconciliation.',
-  },
-  discounts: {
-    name: 'Discounts and coupons',
-    summary: 'Promotions, coupon codes and their redemptions.',
   },
   marketing: {
     name: 'Marketing and tracking',
@@ -738,6 +735,7 @@ export const en = {
     orders: ordersAdminEn,
     callQueue: callQueueEn,
     risk: riskAdminEn,
+    discounts: discountsEn,
     returns: returnsAdminEn,
     dashboard: dashboardEn,
     reports: reportsAdminEn,
@@ -1037,6 +1035,7 @@ export const en = {
         categories: 'Categories',
         attributes: 'Attributes and specifications',
         content: 'Store content',
+        discounts: 'Discounts and offers',
       },
       open: 'Open',
       detailLead:

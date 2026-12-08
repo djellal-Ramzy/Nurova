@@ -5,6 +5,7 @@ import { confirmationSettingsAr } from './confirmation-settings/ar';
 import { ordersAdminAr } from './orders-admin/ar';
 import { callQueueAr } from './call-queue/ar';
 import { riskAdminAr } from './risk-admin/ar';
+import { discountsAr } from './discounts/ar';
 import { returnsAdminAr } from './returns-admin/ar';
 import { dashboardAr } from './dashboard/ar';
 import { reportsAdminAr } from './reports/ar';
@@ -620,6 +621,7 @@ export const ar = {
     orders: ordersAdminAr,
     callQueue: callQueueAr,
     risk: riskAdminAr,
+    discounts: discountsAr,
     returns: returnsAdminAr,
     dashboard: dashboardAr,
     reports: reportsAdminAr,
@@ -977,6 +979,7 @@ export const ar = {
         categories: 'الفئات',
         attributes: 'الخصائص والمواصفات',
         content: 'محتوى المتجر',
+        discounts: 'التخفيضات والعروض',
       },
       open: 'فتح',
       detailLead:
@@ -1002,10 +1005,6 @@ export const ar = {
         payments: {
           name: 'المدفوعات',
           summary: 'المدفوعات ومطابقة تحويلات الدفع عند الاستلام.',
-        },
-        discounts: {
-          name: 'التخفيضات والقسائم',
-          summary: 'العروض ورموز القسائم واستعمالاتها.',
         },
         marketing: {
           name: 'التسويق والتتبّع',

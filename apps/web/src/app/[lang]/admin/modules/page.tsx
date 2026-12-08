@@ -5,6 +5,7 @@ import {
   PackageIcon,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
+  TicketPercentIcon,
   UserRoundIcon,
   UsersIcon,
   type LucideIcon,
@@ -39,6 +40,7 @@ const LIVE_ICONS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], LucideIco
   categories: FolderTreeIcon,
   attributes: SlidersHorizontalIcon,
   content: FileTextIcon,
+  discounts: TicketPercentIcon,
 };
 
 const LIVE_PATHS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], string>> = {
@@ -49,6 +51,7 @@ const LIVE_PATHS: Readonly<Record<(typeof LIVE_ADMIN_MODULES)[number], string>> 
   categories: '/admin/categories',
   attributes: '/admin/attributes',
   content: '/admin/content',
+  discounts: '/admin/discounts',
 };
 
 export default async function ModulesPage(props: LocaleParams): Promise<ReactNode> {
