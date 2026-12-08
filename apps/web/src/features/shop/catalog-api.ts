@@ -1,4 +1,4 @@
-import type { PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
+import type { PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
 import type { ContentLocale } from '@nuvora/validation';
 import { cacheLife } from 'next/cache';
 import { API_PREFIX, siteConfig } from '@/config/site';
@@ -43,3 +43,7 @@ export const fetchCategories = async (locale: ContentLocale): Promise<PublicCate
 
 export const fetchCategory = (slug: string, locale: ContentLocale): Promise<PublicCategoryPage | null> =>
   readCatalog<PublicCategoryPage>(`/catalog/categories/${encodeURIComponent(slug)}`, { locale });
+
+/** A live campaign's page header; null when unknown, not started, ended or stopped. */
+export const fetchCampaign = (slug: string, locale: ContentLocale): Promise<PublicCampaign | null> =>
+  readCatalog<PublicCampaign>(`/catalog/campaigns/${encodeURIComponent(slug)}`, { locale });

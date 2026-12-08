@@ -13,7 +13,7 @@ import { shopSearch, type ShopParams } from '../shop-params';
 
 type ShopFiltersProps = { params: ShopParams; attributeFilters: readonly PublicFilter[] };
 
-const DEFAULTS: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, page: 1, filters: [] };
+const DEFAULTS: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: false, page: 1, filters: [] };
 
 /** Every change goes to the address bar: filtered pages can be shared and the server renders them. */
 export const ShopFilters = ({ params, attributeFilters }: ShopFiltersProps): ReactNode => {
@@ -59,6 +59,10 @@ export const ShopFilters = ({ params, attributeFilters }: ShopFiltersProps): Rea
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={params.inStock} onCheckedChange={(on) => go({ inStock: on === true })} />
         {copy.inStock}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox checked={params.onSale} onCheckedChange={(on) => go({ onSale: on === true })} />
+        {copy.onSale}
       </label>
       {attributeFilters.map((filter) => (
         <fieldset key={filter.code} className="flex flex-col gap-2">

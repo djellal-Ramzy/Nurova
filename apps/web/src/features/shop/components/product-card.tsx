@@ -4,22 +4,15 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { localizePath, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
-import { fill, formatNumber, formatPrice } from '@/i18n/format';
+import { fill, formatPrice } from '@/i18n/format';
 import { cn } from '@/lib/utils';
+import { saleOfCard } from '../sale';
 import { CloudImage } from './cloud-image';
 
 /** Grid columns, so the browser downloads images no wider than a card. */
 const DEFAULT_SIZES = '(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw';
-const PERCENT = 100;
 
 export const productPath = (locale: Locale, slug: string): string => localizePath(locale, `/p/${encodeURIComponent(slug)}`);
-
-/** Whole-percent saving of the lowest price against the compare-at price, or null when there is none. */
-export const discountPercent = (price: number, compareAt: number | null): number | null => {
-  if (compareAt === null || !(compareAt > price) || !(price > 0)) return null;
-  const percent = Math.round(((compareAt - price) / compareAt) * PERCENT);
-  return percent > 0 ? percent : null;
-};
 
 type ProductCardProps = {
   card: PublicProductCard;
@@ -39,7 +32,8 @@ export const ProductCard = ({ card, locale, t, priority = false, sizes = DEFAULT
   const price = (value: string): string => formatPrice(locale, Number(value));
   const ranged = card.priceMin !== card.priceMax;
   const contentDir = card.contentLocale === 'ar' ? 'rtl' : 'ltr';
-  const saving = discountPercent(Number(card.priceMin), card.compareAtPrice === null ? null : Number(card.compareAtPrice));
+  const saving = saleOfCard(card, locale, t.shop.discount);
+  const shownPrice = saving?.price ?? card.priceMin;
 
   return (
     <Link
@@ -67,7 +61,7 @@ export const ProductCard = ({ card, locale, t, priority = false, sizes = DEFAULT
         )}
         {saving === null ? null : (
           <span className="absolute start-2 top-2 rounded-sm bg-deal px-2 py-0.5 text-xs font-bold text-white tabular-nums">
-            {fill(t.shop.discount, { percent: formatNumber(locale, saving) })}
+            {saving.badge}
           </span>
         )}
       </div>
@@ -77,9 +71,9 @@ export const ProductCard = ({ card, locale, t, priority = false, sizes = DEFAULT
         </h3>
         <p className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
           <span className={cn('font-heading text-lg font-semibold', saving === null ? 'text-foreground' : 'text-deal')}>
-            {ranged ? fill(t.shop.from, { price: price(card.priceMin) }) : price(card.priceMin)}
+            {ranged ? fill(t.shop.from, { price: price(shownPrice) }) : price(shownPrice)}
           </span>
-          {card.compareAtPrice ? <s className="text-xs text-muted-foreground">{price(card.compareAtPrice)}</s> : null}
+          {saving ? <s className="text-xs text-muted-foreground">{price(saving.listPrice)}</s> : null}
         </p>
         <p className={cn('text-xs font-semibold', card.available ? 'text-success' : 'text-muted-foreground')}>
           {card.available ? t.product.inStock : t.shop.soldOut}

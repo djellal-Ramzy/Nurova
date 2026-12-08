@@ -9,6 +9,7 @@ export type ShopParams = {
   priceMin: string;
   priceMax: string;
   inStock: boolean;
+  onSale: boolean;
   page: number;
   /** "attribute:value" pairs. */
   filters: string[];
@@ -50,6 +51,7 @@ export const parseShopParams = (raw: RawSearchParams): ShopParams => {
     priceMin: PRICE.test(priceMin) ? priceMin : '',
     priceMax: PRICE.test(priceMax) ? priceMax : '',
     inStock: first(raw.inStock) === '1',
+    onSale: first(raw.onSale) === '1',
     page: PAGE.test(page) ? Number(page) : 1,
     filters: [...new Set(all(raw.filter).filter((filter) => FILTER.test(filter)))],
   };
@@ -63,6 +65,7 @@ export const shopSearch = (params: ShopParams): string => {
   if (params.priceMin) search.set('priceMin', params.priceMin);
   if (params.priceMax) search.set('priceMax', params.priceMax);
   if (params.inStock) search.set('inStock', '1');
+  if (params.onSale) search.set('onSale', '1');
   if (params.page > 1) search.set('page', String(params.page));
   params.filters.forEach((filter) => search.append('filter', filter));
   const text = search.toString();
@@ -70,13 +73,15 @@ export const shopSearch = (params: ShopParams): string => {
 };
 
 /** GET /api/catalog/products parameters. */
-export const toCatalogQuery = (params: ShopParams, locale: ContentLocale, category?: string) => ({
+export const toCatalogQuery = (params: ShopParams, locale: ContentLocale, category?: string, campaign?: string) => ({
   locale,
   ...(category ? { category } : {}),
+  ...(campaign ? { campaign } : {}),
   ...(params.q ? { q: params.q } : {}),
   ...(params.priceMin ? { priceMin: Number(params.priceMin) } : {}),
   ...(params.priceMax ? { priceMax: Number(params.priceMax) } : {}),
   ...(params.inStock ? { inStock: true } : {}),
+  ...(params.onSale ? { onSale: true } : {}),
   sort: params.sort,
   page: params.page,
   ...(params.filters.length > 0 ? { filter: params.filters } : {}),

@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { cloudinaryLoader } from './image-loader';
+import { shopEn } from '@/i18n/dictionaries/storefront/en';
+import { shopFr } from '@/i18n/dictionaries/storefront/fr';
+import { countdownText, saleOfCard } from './sale';
 import { parseShopParams, shopSearch, toCatalogQuery, type ShopParams } from './shop-params';
 
 const WIDTH = 640;
@@ -10,26 +13,26 @@ describe('shop filters and the URL', () => {
   test('reads filters from the address, ignoring what it does not know', () => {
     expect(
       parseShopParams({ q: ' robe ', sort: 'price_asc', priceMin: '1000', priceMax: 'abc', inStock: '1', page: '2', filter: ['material:cotton', 'bad filter'], utm: 'x' }),
-    ).toEqual({ q: 'robe', sort: 'price_asc', priceMin: '1000', priceMax: '', inStock: true, page: SECOND_PAGE, filters: ['material:cotton'] });
+    ).toEqual({ q: 'robe', sort: 'price_asc', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: SECOND_PAGE, filters: ['material:cotton'] });
     expect(parseShopParams({ sort: 'cheapest', page: '-3' })).toMatchObject({ sort: 'newest', page: 1 });
   });
 
   test('writes them back, leaving defaults out', () => {
-    const params: ShopParams = { q: 'robe', sort: 'newest', priceMin: '', priceMax: '5000', inStock: true, page: 1, filters: ['material:cotton', 'material:linen'] };
+    const params: ShopParams = { q: 'robe', sort: 'newest', priceMin: '', priceMax: '5000', inStock: true, onSale: false, page: 1, filters: ['material:cotton', 'material:linen'] };
     expect(shopSearch(params)).toBe('?q=robe&priceMax=5000&inStock=1&filter=material%3Acotton&filter=material%3Alinen');
     expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [], page: SECOND_PAGE })).toBe('?page=2');
     expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [] })).toBe('');
   });
 
   test('round-trips through the address', () => {
-    const params: ShopParams = { q: 'جاكيت', sort: 'price_desc', priceMin: '100', priceMax: '', inStock: false, page: SECOND_PAGE, filters: ['washable:true'] };
+    const params: ShopParams = { q: 'جاكيت', sort: 'price_desc', priceMin: '100', priceMax: '', inStock: false, onSale: false, page: SECOND_PAGE, filters: ['washable:true'] };
     const search = new URLSearchParams(shopSearch(params));
     const raw = Object.fromEntries([...new Set(search.keys())].map((key) => [key, search.getAll(key).length > 1 ? search.getAll(key) : (search.get(key) ?? '')]));
     expect(parseShopParams(raw)).toEqual(params);
   });
 
   test('becomes the catalogue API query', () => {
-    expect(toCatalogQuery({ q: '', sort: 'newest', priceMin: '1000', priceMax: '', inStock: true, page: 1, filters: ['material:cotton'] }, 'fr', 'robes')).toEqual({
+    expect(toCatalogQuery({ q: '', sort: 'newest', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: 1, filters: ['material:cotton'] }, 'fr', 'robes')).toEqual({
       locale: 'fr',
       category: 'robes',
       priceMin: MIN_PRICE,
@@ -50,5 +53,39 @@ describe('Cloudinary images', () => {
 
   test('leave other addresses alone', () => {
     expect(cloudinaryLoader({ src: 'https://example.test/a.jpg', width: WIDTH })).toBe('https://example.test/a.jpg');
+  });
+});
+
+describe('sales on the storefront', () => {
+  const ONE_MINUTE = 60_000;
+  const NOW = new Date('2026-12-08T10:00:00Z');
+  const later = (minutes: number): string => new Date(NOW.getTime() + minutes * ONE_MINUTE).toISOString();
+  const TWO_DAYS_FOURTEEN_HOURS = (2 * 24 + 14) * 60;
+  const FIVE_HOURS_TEN_MINUTES = 5 * 60 + 10;
+
+  test('onSale round-trips in the URL', () => {
+    const params: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: true, page: 1, filters: [] };
+    expect(shopSearch(params)).toBe('?onSale=1');
+    expect(parseShopParams({ onSale: '1' })).toEqual(params);
+    expect(parseShopParams({ onSale: 'yes' }).onSale).toBe(false);
+    expect(toCatalogQuery(params, 'ar', undefined, 'eid')).toMatchObject({ onSale: true, campaign: 'eid' });
+  });
+
+  test('percent badge text', () => {
+    const base = { priceMin: '2000.00', compareAtPrice: null };
+    const sale = { price: '1600.00', listPrice: '2000.00', percent: 20, endsAt: null, showCountdown: false, campaignSlug: 'eid' };
+    expect(saleOfCard({ ...base, sale }, 'en', shopEn.discount)).toEqual({ price: '1600.00', listPrice: '2000.00', badge: '−20%' });
+    expect(saleOfCard({ ...base, sale }, 'fr', shopFr.discount)).toMatchObject({ badge: '−20 %' });
+    expect(saleOfCard({ priceMin: '900.00', compareAtPrice: '1200.00', sale: null }, 'en', shopEn.discount)).toEqual({ price: '900.00', listPrice: '1200.00', badge: '−25%' });
+    expect(saleOfCard({ ...base, sale: null }, 'en', shopEn.discount)).toBeNull();
+  });
+
+  test('countdown formats days/hours/minutes per locale and stops at zero', () => {
+    expect(countdownText(shopEn, 'en', later(TWO_DAYS_FOURTEEN_HOURS), NOW)).toBe('Ends in 2 d 14 h');
+    expect(countdownText(shopFr, 'fr', later(TWO_DAYS_FOURTEEN_HOURS), NOW)).toBe('Se termine dans 2 j 14 h');
+    expect(countdownText(shopEn, 'en', later(FIVE_HOURS_TEN_MINUTES), NOW)).toBe('Ends in 5 h 10 min');
+    expect(countdownText(shopEn, 'en', later(1), NOW)).toBe('Ends in 1 min');
+    expect(countdownText(shopEn, 'en', later(0), NOW)).toBe('Offer ended');
+    expect(countdownText(shopEn, 'en', later(-ONE_MINUTE), NOW)).toBe('Offer ended');
   });
 });
