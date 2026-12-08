@@ -41,13 +41,22 @@ the schema listed in §2 and leaves the rest unused, unchanged.
    once per order, given back when the order is cancelled, kept correct when
    staff edit the order.
 9. Every staff change audited.
+10. **Seasonal campaigns** (added 2026-12-08 at the owner's request, §6.8):
+    a dated, automatic price cut on the whole store, chosen categories or
+    chosen products, with its own page, a banner, a countdown, a "−20%"
+    badge on product cards and an "offers" filter in the shop.
 
 ## 3. Non-goals (later)
 
 - `buy_x_get_y` (quantity tiers already cover "cheaper from 3").
-- Discounts limited to products or collections (`appliesTo = products |
-  collections`, `DiscountProduct`, `DiscountCollection`); collections have no
-  back office yet. Product sales use `compareAtPrice`.
+- Basket discounts and codes limited to products or categories (only
+  campaigns target products and categories, §6.8); discounts on collections
+  (`DiscountCollection`): collections have no back office yet.
+- The homepage section that advertises a campaign: it comes with the next
+  project (homepage merchandising sections); the campaign page link can be
+  used in a banner section meanwhile.
+- Filtering and sorting the shop by the campaign price (they use the price
+  without campaign in this module; revisited in the shop-page project).
 - Wilaya, payment-method and delivery-mode conditions.
 - Batches of single-use codes, personal codes tied to a phone
   (`assignedPhoneE164`), abandoned-cart codes.
@@ -191,6 +200,64 @@ and limits (the customer had the right at order time):
 
 No new discount is added by an edit in this module.
 
+### 6.8 Seasonal campaigns
+
+A campaign is a `Discount` with `method = 'automatic'` and a line-level
+`appliesTo`: `store`, `categories` or `products`. Basket discounts keep
+`appliesTo = 'order'`. Campaign value types: `percentage` (per unit, cap per
+unit optional) or `fixed_amount` (per unit, never above the unit price).
+
+**Setup (new columns / table):** `slug` (unique, for `/offers/<slug>`),
+`titleEn`, a banner image (Cloudinary, same signed-upload flow as content
+images; `bannerPublicId`, `bannerUrl`), `showCountdown`, and a new
+`DiscountCategory` table (`discountId`, `categoryId`) — a category includes
+its sub-categories. Products use the existing `DiscountProduct`
+(`role = target`). Dates are required for a campaign (`startsAt`, `endsAt`).
+
+**Pricing** (in `priceItems`, so cart, checkout and orders agree):
+
+- A unit's price before campaign is today's price (the lower of the variant
+  price and the best quantity tier).
+- Each live campaign that targets the product gives a campaign price
+  (rounded to the dinar, half up, never below 0). The line takes the lowest
+  of: price before campaign and every campaign price. Two campaigns never
+  stack; a campaign and a tier never stack (the lower price wins).
+- The priced line gains `campaign: { discountId, label, endsAt,
+  showCountdown } | null` and keeps `basePrice` for the struck-through
+  price.
+- A campaign lowers the unit price exactly like a tier does: the order's
+  `subtotal` is already after campaigns, and `discountTotal` holds basket
+  discounts only (§6.1). Basket rules (`minSubtotal`, percentages) read this
+  subtotal.
+- On the order: `OrderItem.unitPrice` is the campaign price,
+  `OrderItem.listPrice` the variant price, `OrderItem.discountAmount` the
+  campaign saving on the line, and one `OrderDiscount` row per line
+  (`target = line`, `orderItemId`, with the rule snapshot) records which
+  campaign it was, for reporting. These line rows are **not** added to
+  `discountTotal`.
+- Campaigns have no usage limits and no redemptions.
+- Staff order edits: kept lines keep their unit price (as today); with
+  `reprice`, or for added lines, the campaigns live at the time of the edit
+  apply.
+
+**Storefront:**
+
+- Product cards and the product page gain `sale: { price, listPrice,
+  percent, endsAt, showCountdown, campaignSlug } | null` for the cheapest
+  variant; the card shows a "−20%" badge and the struck price, the product
+  page the countdown when asked ("ends in 2 days 14 h").
+- The struck price is the higher of the variant price and `compareAtPrice`.
+- `/offers/<slug>`: the campaign banner and title, its countdown, then the
+  shop listing limited to its products (same filters, sort and paging). An
+  ended or stopped campaign page shows "this offer has ended" with a link to
+  the shop, answered with HTTP 404 so search engines drop it.
+- Shop listing: new filter `onSale` (products in a live campaign or with a
+  `compareAtPrice` above their price).
+- The catalogue is cached for minutes: a campaign can appear or disappear on
+  listings up to the cache life late; the cart and checkout always price
+  live, so the customer pays the live price and the existing "prices
+  changed" answer covers the gap.
+
 ## 7. Back office
 
 Route `/admin/discounts` (live module, out of `PLANNED_ADMIN_MODULES`),
@@ -211,6 +278,13 @@ Route `/admin/discounts` (live module, out of `PLANNED_ADMIN_MODULES`),
   (`deletedAt`), allowed always; orders keep their snapshot.
 - Editing the value of a discount already used is allowed; it affects new
   orders only.
+- **Campaigns** have their own tab in `/admin/discounts`: name; title in
+  three languages; slug; banner image; target (whole store, categories from
+  the category tree, products picked by search); percentage or fixed amount
+  per item; start and end (required); countdown on/off; active switch. The
+  list shows status (scheduled, live, ended, stopped), period, number of
+  products covered, units sold and sales during the campaign, and links to
+  the campaign page.
 
 ## 8. API (staff)
 
@@ -218,6 +292,14 @@ Route `/admin/discounts` (live module, out of `PLANNED_ADMIN_MODULES`),
 - `POST /discounts`, `PATCH /discounts/:id`, `DELETE /discounts/:id`
 - `POST /discounts/:id/codes`, `PATCH /discounts/:id/codes/:codeId`
 - `GET /discounts/:id/orders` (orders that used it, paged)
+- `POST /discounts/media/signatures`, `PUT /discounts/:id/banner`,
+  `DELETE /discounts/:id/banner` (campaign banner)
+
+Public:
+
+- `GET /catalog/campaigns/:slug?locale=` (title, banner, dates,
+  countdown; 404 when unknown, not started, ended or stopped)
+- `GET /catalog/products` gains `campaign=<slug>` and `onSale=true`
 
 Validation shared through `@nuvora/validation` (zod), contracts in
 `@nuvora/contracts`. Codes: 3–32 characters, `A–Z 0–9 - _`, unique across
@@ -226,10 +308,13 @@ the store.
 ## 9. Constraints
 
 - Money with `Prisma.Decimal`, two decimals, as in `pricing.ts`.
-- Pricing stays the one place prices are computed (cart view shows no
-  discount in this module; checkout and orders do).
-- One migration: `discounts.title_en`; `order_discounts.value`,
-  `max_discount_amount`, `min_subtotal` (all nullable).
+- Pricing stays the one place prices are computed. The cart view shows
+  campaign prices; basket discounts and codes appear from checkout on.
+- One migration: `discounts.title_en`, `slug` (unique, nullable),
+  `banner_public_id`, `banner_url`, `show_countdown`; new table
+  `discount_categories`; `order_discounts.value`, `max_discount_amount`,
+  `min_subtotal` (all nullable). `applies_to` gains the values `store` and
+  `categories` (it is a string column).
 - Locales: the schema has `titleAr` and `titleFr` only. An English title is
   added (`titleEn`, migration) so the three storefront languages are covered;
   English falls back to French, then Arabic.
