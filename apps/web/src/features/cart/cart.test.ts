@@ -22,6 +22,7 @@ const line = (issue: CartLine['issue']): CartLine => ({
   quantity: 1,
   lineTotal: '2500.00',
   issue,
+  campaign: null,
 });
 
 describe('cart client', () => {

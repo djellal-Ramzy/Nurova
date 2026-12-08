@@ -164,7 +164,7 @@ export class OrderEditService {
       ...(order.shippingAccountId ? { connectionId: order.shippingAccountId } : {}),
       ...(order.stopDeskId ? { stopDeskId: order.stopDeskId } : {}),
     };
-    const quote = await this.pricing.quote(lines, choice, { wilayaId: destinationInput.wilayaId, communeId: destinationInput.communeId });
+    const quote = await this.pricing.quote(lines, choice, { wilayaId: destinationInput.wilayaId, communeId: destinationInput.communeId }, { basketDiscounts: false });
     const kept = new Map(order.items.flatMap((item) => (item.variantId ? [[item.variantId, money(item.unitPrice)] as const] : [])));
     const unitPrices = new Map(quote.lines.map((line) => [line.variantId, request.reprice ? line.unitPrice : (kept.get(line.variantId) ?? line.unitPrice)]));
     const shippingChanged = Boolean(request.destination || request.shipping);

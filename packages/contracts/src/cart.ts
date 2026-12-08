@@ -1,5 +1,6 @@
 import type { ContentLocaleKey } from './catalog-admin.js';
 import type { PublicMedia } from './catalog-public.js';
+import type { LineCampaign } from './discounts.js';
 
 /** Most units of one variant in a cart. */
 export const MAX_CART_LINE_QUANTITY = 20;
@@ -24,6 +25,8 @@ export type CartLine = {
   quantity: number;
   lineTotal: string;
   issue: CartLineIssue | null;
+  /** The seasonal campaign behind unitPrice, if any. */
+  campaign: LineCampaign | null;
 };
 
 export type CartView = {

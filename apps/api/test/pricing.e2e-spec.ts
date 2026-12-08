@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { CartViewService } from '../src/modules/cart/cart-view.service.js';
+import { DiscountLookupService } from '../src/modules/discounts/discount-lookup.service.js';
 import { PricingService } from '../src/modules/pricing/pricing.service.js';
 import { createTestApp, resetDatabase, type TestContext } from './support/harness.js';
 
@@ -106,6 +107,142 @@ describe('Pricing (e2e)', () => {
     const quote = await pricing.quote([{ variantId: unweighed.variantId, quantity: DUO }], { deliveryMode: 'home' }, DESTINATION);
     expect(quote.lines[0]).toMatchObject({ unitWeightGrams: DEFAULT_WEIGHT, weightIsDefault: true });
     expect(quote.shipping).toMatchObject({ weightGrams: DEFAULT_WEIGHT * DUO, weightSource: 'default' });
+  });
+
+  describe('discounts', () => {
+    const DAY_MS = 86_400_000;
+    const GUESS_LIMIT = 10;
+    const USED_ONCE = 1;
+    const HOME = { deliveryMode: 'home' } as const;
+    const past = (): Date => new Date(Date.now() - DAY_MS);
+    const future = (): Date => new Date(Date.now() + DAY_MS);
+
+    type DiscountSeed = Partial<{
+      method: string;
+      valueType: string;
+      value: string | null;
+      minSubtotal: string;
+      appliesTo: string;
+      startsAt: Date;
+      endsAt: Date;
+      usageLimit: number;
+      usageCount: number;
+      customerScope: string;
+      code: string;
+      couponExpiresAt: Date;
+      slug: string;
+    }>;
+
+    const discount = async (name: string, seed: DiscountSeed = {}) =>
+      ctx.prisma.discount.create({
+        data: {
+          name,
+          titleAr: name,
+          method: seed.method ?? (seed.code ? 'code' : 'automatic'),
+          valueType: seed.valueType ?? 'percentage',
+          value: seed.value === undefined ? '10.00' : seed.value,
+          minSubtotal: seed.minSubtotal,
+          appliesTo: seed.appliesTo ?? 'order',
+          startsAt: seed.startsAt,
+          endsAt: seed.endsAt,
+          usageLimit: seed.usageLimit,
+          usageCount: seed.usageCount,
+          customerScope: seed.customerScope,
+          slug: seed.slug,
+          coupons: seed.code ? { create: { code: seed.code, expiresAt: seed.couponExpiresAt } } : undefined,
+        },
+      });
+
+    const basket = async () => [{ variantId: (await product(`disc-${Math.random()}`, { price: '5000.00', weightGrams: SHIRT_WEIGHT })).variantId, quantity: 1 }];
+
+    it('automatic 10% applies', async () => {
+      await discount('Automatic ten');
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION);
+      expect(quote).toMatchObject({ subtotal: '5000.00', discountTotal: '500.00', shippingFee: '600.00', total: '5100.00', coupon: null });
+      expect(quote.discount).toMatchObject({ amount: '500.00', code: null, label: 'Automatic ten', target: 'order', conditional: false });
+    });
+
+    it('code beats smaller automatic', async () => {
+      await discount('Automatic five', { value: '5.00' });
+      await discount('Code fifteen', { value: '15.00', code: 'AMINA15' });
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION, { couponCode: ' amina15 ' });
+      expect(quote.discount).toMatchObject({ amount: '750.00', code: 'AMINA15' });
+      expect(quote.coupon).toEqual({ code: 'AMINA15', status: 'applied', missingAmount: null });
+      expect(quote.total).toBe('4850.00');
+    });
+
+    it('smaller code → better_offer_applied', async () => {
+      await discount('Automatic twenty', { value: '20.00' });
+      await discount('Code five', { value: '5.00', code: 'SMALL5' });
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION, { couponCode: 'SMALL5' });
+      expect(quote.discount).toMatchObject({ amount: '1000.00', code: null });
+      expect(quote.coupon?.status).toBe('better_offer_applied');
+    });
+
+    it('unknown, expired, not started and used up codes', async () => {
+      await discount('Ended', { code: 'ENDED', endsAt: past() });
+      await discount('Coupon expired', { code: 'OLDCODE', couponExpiresAt: past() });
+      await discount('Later', { code: 'LATER', startsAt: future() });
+      await discount('Used', { code: 'USED', usageLimit: USED_ONCE, usageCount: USED_ONCE });
+      const lines = await basket();
+      const statusOf = async (code: string) => (await pricing.quote(lines, HOME, DESTINATION, { couponCode: code })).coupon?.status;
+      expect(await statusOf('NOPE')).toBe('unknown');
+      expect(await statusOf('ENDED')).toBe('expired');
+      expect(await statusOf('OLDCODE')).toBe('expired');
+      expect(await statusOf('LATER')).toBe('not_started');
+      expect(await statusOf('USED')).toBe('used_up');
+      expect((await pricing.quote(lines, HOME, DESTINATION, { couponCode: 'USED' })).discountTotal).toBe('0.00');
+    });
+
+    it('min_subtotal with missingAmount', async () => {
+      await discount('Big baskets', { code: 'BIG', minSubtotal: '8000.00' });
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION, { couponCode: 'BIG' });
+      expect(quote.coupon).toEqual({ code: 'BIG', status: 'min_subtotal', missingAmount: '3000.00' });
+      expect(quote.discount).toBeNull();
+    });
+
+    it('free_shipping equals fee', async () => {
+      await discount('Free delivery', { valueType: 'free_shipping', value: null, code: 'SHIPFREE' });
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION, { couponCode: 'SHIPFREE' });
+      expect(quote).toMatchObject({ shippingFee: '600.00', discountTotal: '600.00', total: '5000.00' });
+      expect(quote.discount).toMatchObject({ amount: '600.00', target: 'shipping' });
+    });
+
+    it('a phone rule shows as conditional until the phone is known', async () => {
+      await discount('First order', { customerScope: 'first_order' });
+      const quote = await pricing.quote(await basket(), HOME, DESTINATION);
+      expect(quote.discount).toMatchObject({ amount: '500.00', conditional: true });
+    });
+
+    it('guessing: after 10 unknown codes from one IP, codes are ignored', async () => {
+      await discount('Real', { code: 'REALCODE' });
+      const lines = await basket();
+      const ipHash = `guess-${Math.random()}`;
+      const misses = Array.from({ length: GUESS_LIMIT }, (_, index) => `WRONG${index}`);
+      await misses.reduce(async (previous, code) => {
+        await previous;
+        await pricing.quote(lines, HOME, DESTINATION, { couponCode: code, ipHash });
+      }, Promise.resolve());
+      const blocked = await pricing.quote(lines, HOME, DESTINATION, { couponCode: 'REALCODE', ipHash });
+      expect(blocked.coupon?.status).toBe('unknown');
+      expect(blocked.discount).toBeNull();
+      const otherIp = await pricing.quote(lines, HOME, DESTINATION, { couponCode: 'REALCODE', ipHash: `other-${Math.random()}` });
+      expect(otherIp.coupon?.status).toBe('applied');
+    });
+
+    it('cart and quote price a live campaign alike', async () => {
+      const lookup = ctx.app.get(DiscountLookupService);
+      await discount('Eid sale', { appliesTo: 'store', valueType: 'percentage', value: '20.00', startsAt: past(), endsAt: future(), slug: 'eid-sale' });
+      lookup.forget();
+      const shirt = await product('campaign-shirt', { price: '2500.00', weightGrams: SHIRT_WEIGHT });
+      const view = await carts.view(await cartWith([{ ...shirt, quantity: DUO }]), 'ar');
+      expect(view.lines[0]).toMatchObject({ unitPrice: '2000.00', lineTotal: '4000.00', campaign: { label: 'Eid sale', slug: 'eid-sale' } });
+      const quote = await pricing.quote([{ variantId: shirt.variantId, quantity: DUO }], HOME, DESTINATION);
+      expect(quote).toMatchObject({ subtotal: view.subtotal, discountTotal: '0.00' });
+      expect(quote.lines[0].campaign).toMatchObject({ slug: 'eid-sale', saving: '1000.00' });
+      await ctx.prisma.discount.deleteMany();
+      lookup.forget();
+    });
   });
 
   it('refuses unknown variants and empty orders; never trusts a price from outside', async () => {
