@@ -33,7 +33,7 @@ export const shopFr = {
   discount: '−{percent} %',
   endsIn: 'Se termine dans {time}',
   offerEnded: 'Offre terminée',
-  days: '{count} j',
+  days: { zero: '{count} j', one: '{count} j', two: '{count} j', few: '{count} j', many: '{count} j', other: '{count} j' },
   hours: '{count} h',
   minutes: '{count} min',
   offerProducts: 'Produits de cette offre',

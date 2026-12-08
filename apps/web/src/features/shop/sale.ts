@@ -1,5 +1,5 @@
 import type { PublicProductCard } from '@nuvora/contracts';
-import type { Locale } from '@/i18n/config';
+import { LOCALE_DEFINITIONS, type Locale } from '@/i18n/config';
 import type { ShopCopy } from '@/i18n/dictionaries/storefront/en';
 import { fill, formatNumber } from '@/i18n/format';
 
@@ -46,7 +46,7 @@ export const countdownText = (copy: CountdownCopy, locale: Locale, endsAt: strin
   const unit = (template: string, count: number): string => fill(template, { count: formatNumber(locale, count) });
   const parts =
     days > 0
-      ? [unit(copy.days, days), hours > 0 ? unit(copy.hours, hours) : null]
+      ? [unit(copy.days[new Intl.PluralRules(LOCALE_DEFINITIONS[locale].intl).select(days)], days), hours > 0 ? unit(copy.hours, hours) : null]
       : [hours > 0 ? unit(copy.hours, hours) : null, minutes > 0 ? unit(copy.minutes, minutes) : null];
   return fill(copy.endsIn, { time: parts.filter((part) => part !== null).join(' ') });
 };

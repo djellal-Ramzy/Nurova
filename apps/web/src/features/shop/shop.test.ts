@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { cloudinaryLoader } from './image-loader';
 import { shopEn } from '@/i18n/dictionaries/storefront/en';
+import { shopAr } from '@/i18n/dictionaries/storefront/ar';
 import { shopFr } from '@/i18n/dictionaries/storefront/fr';
 import { countdownText, saleOfCard } from './sale';
 import { parseShopParams, shopSearch, toCatalogQuery, type ShopParams } from './shop-params';
@@ -62,6 +63,9 @@ describe('sales on the storefront', () => {
   const later = (minutes: number): string => new Date(NOW.getTime() + minutes * ONE_MINUTE).toISOString();
   const TWO_DAYS_FOURTEEN_HOURS = (2 * 24 + 14) * 60;
   const FIVE_HOURS_TEN_MINUTES = 5 * 60 + 10;
+  const ONE_DAY = 24 * 60;
+  const THREE_DAYS_ONE_HOUR = (3 * 24 + 1) * 60;
+  const ELEVEN_DAYS = 11 * 24 * 60;
 
   test('onSale round-trips in the URL', () => {
     const params: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: true, page: 1, filters: [] };
@@ -85,6 +89,10 @@ describe('sales on the storefront', () => {
     expect(countdownText(shopFr, 'fr', later(TWO_DAYS_FOURTEEN_HOURS), NOW)).toBe('Se termine dans 2 j 14 h');
     expect(countdownText(shopEn, 'en', later(FIVE_HOURS_TEN_MINUTES), NOW)).toBe('Ends in 5 h 10 min');
     expect(countdownText(shopEn, 'en', later(1), NOW)).toBe('Ends in 1 min');
+    expect(countdownText(shopAr, 'ar', later(THREE_DAYS_ONE_HOUR), NOW)).toBe('ينتهي خلال 3 أيام 1 سا');
+    expect(countdownText(shopAr, 'ar', later(TWO_DAYS_FOURTEEN_HOURS), NOW)).toBe('ينتهي خلال يومين 14 سا');
+    expect(countdownText(shopAr, 'ar', later(ELEVEN_DAYS), NOW)).toBe('ينتهي خلال 11 يومًا');
+    expect(countdownText(shopAr, 'ar', later(ONE_DAY), NOW)).toBe('ينتهي خلال يوم واحد');
     expect(countdownText(shopEn, 'en', later(0), NOW)).toBe('Offer ended');
     expect(countdownText(shopEn, 'en', later(-ONE_MINUTE), NOW)).toBe('Offer ended');
   });

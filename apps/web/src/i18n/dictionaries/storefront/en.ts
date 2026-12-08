@@ -31,7 +31,8 @@ export const shopEn = {
   discount: '−{percent}%',
   endsIn: 'Ends in {time}',
   offerEnded: 'Offer ended',
-  days: '{count} d',
+  /** Plural forms (Intl.PluralRules categories); English and French use one form. */
+  days: { zero: '{count} d', one: '{count} d', two: '{count} d', few: '{count} d', many: '{count} d', other: '{count} d' },
   hours: '{count} h',
   minutes: '{count} min',
   offerProducts: 'Products in this offer',

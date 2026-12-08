@@ -33,7 +33,7 @@ export const shopAr = {
   discount: '−{percent}٪',
   endsIn: 'ينتهي خلال {time}',
   offerEnded: 'انتهى العرض',
-  days: '{count} يوم',
+  days: { zero: '{count} يوم', one: 'يوم واحد', two: 'يومين', few: '{count} أيام', many: '{count} يومًا', other: '{count} يوم' },
   hours: '{count} سا',
   minutes: '{count} د',
   offerProducts: 'منتجات هذا العرض',
