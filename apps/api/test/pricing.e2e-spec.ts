@@ -236,7 +236,8 @@ describe('Pricing (e2e)', () => {
       lookup.forget();
       const shirt = await product('campaign-shirt', { price: '2500.00', weightGrams: SHIRT_WEIGHT });
       const view = await carts.view(await cartWith([{ ...shirt, quantity: DUO }]), 'ar');
-      expect(view.lines[0]).toMatchObject({ unitPrice: '2000.00', lineTotal: '4000.00', campaign: { label: 'Eid sale', slug: 'eid-sale' } });
+      // The struck price of a campaign line is the variant price (or its compare-at price when higher).
+      expect(view.lines[0]).toMatchObject({ unitPrice: '2000.00', compareAtPrice: '2500.00', lineTotal: '4000.00', campaign: { label: 'Eid sale', slug: 'eid-sale' } });
       const quote = await pricing.quote([{ variantId: shirt.variantId, quantity: DUO }], HOME, DESTINATION);
       expect(quote).toMatchObject({ subtotal: view.subtotal, discountTotal: '0.00' });
       expect(quote.lines[0].campaign).toMatchObject({ slug: 'eid-sale', saving: '1000.00' });

@@ -41,7 +41,7 @@ export const StatusTimeline = ({ entries }: { entries: readonly OrderTimelineEnt
 };
 
 type Line = { title: string; variantTitle: string | null; quantity: number; lineTotal: string };
-type Totals = { subtotal?: string; discountTotal?: string; shippingFee: string; total: string; codAmount: string };
+type Totals = { subtotal?: string; discountTotal?: string; discounts?: readonly { label: string; amount: string }[]; shippingFee: string; total: string; codAmount: string };
 
 /** Items and the server's totals. Product titles keep their own language. */
 export const ItemsAndTotals = ({ items, totals }: { items: readonly Line[]; totals: Totals }): ReactNode => {
@@ -70,7 +70,16 @@ export const ItemsAndTotals = ({ items, totals }: { items: readonly Line[]; tota
             <dd className="tabular-nums">{formatPrice(locale, Number(totals.subtotal))}</dd>
           </div>
         ) : null}
-        {discount > 0 ? (
+        {/* Each discount by its name when the order lists them; otherwise the one total. */}
+        {totals.discounts && totals.discounts.length > 0
+          ? totals.discounts.map((line) => (
+              <div key={line.label} className="flex justify-between gap-2 text-success">
+                <dt dir="auto">{line.label}</dt>
+                <dd className="tabular-nums">−{formatPrice(locale, Number(line.amount))}</dd>
+              </div>
+            ))
+          : null}
+        {discount > 0 && !(totals.discounts && totals.discounts.length > 0) ? (
           <div className="flex justify-between gap-2 text-success">
             <dt>{copy.discount}</dt>
             <dd className="tabular-nums">−{formatPrice(locale, discount)}</dd>

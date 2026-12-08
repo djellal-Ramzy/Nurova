@@ -35,7 +35,7 @@ export const orderPageAr = {
   items: 'المنتجات',
   quantity: '× {count}',
   subtotal: 'المجموع الفرعي',
-  discount: 'خصم الكمية',
+  discount: 'التخفيض',
   shipping: 'التوصيل',
   total: 'المجموع',
   cod: 'المبلغ المستحق نقدًا عند الاستلام: {amount}',

@@ -35,7 +35,7 @@ export const orderPageFr = {
   items: 'Articles',
   quantity: '× {count}',
   subtotal: 'Sous-total',
-  discount: 'Remise sur quantité',
+  discount: 'Remise',
   shipping: 'Livraison',
   total: 'Total',
   cod: 'À payer en espèces à la livraison : {amount}',

@@ -22,6 +22,8 @@ export type CheckoutQuoteRequest = {
   locale: ContentLocaleKey;
   destination: { wilayaId: number; communeId: number };
   shipping: CheckoutShippingChoice;
+  /** The discount code the customer typed; the answer says what became of it in `coupon`. */
+  couponCode?: string;
 };
 
 /** What the customer may see of the delivery: no carrier cost, no internal ids beyond the connection and desk chosen. */
@@ -69,7 +71,9 @@ export type PlaceOrderRequest = {
   destination: { wilayaId: number; communeId: number; addressLine?: string };
   shipping: CheckoutShippingChoice;
   note?: string;
-  /** The total shown to the customer; a different server total answers 409 price_changed. */
+  /** The discount code of the quote the customer saw. */
+  couponCode?: string;
+  /** The total shown to the customer; a different server total answers 409 price_changed (with `reason` when a discount was lost). */
   expectedTotal: string;
   quoteToken: string;
   /** Where the visitor came from (task G1). Untrusted: the API keeps known keys only, capped. */

@@ -12,6 +12,13 @@ import { pick, pickRow } from '../catalog-public/localize.js';
 const PRICE_DECIMALS = 2;
 const ZERO = new Prisma.Decimal(0);
 
+/** What a campaign line strikes through: the variant price, or its compare-at price when higher (spec §5). */
+const struckPrice = (line: CartLine): string | null => {
+  if (line.unitPrice === null) return line.compareAtPrice;
+  if (line.compareAtPrice === null) return line.unitPrice;
+  return Prisma.Decimal.max(line.unitPrice, line.compareAtPrice).toFixed(PRICE_DECIMALS);
+};
+
 const LINE_INCLUDE = {
   variant: {
     include: {
@@ -75,7 +82,7 @@ export class CartViewService {
       const price = prices.get(line.id);
       if (!price) return line;
       const campaign = price.campaign ? { label: price.campaign.label, endsAt: price.campaign.endsAt, showCountdown: price.campaign.showCountdown, slug: price.campaign.slug } : null;
-      return { ...line, unitPrice: price.unitPrice, lineTotal: price.lineTotal, campaign };
+      return { ...line, unitPrice: price.unitPrice, lineTotal: price.lineTotal, campaign, compareAtPrice: campaign ? struckPrice(line) : line.compareAtPrice };
     });
     return {
       lines,

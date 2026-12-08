@@ -1,4 +1,4 @@
-import type { DeliveryOption, DeliveryOptionsResponse, PlaceOrderRequest } from '@nuvora/contracts';
+import { COUPON_STATUSES, PLACE_DISCOUNT_REASONS, type CheckoutQuote, type DeliveryOption, type DeliveryOptionsResponse, type PlaceOrderRequest } from '@nuvora/contracts';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { directionOf, LOCALES } from '@/i18n/config';
 import { getDictionary } from '@/i18n/dictionaries';
@@ -6,6 +6,9 @@ import { ApiError, parseApiError } from '@/services/api/api-error';
 import { placeOrder } from './checkout-client';
 import {
   checkoutFailureOf,
+  couponMessage,
+  discountLostMessage,
+  orderBodyOf,
   createCheckoutSchema,
   EMPTY_CHECKOUT,
   modesOf,
@@ -116,7 +119,7 @@ describe('checkout errors', () => {
   test('price_changed flow: the new total is read and a fresh quote is needed', () => {
     const error = parseApiError(CONFLICT, { message: 'Prices changed', code: 'price_changed', quote: { total: '3700.00', lines: [] } });
     expect(error).toBeInstanceOf(ApiError);
-    expect(checkoutFailureOf(error)).toEqual({ kind: 'price_changed', total: '3700.00' });
+    expect(checkoutFailureOf(error)).toEqual({ kind: 'price_changed', total: '3700.00', reason: null });
   });
 
   test('out_of_stock names the line', () => {
@@ -190,5 +193,37 @@ describe('RTL', () => {
     // Every Arabic text is written in Arabic script (placeholders and "× {count}" aside).
     const untranslated = arabic.filter((text) => !ARABIC_LETTER.test(text) && !PLACEHOLDER_ONLY.test(text));
     expect(untranslated).toEqual([]);
+  });
+});
+
+describe('discount codes', () => {
+  const copy = getDictionary('en').checkout;
+  const quote = { total: '4500.00', quoteToken: 'token' } as CheckoutQuote;
+
+  test('message per coupon status', () => {
+    const messages = COUPON_STATUSES.map((status) => couponMessage(copy, 'en', { code: 'AMINA10', status, missingAmount: status === 'min_subtotal' ? '800.00' : null }));
+    expect(new Set(messages.map((message) => message.text)).size).toBe(COUPON_STATUSES.length);
+    expect(messages.map((message) => message.tone)).toEqual(['success', 'info', 'error', 'error', 'error', 'error', 'info']);
+    expect(messages[0].text).toContain('AMINA10');
+    expect(messages.at(-1)?.text).toMatch(/800/);
+  });
+
+  test('409 reason maps to message and re-quote', () => {
+    const error = parseApiError(CONFLICT, { code: 'price_changed', reason: 'first_order_only', quote: { total: '5000.00' } });
+    const failure = checkoutFailureOf(error);
+    expect(failure).toEqual({ kind: 'price_changed', total: '5000.00', reason: 'first_order_only' });
+    const texts = PLACE_DISCOUNT_REASONS.map((reason) => discountLostMessage(copy, reason));
+    expect(texts.every((text) => text !== copy.errors.priceChanged)).toBe(true);
+    expect(discountLostMessage(copy, null)).toBe(copy.errors.priceChanged);
+    expect(checkoutFailureOf(parseApiError(CONFLICT, { code: 'price_changed', reason: 'made_up' }))).toMatchObject({ reason: null });
+  });
+
+  test('expectedTotal sent when a code is present', () => {
+    const base = { source: { type: 'cart' as const }, locale: 'ar' as const, customer: { fullName: 'Amina Benali', phone: '0555123456' }, destination: { wilayaId: WILAYA_ID, communeId: COMMUNE_ID }, shipping: { deliveryMode: 'home' as const }, quote };
+    const withCode = orderBodyOf({ ...base, couponCode: 'AMINA10' });
+    expect(withCode).toMatchObject({ couponCode: 'AMINA10', expectedTotal: '4500.00', quoteToken: 'token' });
+    const without = orderBodyOf({ ...base, couponCode: '' });
+    expect(without).not.toHaveProperty('couponCode');
+    expect(without.expectedTotal).toBe('4500.00');
   });
 });

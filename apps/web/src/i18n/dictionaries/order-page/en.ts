@@ -35,7 +35,7 @@ export const orderPageEn = {
   items: 'Items',
   quantity: '× {count}',
   subtotal: 'Subtotal',
-  discount: 'Quantity discount',
+  discount: 'Discount',
   shipping: 'Delivery',
   total: 'Total',
   cod: 'Cash to pay on delivery: {amount}',
