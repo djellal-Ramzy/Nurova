@@ -67,6 +67,17 @@ describe('parseSectionConfig', () => {
     expect(parseSectionConfig('collections', { title: { ar: 'ك' }, items: repeat(collectionItem, COLLECTIONS_MAX) }).ok).toBe(true);
   });
 
+  it('lets a category tile omit its name and link, but not a plain link tile', () => {
+    const category = '01a250ef-97d9-793c-9442-56b81e7e778a';
+    const parse = (item: object) => parseSectionConfig('collections', { title: { ar: 'ك' }, items: [item] });
+    expect(parse({ category }).ok).toBe(true);
+    expect(parse({ category: 'not-an-id' }).ok).toBe(false);
+    const missing = parse({ label: { ar: 'ك' } });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.issues.map((issue) => issue.path)).toEqual(['items.0.href']);
+    expect(parse({}).ok).toBe(false);
+  });
+
   it('defaults new_arrivals count to 8', () => {
     const result = parseSectionConfig('new_arrivals', { title: { ar: 'ك' } });
     expect(result.ok).toBe(true);

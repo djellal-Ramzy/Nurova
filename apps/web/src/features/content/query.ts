@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdminPage, AdminPageSummary, AdminSection } from '@nuvora/contracts';
+import type { AdminPage, AdminPageSummary, AdminSection, ContentCategoryOption } from '@nuvora/contracts';
 import type { PageKey } from '@nuvora/validation';
 import {
   useMutation,
@@ -17,6 +17,7 @@ import {
   deleteSection,
   getPage,
   importSections,
+  listCategoryOptions,
   listPages,
   listSections,
   reorderSections,
@@ -34,6 +35,7 @@ export const contentKeys = {
   pages: ['content', 'pages'] as const,
   page: (key: PageKey) => ['content', 'pages', key] as const,
   sections: ['content', 'sections'] as const,
+  categoryOptions: ['content', 'category-options'] as const,
 };
 
 type MutationOptions = {
@@ -117,3 +119,7 @@ export const useContentUpload = (): UseMutationResult<UploadedImage, Error, File
     },
   });
 };
+
+/** Catalogue categories for the collection tiles' picker. */
+export const useCategoryOptions = (): UseQueryResult<ContentCategoryOption[]> =>
+  useQuery({ queryKey: contentKeys.categoryOptions, queryFn: listCategoryOptions });

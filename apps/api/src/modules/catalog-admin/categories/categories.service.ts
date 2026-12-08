@@ -236,7 +236,8 @@ export class CategoriesService {
     return category;
   }
 
-  private async node(id: string): Promise<CategoryNode> {
+  /** One category, without its children. */
+  async node(id: string): Promise<CategoryNode> {
     const row = await this.prisma.category.findUniqueOrThrow({ where: { id }, include: CATEGORY_INCLUDE });
     return toNode(row, []);
   }

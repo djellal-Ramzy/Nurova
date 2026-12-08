@@ -9,7 +9,9 @@ const hero: PublicSection = { id: 'h', kind: 'hero', eyebrow: null, title: 'T', 
 const steps: PublicSection = { id: 's', kind: 'steps', title: 'Steps', items: [] };
 const categories: PublicSection = { id: 'c', kind: 'categories', title: 'Cats' };
 const arrivals: PublicSection = { id: 'n', kind: 'new_arrivals', title: 'New', count: ARRIVALS };
-const collections: PublicSection = { id: 'k', kind: 'collections', title: 'Cols', items: [] };
+const tile = { source: 'category' as const, label: 'Clothes', note: null, href: '/shop/c/clothes', image: null };
+const collections: PublicSection = { id: 'k', kind: 'collections', title: 'Cols', items: [tile] };
+const emptyCollections: PublicSection = { id: 'e', kind: 'collections', title: 'Gone', items: [] };
 const promises: PublicSection = { id: 'p', kind: 'promises', title: 'Promises', items: [] };
 const help: PublicSection = { id: 'x', kind: 'help_cta', title: 'Help', body: 'B', primaryCta: cta, secondaryCta: null };
 
@@ -18,6 +20,10 @@ describe('home layout', () => {
     const all = [hero, collections, categories, arrivals, steps];
     expect(visibleSections(all, false).map((section) => section.kind)).toEqual(['hero', 'steps']);
     expect(visibleSections(all, true)).toHaveLength(all.length);
+  });
+
+  it('drops collections whose tiles all disappeared', () => {
+    expect(visibleSections([emptyCollections, collections, steps], true)).toEqual([collections, steps]);
   });
 
   it('needsHiddenHeading is true without a hero', () => {

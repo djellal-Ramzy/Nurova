@@ -11,8 +11,11 @@ const CARD_KINDS: ReadonlySet<PublicSection['kind']> = new Set(['collections', '
 /** The built-in "how it works" link targets the steps section by this id. */
 const STEPS_ANCHOR = 'how-it-works';
 
+/** Collection tiles whose categories were all hidden or deleted leave nothing to show. */
+const hasContent = (section: PublicSection): boolean => section.kind !== 'collections' || section.items.length > 0;
+
 export const visibleSections = (sections: readonly PublicSection[], storeOpen: boolean): PublicSection[] =>
-  storeOpen ? [...sections] : sections.filter((section) => !CATALOG_KINDS.has(section.kind));
+  sections.filter((section) => hasContent(section) && (storeOpen || !CATALOG_KINDS.has(section.kind)));
 
 /** Without a hero the page has no visible h1, so a visually hidden one names it. */
 export const needsHiddenHeading = (sections: readonly PublicSection[]): boolean => !sections.some((section) => section.kind === 'hero');

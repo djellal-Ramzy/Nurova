@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { AdminSection } from '@nuvora/contracts';
+import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user.js';
 import { CurrentUser, RequestMeta, RequirePermissions, type RequestMetadata } from '../../common/auth/decorators.js';
 import { BulkSectionsDto, CreateSectionDto, SectionOrderDto, UpdateSectionDto } from './sections.dto.js';
@@ -19,6 +19,13 @@ export class SectionsController {
   @RequirePermissions('content.read')
   async list(): Promise<AdminSection[]> {
     return this.sections.list();
+  }
+
+  /** The catalogue categories, for the collection tiles' category picker (content.read, not products.read). */
+  @Get('category-options')
+  @RequirePermissions('content.read')
+  async categoryOptions(): Promise<ContentCategoryOption[]> {
+    return this.sections.categoryOptions();
   }
 
   @Post()

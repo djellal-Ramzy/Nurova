@@ -75,9 +75,6 @@ export const ar = {
     viewAll: 'عرض الكل',
     collectionsTitle: 'تسوّق المجموعات',
     collections: {
-      electronics: 'إلكترونيات',
-      home: 'المنزل',
-      fashion: 'أزياء',
       all: 'كل المتجر',
       allNote: 'كل المنتجات بأسعار بالدينار',
     },

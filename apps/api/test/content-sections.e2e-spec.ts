@@ -219,6 +219,58 @@ describe('Content sections (e2e)', () => {
     expect((await home()).sections.map((section) => section.id)).toEqual([good.id]);
   });
 
+  it('public home: collection tiles follow the catalogue and drop hidden categories', async () => {
+    const category = async (names: { ar: string; fr?: string }, extra: { parentId?: string; isActive?: boolean; imageUrl?: string } = {}) => {
+      const parent = extra.parentId ? await ctx.prisma.category.findUniqueOrThrow({ where: { id: extra.parentId } }) : null;
+      const translations = [
+        { locale: 'ar', name: names.ar, slug: `ar-${names.ar}` },
+        ...(names.fr ? [{ locale: 'fr', name: names.fr, slug: `fr-${names.fr}` }] : []),
+      ];
+      const row = await ctx.prisma.category.create({
+        data: { parentId: extra.parentId ?? null, path: '', isActive: extra.isActive ?? true, imageUrl: extra.imageUrl ?? null, translations: { create: translations } },
+      });
+      return ctx.prisma.category.update({ where: { id: row.id }, data: { path: `${parent?.path ?? ''}/${row.id}` } });
+    };
+    const clothes = await category({ ar: 'ملابس', fr: 'vetements' }, { imageUrl: 'https://img.test/clothes.webp' });
+    const hiddenParent = await category({ ar: 'مخفي' }, { isActive: false });
+    const underHidden = await category({ ar: 'فرعي' }, { parentId: hiddenParent.id });
+    const ownImage = await signed();
+    await created('collections', {
+      title: text('مجموعات'),
+      items: [
+        { category: clothes.id },
+        { category: clothes.id, label: text('أزياء'), image: { publicId: ownImage, width: IMAGE_SIZE, height: IMAGE_SIZE, alt: text('صورة') } },
+        { category: underHidden.id },
+        { category: '01a250ef-0000-7000-8000-000000000000' },
+      ],
+    });
+    await created('collections', { title: text('روابط'), items: [{ label: text('كل المتجر'), note: text('كل المنتجات'), href: '/shop' }] });
+    const [tiles, links] = (await home('fr')).sections;
+    expect(tiles).toMatchObject({
+      kind: 'collections',
+      items: [
+        { source: 'category', label: 'vetements', note: null, href: '/shop/c/fr-vetements', image: { url: 'https://img.test/clothes.webp', alt: '' } },
+        { source: 'category', label: 'أزياء', href: '/shop/c/fr-vetements', image: { url: media.deliveryUrl('image', ownImage), alt: 'صورة' } },
+      ],
+    });
+    expect(tiles?.kind === 'collections' && tiles.items).toHaveLength(TWO);
+    expect(links).toMatchObject({ items: [{ source: 'link', label: 'كل المتجر', note: 'كل المنتجات', href: '/shop', image: null }] });
+  });
+
+  it('lists category options for content readers, parents first', async () => {
+    const parent = await ctx.prisma.category.create({ data: { path: '', position: 1, translations: { create: [{ locale: 'ar', name: 'أب', slug: 'parent' }] } } });
+    await ctx.prisma.category.update({ where: { id: parent.id }, data: { path: `/${parent.id}` } });
+    const child = await ctx.prisma.category.create({
+      data: { parentId: parent.id, path: '', isActive: false, translations: { create: [{ locale: 'ar', name: 'ابن', slug: 'child' }, { locale: 'fr', name: 'Fils', slug: 'fils' }] } },
+    });
+    const options = (await http().get('/api/content/sections/category-options').set('Authorization', reader).expect(HttpStatus.OK)).body;
+    expect(options).toEqual([
+      { id: parent.id, depth: 0, isActive: true, imageUrl: null, name: { ar: 'أب', fr: null, en: null } },
+      { id: child.id, depth: 1, isActive: false, imageUrl: null, name: { ar: 'ابن', fr: 'Fils', en: null } },
+    ]);
+    await http().get('/api/content/sections/category-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
+  });
+
   it('falls back to ar', async () => {
     await created('categories', CATEGORIES);
     expect((await home('fr')).sections[FIRST]).toMatchObject({ kind: 'categories', title: 'أقسام' });

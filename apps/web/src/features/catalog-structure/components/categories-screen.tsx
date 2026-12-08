@@ -3,7 +3,7 @@
 import type { CategoryNode } from '@nuvora/contracts';
 import { CONTENT_LOCALES, type ContentLocale } from '@nuvora/validation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon } from 'lucide-react';
+import { ImageIcon, PlusIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
@@ -21,6 +21,7 @@ import { QueryError } from '@/features/admin/components/query-error';
 import { usePermission } from '@/features/auth/use-session';
 import { FilterSelect } from '@/features/products/components/filter-select';
 import { slugify } from '@/features/products/editor/slug';
+import { CloudImage } from '@/features/shop/components/cloud-image';
 import { fill, formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import { errorMessage } from '@/lib/error-message';
@@ -38,6 +39,7 @@ import {
   type CategoryTranslationInput,
 } from '../api';
 import { flattenTree, moveTargets } from '../tree';
+import { CategoryImageField } from './category-image-field';
 
 const CATEGORIES_KEY = ['admin-categories'] as const;
 const ROOT = '__root__';
@@ -99,6 +101,9 @@ export const CategoriesScreen = (): ReactNode => {
       <ul className="flex flex-col divide-y rounded-lg border">
         {flattenTree(tree.data ?? []).map(({ node, depth }) => (
           <li key={node.id} className="flex flex-wrap items-center gap-2 p-3" style={{ paddingInlineStart: `${1 + depth * INDENT_REM}rem` }}>
+            <span aria-hidden className="relative flex aspect-[4/3] w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted">
+              {node.imageUrl ? <CloudImage src={node.imageUrl} alt="" fill sizes="40px" className="object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" />}
+            </span>
             <span className="font-medium" dir="auto">{node.translations.ar.name}</span>
             <span className="font-mono text-xs text-muted-foreground" dir="ltr">{node.translations.ar.slug}</span>
             {node.isActive ? null : <Badge variant="outline">{copy.inactive}</Badge>}
@@ -211,6 +216,7 @@ const CategoryDialog = ({ editing, onClose, onSaved }: CategoryDialogProps): Rea
               </fieldset>
             );
           })}
+          {existing ? <CategoryImageField category={existing} onChanged={onSaved} /> : <p className="text-sm text-muted-foreground">{copy.imageAfterCreate}</p>}
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={isActive} onCheckedChange={setIsActive} />
             {copy.active}

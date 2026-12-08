@@ -1,4 +1,4 @@
-import type { AdminPage, AdminPageSummary, AdminSection, MediaSignature, PageTranslationInput } from '@nuvora/contracts';
+import type { AdminPage, AdminPageSummary, AdminSection, ContentCategoryOption, MediaSignature, PageTranslationInput } from '@nuvora/contracts';
 import type { ContentLocale, PageKey, SectionKind } from '@nuvora/validation';
 import { authorizedRequest } from '@/features/auth/session/session-store';
 import { uploadToStorage } from '@/features/products/editor/api';
@@ -40,6 +40,9 @@ export const savePage = (key: PageKey, body: SavePageInput): Promise<AdminPage> 
   authorizedRequest(`/content/pages/${segment(key)}`, { method: 'PUT', body });
 
 export const listSections = (): Promise<AdminSection[]> => authorizedRequest('/content/sections');
+
+/** The catalogue categories a collection tile can point at (content.read). */
+export const listCategoryOptions = (): Promise<ContentCategoryOption[]> => authorizedRequest('/content/sections/category-options');
 
 export const createSection = (body: CreateSectionInput): Promise<AdminSection> =>
   authorizedRequest('/content/sections', { method: 'POST', body });

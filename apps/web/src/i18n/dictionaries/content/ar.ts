@@ -85,6 +85,12 @@ export const contentAr = {
     tones: { spruce: 'أخضر صنوبري', aurora: 'شفق', dawn: 'فجر', bone: 'عاجي' },
     layouts: { split: 'الصورة بجانب النص', overlay: 'النص فوق الصورة' },
     optional: 'اختياري',
+    category: 'الفئة',
+    categoryNone: 'بدون فئة: رابط أختاره بنفسي',
+    categoryHelp: 'تعرض البطاقة اسم الفئة وصورتها وصفحتها، وتختفي إذا أُخفيت الفئة أو حُذفت.',
+    categoryHidden: 'مخفية في المتجر',
+    tileName: 'الاسم',
+    tileNameHelp: 'اتركه فارغًا لاستعمال اسم الفئة.',
   },
 
   forms: {

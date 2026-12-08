@@ -85,6 +85,12 @@ export const contentFr = {
     tones: { spruce: 'Épicéa', aurora: 'Aurore', dawn: 'Aube', bone: 'Ivoire' },
     layouts: { split: 'Image à côté du texte', overlay: 'Texte sur l’image' },
     optional: 'Facultatif',
+    category: 'Catégorie',
+    categoryNone: 'Aucune catégorie : un lien libre',
+    categoryHelp: 'La tuile affiche le nom, l’image et la page de la catégorie, et disparaît si la catégorie est masquée ou supprimée.',
+    categoryHidden: 'masquée dans la boutique',
+    tileName: 'Nom',
+    tileNameHelp: 'Laissez vide pour reprendre le nom de la catégorie.',
   },
 
   forms: {

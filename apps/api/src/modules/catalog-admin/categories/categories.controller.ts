@@ -1,7 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { CategoryAttributeView, CategoryNode } from '@nuvora/contracts';
-import { RequirePermissions } from '../../../common/auth/decorators.js';
+import type { CategoryAttributeView, CategoryNode, MediaSignature } from '@nuvora/contracts';
+import type { AuthenticatedUser } from '../../../common/auth/authenticated-user.js';
+import { CurrentUser, RequirePermissions } from '../../../common/auth/decorators.js';
+import { AttachMediaDto } from '../media/product-media.dto.js';
+import { CategoryImageService } from './category-image.service.js';
 import { CategoriesService } from './categories.service.js';
 import { CategoryAttributesDto, CreateCategoryDto, DeleteCategoryQuery, MoveCategoryDto, UpdateCategoryDto } from './categories.dto.js';
 
@@ -9,7 +12,10 @@ import { CategoryAttributesDto, CreateCategoryDto, DeleteCategoryQuery, MoveCate
 @ApiBearerAuth()
 @Controller('categories')
 export class CategoriesController {
-  constructor(private readonly categories: CategoriesService) {}
+  constructor(
+    private readonly categories: CategoriesService,
+    private readonly images: CategoryImageService,
+  ) {}
 
   @Get()
   @RequirePermissions('products.read')
@@ -27,6 +33,25 @@ export class CategoriesController {
   @RequirePermissions('products.write')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() input: UpdateCategoryDto): Promise<CategoryNode> {
     return this.categories.update(id, input);
+  }
+
+  /** Signed parameters for one category picture upload (503 when media storage is not configured). */
+  @Post('media/signatures')
+  @RequirePermissions('products.write')
+  async signImage(@CurrentUser() actor: AuthenticatedUser): Promise<MediaSignature> {
+    return this.images.sign(actor.id);
+  }
+
+  @Put(':id/image')
+  @RequirePermissions('products.write')
+  async setImage(@Param('id', ParseUUIDPipe) id: string, @Body() input: AttachMediaDto): Promise<CategoryNode> {
+    return this.images.set(id, input.publicId);
+  }
+
+  @Delete(':id/image')
+  @RequirePermissions('products.write')
+  async clearImage(@Param('id', ParseUUIDPipe) id: string): Promise<CategoryNode> {
+    return this.images.clear(id);
   }
 
   @Post(':id/move')

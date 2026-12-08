@@ -96,6 +96,15 @@ export const contentImageSchema = z.object({
   alt: localizedText(TEXT_LIMITS.alt),
 });
 
+type CollectionItemShape = { category?: string | undefined; label?: unknown; href?: string | undefined };
+
+/** A tile without a category is a plain link: it needs its own name and address. */
+const requireLinkWithoutCategory = (item: CollectionItemShape, context: z.RefinementCtx): void => {
+  if (item.category) return;
+  if (!item.label) context.addIssue({ code: 'custom', path: ['label', 'ar'], message: 'A tile without a category needs a name' });
+  if (!item.href) context.addIssue({ code: 'custom', path: ['href'], message: 'A tile without a category needs a link' });
+};
+
 const ctaSchema = z.object({ label: localizedText(TEXT_LIMITS.label), href: hrefSchema });
 const titleText = localizedText(TEXT_LIMITS.title);
 
@@ -112,12 +121,17 @@ export const sectionConfigSchemas = {
     title: titleText,
     items: z
       .array(
-        z.object({
-          label: localizedText(TEXT_LIMITS.label),
-          note: localizedText(TEXT_LIMITS.note).optional(),
-          href: hrefSchema,
-          image: contentImageSchema.optional(),
-        }),
+        z
+          .object({
+            /** A catalogue category id: the tile then takes its name, link and picture from it. */
+            category: z.uuid().optional(),
+            /** For a category tile, a name that replaces the category's own. */
+            label: localizedText(TEXT_LIMITS.label).optional(),
+            note: localizedText(TEXT_LIMITS.note).optional(),
+            href: hrefSchema.optional(),
+            image: contentImageSchema.optional(),
+          })
+          .superRefine(requireLinkWithoutCategory),
       )
       .min(COLLECTION_ITEMS.min)
       .max(COLLECTION_ITEMS.max),

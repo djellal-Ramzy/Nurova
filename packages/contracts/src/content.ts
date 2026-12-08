@@ -42,6 +42,16 @@ export type PublicPage = {
   updatedAt: string;
 };
 
+/** A catalogue category that a homepage collection tile can point at, in tree order (back office). */
+export type ContentCategoryOption = {
+  id: string;
+  /** 0 for a top-level category. */
+  depth: number;
+  name: { ar: string; fr: string | null; en: string | null };
+  isActive: boolean;
+  imageUrl: string | null;
+};
+
 export type AdminSection = {
   id: string;
   kind: SectionKind;
@@ -82,7 +92,8 @@ export type PublicSection =
   | (SectionBase & {
       kind: 'collections';
       title: string;
-      items: { label: string; note: string | null; href: string; image: PublicImage | null }[];
+      /** A category tile takes its name, link and picture from the catalogue; a link tile carries its own. */
+      items: { source: 'category' | 'link'; label: string; note: string | null; href: string; image: PublicImage | null }[];
     })
   | (SectionBase & { kind: 'categories'; title: string })
   | (SectionBase & { kind: 'new_arrivals'; title: string; count: number })

@@ -183,9 +183,6 @@ export const en = {
     viewAll: 'View all',
     collectionsTitle: 'Shop the collections',
     collections: {
-      electronics: 'Electronics',
-      home: 'Home',
-      fashion: 'Fashion',
       all: 'The whole catalogue',
       allNote: 'Every product, priced in dinars',
     },

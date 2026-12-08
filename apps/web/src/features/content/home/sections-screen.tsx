@@ -17,7 +17,8 @@ import { fill } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import type { CreateSectionInput } from '../api';
 import { ContentNav } from '../content-nav';
-import { useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
+import { useCategoryOptions, useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
+import { withCatalogTiles } from './default-sections';
 import { SectionSheet, type SheetTarget } from './forms/section-sheet';
 import { KindGallery } from './kind-gallery';
 import { SectionRow } from './section-row';
@@ -141,6 +142,7 @@ export const SectionsScreen = ({ defaults }: SectionsScreenProps): ReactNode => 
   const sections = useSections();
   const remove = useDeleteSection();
   const importDefaults = useImportSections();
+  const categoryOptions = useCategoryOptions();
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [deleting, setDeleting] = useState<AdminSection | null>(null);
   const [editing, setEditing] = useState<SheetTarget | null>(null);
@@ -183,7 +185,9 @@ export const SectionsScreen = ({ defaults }: SectionsScreenProps): ReactNode => 
           </EmptyHeader>
           {canWrite ? (
             <EmptyContent className="flex-row flex-wrap justify-center">
-              <Button onClick={() => importDefaults.mutate(defaults)} disabled={importDefaults.isPending}>
+              <Button onClick={() => importDefaults.mutate(withCatalogTiles(defaults, categoryOptions.data ?? []))}
+                disabled={importDefaults.isPending || categoryOptions.isPending}
+              >
                 {importDefaults.isPending ? <Spinner data-icon="inline-start" /> : null}
                 {copy.home.empty.importAction}
               </Button>

@@ -75,9 +75,6 @@ export const fr = {
     viewAll: 'Tout voir',
     collectionsTitle: 'Parcourir les collections',
     collections: {
-      electronics: 'Électronique',
-      home: 'Maison',
-      fashion: 'Mode',
       all: 'Tout le catalogue',
       allNote: 'Chaque produit, prix en dinars',
     },

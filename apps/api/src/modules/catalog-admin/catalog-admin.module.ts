@@ -13,12 +13,13 @@ import { VariantsController } from './variants/variants.controller.js';
 import { VariantsService } from './variants/variants.service.js';
 import { CategoriesController } from './categories/categories.controller.js';
 import { CategoriesService } from './categories/categories.service.js';
+import { CategoryImageService } from './categories/category-image.service.js';
 
 /** Back-office catalogue structure: categories, attribute definitions and products (products.*). */
 @Module({
   imports: [InventoryModule, MediaModule],
   controllers: [CategoriesController, AttributesController, ProductsController, VariantsController, ProductMediaController],
-  providers: [CategoriesService, AttributesService, ProductsService, ProductsListService, VariantsService, AttributeValuesService, ProductMediaService],
+  providers: [CategoriesService, CategoryImageService, AttributesService, ProductsService, ProductsListService, VariantsService, AttributeValuesService, ProductMediaService],
   exports: [CategoriesService, AttributesService, ProductsService],
 })
 export class CatalogAdminModule {}

@@ -1,6 +1,5 @@
 import type { PublicCategoryNode, PublicProductCard } from '@nuvora/contracts';
 import { ArrowRightIcon, ImageIcon } from 'lucide-react';
-import Image, { type StaticImageData } from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Reveal, RevealGroup, RevealItem } from '@/components/motion/reveal';
@@ -10,9 +9,6 @@ import { CloudImage } from '@/features/shop/components/cloud-image';
 import { ProductCard } from '@/features/shop/components/product-card';
 import { localizePath, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
-import electronicsArt from '../assets/electronics.webp';
-import fashionArt from '../assets/fashion.webp';
-import homeArt from '../assets/home.webp';
 
 const NEW_ARRIVALS_COUNT = 10;
 const CATEGORY_TILES = 8;
@@ -60,26 +56,13 @@ const SectionHeading = ({ id, title, href, action }: { id: string; title: string
 
 /* Collections ----------------------------------------------------------- */
 
-type CollectionKey = 'electronics' | 'home' | 'fashion';
-
-type Collection = { key: CollectionKey; art: StaticImageData; matches: RegExp };
-
-/**
- * The 3D collection tiles that overlap the hero. Each one opens the catalogue
- * category whose slug matches; while no such category exists it opens the
- * whole shop, so a tile never leads to an empty page.
- */
-const COLLECTIONS: readonly Collection[] = [
-  { key: 'electronics', art: electronicsArt, matches: /electr|tech|high-tech|phone|audio/i },
-  { key: 'home', art: homeArt, matches: /home|maison|house|furniture|decor|living/i },
-  { key: 'fashion', art: fashionArt, matches: /fashion|mode|cloth|apparel|wear/i },
-];
+/** Category tiles beside the "whole shop" tile, so the row fills four columns. */
+const COLLECTION_CATEGORIES = 3;
+const TILE_SIZES = '(min-width: 1024px) 25vw, 50vw';
+const ZOOM_ON_HOVER = 'object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none';
 
 export const tileClass =
   'group flex h-full flex-col overflow-hidden rounded-xl bg-card shadow-sm ring-1 ring-black/5 outline-offset-4 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0';
-
-/** The built-in collection art, in tile order, for tiles that bring no picture of their own. */
-export const COLLECTION_ART: readonly StaticImageData[] = COLLECTIONS.map((collection) => collection.art);
 
 /** The glowing nova spark on dawn that marks the "whole shop" tile. */
 export const SparkTileArt = (): ReactNode => (
@@ -91,13 +74,23 @@ export const SparkTileArt = (): ReactNode => (
   </span>
 );
 
-const categoryHref = (locale: Locale, categories: PublicCategoryNode[], matches: RegExp): string => {
-  const match = categories.find((category) => matches.test(category.slug));
-  return localizePath(locale, match ? `/shop/c/${encodeURIComponent(match.slug)}` : '/shop');
-};
+/** A tile's picture from the catalogue, or a quiet placeholder while it has none. */
+export const PhotoTileArt = ({ src }: { src: string | null }): ReactNode => (
+  <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted">
+    {src ? <CloudImage src={src} alt="" fill sizes={TILE_SIZES} className={ZOOM_ON_HOVER} /> : <ImageIcon aria-hidden className="size-8 text-muted-foreground" />}
+  </span>
+);
 
+const TileArrow = (): ReactNode => (
+  <ArrowRightIcon aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+);
+
+/**
+ * The tiles that overlap the hero when the homepage is not managed from
+ * content: the first top-level categories of the catalogue, then the whole shop.
+ */
 export const HomeCollections = async ({ locale, t }: HomeSectionProps): Promise<ReactNode> => {
-  const categories = await orEmpty(() => fetchCategories(locale));
+  const categories = (await orEmpty(() => fetchCategories(locale))).slice(0, COLLECTION_CATEGORIES);
 
   return (
     <section aria-labelledby="home-collections">
@@ -105,22 +98,15 @@ export const HomeCollections = async ({ locale, t }: HomeSectionProps): Promise<
         {t.home.collectionsTitle}
       </h2>
       <RevealGroup as="ul" immediate delay={COLLECTIONS_DELAY} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {COLLECTIONS.map((collection) => (
-          <RevealItem as="li" key={collection.key}>
-            <Link href={categoryHref(locale, categories, collection.matches)} className={tileClass}>
-              <span className="relative block aspect-[4/3] overflow-hidden bg-[#e4e7eb]">
-                <Image
-                  src={collection.art}
-                  alt=""
-                  fill
-                  placeholder="blur"
-                  sizes="(min-width: 1024px) 25vw, 50vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
-                />
-              </span>
+        {categories.map((category) => (
+          <RevealItem as="li" key={category.slug}>
+            <Link href={localizePath(locale, `/shop/c/${encodeURIComponent(category.slug)}`)} className={tileClass}>
+              <PhotoTileArt src={category.imageUrl} />
               <span className="flex items-center justify-between gap-2 px-4 py-3.5 font-semibold">
-                {t.home.collections[collection.key]}
-                <ArrowRightIcon aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+                <span lang={category.contentLocale} dir="auto">
+                  {category.name}
+                </span>
+                <TileArrow />
               </span>
             </Link>
           </RevealItem>
@@ -141,7 +127,7 @@ export const HomeCollections = async ({ locale, t }: HomeSectionProps): Promise<
 
 export const HomeCollectionsSkeleton = (): ReactNode => (
   <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-hidden>
-    {Array.from({ length: COLLECTIONS.length + 1 }, (_, index) => (
+    {Array.from({ length: COLLECTION_CATEGORIES + 1 }, (_, index) => (
       <Skeleton key={index} className="aspect-[4/3.9] rounded-xl bg-card shadow-sm" />
     ))}
   </div>

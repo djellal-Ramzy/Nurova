@@ -1,4 +1,13 @@
-import type { AttributeDefinitionView, AttributeOptionView, CategoryAttributeView, CategoryNode, InventoryLevel, StaffStockReason, StockMovementsPage } from '@nuvora/contracts';
+import type {
+  AttributeDefinitionView,
+  AttributeOptionView,
+  CategoryAttributeView,
+  CategoryNode,
+  InventoryLevel,
+  MediaSignature,
+  StaffStockReason,
+  StockMovementsPage,
+} from '@nuvora/contracts';
 import type { ContentLocale } from '@nuvora/validation';
 import { authorizedRequest } from '@/features/auth/session/session-store';
 import type { toAttributePayload } from './attribute-form';
@@ -26,6 +35,14 @@ export const moveCategory = (id: string, parentId: string | null): Promise<Categ
 
 export const deleteCategory = (id: string, force: boolean): Promise<void> =>
   authorizedRequest(`/categories/${segment(id)}`, { method: 'DELETE', query: force ? { force: true } : {} });
+
+/** A category's picture: sign, upload straight to storage, then attach the verified upload. */
+export const signCategoryImage = (): Promise<MediaSignature> => authorizedRequest('/categories/media/signatures', { method: 'POST' });
+
+export const setCategoryImage = (id: string, publicId: string): Promise<CategoryNode> =>
+  authorizedRequest(`/categories/${segment(id)}/image`, { method: 'PUT', body: { publicId } });
+
+export const clearCategoryImage = (id: string): Promise<CategoryNode> => authorizedRequest(`/categories/${segment(id)}/image`, { method: 'DELETE' });
 
 export const getCategoryAttributes = (id: string): Promise<CategoryAttributeView[]> => authorizedRequest(`/categories/${segment(id)}/attributes`);
 

@@ -1,10 +1,10 @@
-import type { AdminSection } from '@nuvora/contracts';
+import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
 import { parseSectionConfig } from '@nuvora/validation';
 import { describe, expect, test } from 'vitest';
 import { ar } from '@/i18n/dictionaries/ar';
 import { en } from '@/i18n/dictionaries/en';
 import { fr } from '@/i18n/dictionaries/fr';
-import { defaultSections } from './default-sections';
+import { defaultSections, withCatalogTiles } from './default-sections';
 import { sectionHeadline, sectionStatus } from './section-status';
 
 const DICTIONARIES = { ar, fr, en } as const;
@@ -55,6 +55,25 @@ describe('defaultSections', () => {
     };
     expect(hero.title).toEqual({ ar: ar.home.heroTitle, fr: fr.home.heroTitle, en: en.home.heroTitle });
     expect(hero.secondaryCta.href).toBe('#how-it-works');
+  });
+});
+
+describe('withCatalogTiles', () => {
+  const name = { ar: 'ملابس', fr: null, en: null };
+  const uuid = (n: number): string => `0190c0de-0000-7000-8000-${String(n).padStart(12, '0')}`;
+  const option = (id: string, depth: number, isActive = true): ContentCategoryOption => ({ id, depth, name, isActive, imageUrl: null });
+
+  test('puts up to three visible top-level categories before the whole-shop tile', () => {
+    const categories = [1, 2, 3, 4, 5, 6].map((n) => option(uuid(n), n === 2 ? 1 : 0, n !== 3));
+    const collections = withCatalogTiles(defaultSections(DICTIONARIES), categories).find((entry) => entry.kind === 'collections');
+    const items = (collections?.config as { items: Array<{ category?: string; href?: string }> }).items;
+    expect(items.map((item) => item.category ?? item.href)).toEqual([uuid(1), uuid(4), uuid(5), '/shop']);
+    expect(parseSectionConfig('collections', collections?.config).ok).toBe(true);
+  });
+
+  test('keeps only the whole-shop tile while the catalogue is empty', () => {
+    const collections = withCatalogTiles(defaultSections(DICTIONARIES), []).find((entry) => entry.kind === 'collections');
+    expect((collections?.config as { items: unknown[] }).items).toHaveLength(1);
   });
 });
 

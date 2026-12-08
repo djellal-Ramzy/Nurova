@@ -21,7 +21,8 @@ export type ImageDraft = { publicId: string; width: number; height: number; alt:
 export type BannerTone = (typeof BANNER_TONES)[number];
 export type BannerLayout = (typeof BANNER_LAYOUTS)[number];
 
-export type CollectionItemDraft = { label: LocalizedDraft; note: LocalizedDraft; href: string; image: ImageDraft };
+/** `category` is a category id, or '' for a plain link tile. */
+export type CollectionItemDraft = { category: string; label: LocalizedDraft; note: LocalizedDraft; href: string; image: ImageDraft };
 export type StepItemDraft = { title: LocalizedDraft; body: LocalizedDraft };
 export type PromiseItemDraft = { icon: PromiseIcon; title: LocalizedDraft; body: LocalizedDraft };
 
@@ -59,7 +60,7 @@ const [FIRST_TONE] = BANNER_TONES;
 const [FIRST_LAYOUT] = BANNER_LAYOUTS;
 
 export const emptyItem = {
-  collections: (): CollectionItemDraft => ({ label: emptyText(), note: emptyText(), href: '', image: null }),
+  collections: (): CollectionItemDraft => ({ category: '', label: emptyText(), note: emptyText(), href: '', image: null }),
   steps: (): StepItemDraft => ({ title: emptyText(), body: emptyText() }),
   promises: (): PromiseItemDraft => ({ icon: FIRST_ICON, title: emptyText(), body: emptyText() }),
 } as const;
@@ -179,6 +180,8 @@ const MESSAGES: Readonly<Record<string, MessageFor>> = {
   too_big: (issue, copy) => fill(isList(issue) ? copy.tooManyItems : copy.tooLong, { max: String(issue.maximum ?? '') }),
   invalid_format: (_, copy) => copy.hrefInvalid,
   invalid_type: (_, copy) => copy.required,
+  // The only custom rule: a tile without a category needs its own name and link.
+  custom: (_, copy) => copy.required,
 };
 
 const issueMessage: MessageFor = (issue, copy) => (MESSAGES[issue.code ?? '']?.(issue, copy) ?? copy.invalid);

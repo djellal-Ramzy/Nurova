@@ -83,6 +83,12 @@ export const contentEn = {
     tones: { spruce: 'Spruce', aurora: 'Aurora', dawn: 'Dawn', bone: 'Bone' },
     layouts: { split: 'Image beside the text', overlay: 'Text over the image' },
     optional: 'Optional',
+    category: 'Category',
+    categoryNone: 'No category: a link of my own',
+    categoryHelp: "The tile shows the category's name, picture and page, and disappears when the category is hidden or deleted.",
+    categoryHidden: 'hidden in the shop',
+    tileName: 'Name',
+    tileNameHelp: "Leave empty to use the category's name.",
   },
 
   forms: {

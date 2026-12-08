@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { AdminSection } from '@nuvora/contracts';
+import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
 import { SINGLETON_KINDS, imagePublicIds, parseSectionConfig, type SectionConfig, type SectionKind } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -57,6 +57,21 @@ export class SectionsService {
 
   async list(): Promise<AdminSection[]> {
     return (await this.prisma.homepageSection.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] })).map((row) => toAdmin(row, this.storage));
+  }
+
+  /** Every category, parents before their children, as the collection tiles' picker lists them. */
+  async categoryOptions(): Promise<ContentCategoryOption[]> {
+    const rows = await this.prisma.category.findMany({
+      select: { id: true, parentId: true, isActive: true, imageUrl: true, translations: { select: { locale: true, name: true } } },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const byParent = rows.reduce((groups, row) => groups.set(row.parentId, [...(groups.get(row.parentId) ?? []), row]), new Map<string | null, typeof rows>());
+    const nameIn = (row: (typeof rows)[number], locale: string): string | null => row.translations.find((entry) => entry.locale === locale)?.name ?? null;
+    const flatten = (row: (typeof rows)[number], depth: number): ContentCategoryOption[] => [
+      { id: row.id, depth, isActive: row.isActive, imageUrl: row.imageUrl, name: { ar: nameIn(row, 'ar') ?? '', fr: nameIn(row, 'fr'), en: nameIn(row, 'en') } },
+      ...(byParent.get(row.id) ?? []).flatMap((child) => flatten(child, depth + 1)),
+    ];
+    return (byParent.get(null) ?? []).flatMap((row) => flatten(row, 0));
   }
 
   async create(input: CreateSectionDto, actor: SectionActor): Promise<AdminSection> {
