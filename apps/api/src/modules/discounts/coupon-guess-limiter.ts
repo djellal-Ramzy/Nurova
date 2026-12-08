@@ -6,6 +6,7 @@ import { RATE_LIMIT_STORAGE } from '../../common/security/rate-limit-storage.mod
 export const COUPON_GUESS_LIMIT = 10;
 export const COUPON_GUESS_WINDOW_MS = 600_000;
 const THROTTLER_NAME = 'coupon-guess';
+const SEEN_NAME = 'coupon-guess-seen';
 const NO_BLOCK = 0;
 const MS_PER_SECOND = 1000;
 
@@ -42,8 +43,14 @@ export class CouponGuessLimiter implements OnApplicationShutdown {
     return true;
   }
 
-  /** Counts one unknown code; the limit-th miss starts the block. */
-  async recordMiss(ipHash: string): Promise<void> {
+  /**
+   * Counts one unknown code. Only distinct codes count: the checkout re-quotes
+   * the same typo on every address change, which is not guessing. The
+   * limit-th distinct code starts the block.
+   */
+  async recordMiss(ipHash: string, code: string): Promise<void> {
+    const seen = await this.storage.increment(`${ipHash}:${code}`, COUPON_GUESS_WINDOW_MS, Number.MAX_SAFE_INTEGER, NO_BLOCK, SEEN_NAME);
+    if (seen.totalHits > 1) return;
     const record = await this.storage.increment(ipHash, COUPON_GUESS_WINDOW_MS, COUPON_GUESS_LIMIT, NO_BLOCK, THROTTLER_NAME);
     if (record.totalHits < COUPON_GUESS_LIMIT) return;
     this.blockedUntil.set(ipHash, Date.now() + record.timeToExpire * MS_PER_SECOND);

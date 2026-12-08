@@ -48,6 +48,8 @@ export type OrderDraft = {
 export type CreationContext = {
   actor: { type: Extract<OrderActorType, 'customer'>; customerAccountId: string | null } | { type: Extract<OrderActorType, 'staff'>; userId: string };
   ipAddress?: string | null;
+  /** Who counts as one code guesser (checkout's key); a blocked one has its code ignored here too. */
+  guessKey?: string;
   userAgent?: string | null;
 };
 
@@ -148,10 +150,14 @@ export class OrderCreationService {
     const duplicate = await this.findDuplicate(customer.phoneE164, lines);
     if (duplicate) return duplicate;
 
-    const quoteOptions: QuoteOptions = { couponCode: draft.couponCode, phoneE164: customer.phoneE164, locale: draft.locale };
-    const quote = await this.pricing.quote(lines, draft.shipping, draft.destination, quoteOptions);
+    const quoteOptions: QuoteOptions = { couponCode: draft.couponCode, ipHash: context.guessKey, countMisses: false, locale: draft.locale };
+    // First without the phone, exactly as the customer was quoted: a total that does not match is answered from this
+    // quote, so a wrong total never tells whether that phone has ordered before.
+    const shown = await this.pricing.quote(lines, draft.shipping, draft.destination, quoteOptions);
     // A discount lost between quote and order must end in the 409, never in an order at another price (spec §6.4).
-    if (draft.expectedTotal === undefined && (draft.couponCode?.trim() || quote.discount)) throw invalid('expectedTotal', 'The total shown to the customer is required with a discount');
+    if (draft.expectedTotal === undefined && (draft.couponCode?.trim() || shown.discount)) throw invalid('expectedTotal', 'The total shown to the customer is required with a discount');
+    if (draft.expectedTotal !== undefined && !new Prisma.Decimal(draft.expectedTotal).equals(shown.total)) throw this.priceChanged(shown, reasonOf(shown));
+    const quote = await this.pricing.quote(lines, draft.shipping, draft.destination, { ...quoteOptions, phoneE164: customer.phoneE164 });
     if (draft.expectedTotal !== undefined && !new Prisma.Decimal(draft.expectedTotal).equals(quote.total)) throw this.priceChanged(quote, reasonOf(quote));
     const [variants, geography, settings] = await Promise.all([this.snapshotsOf(lines), this.geographyOf(draft.destination), this.creationSettings()]);
     const ipHash = settings.storeIpHash ? this.hasher.ipHash(context.ipAddress) : null;

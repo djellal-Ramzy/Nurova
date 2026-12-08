@@ -230,6 +230,19 @@ describe('Pricing (e2e)', () => {
       expect(otherIp.coupon?.status).toBe('applied');
     });
 
+    it('guessing: the same unknown code repeated (re-quotes after an address change) never blocks', async () => {
+      await discount('Real', { code: 'REALCODE' });
+      const lines = await basket();
+      const ipHash = `typo-${Math.random()}`;
+      const requotes = Array.from({ length: GUESS_LIMIT + 2 }, () => 'TYPO10');
+      await requotes.reduce(async (previous, code) => {
+        await previous;
+        await pricing.quote(lines, HOME, DESTINATION, { couponCode: code, ipHash });
+      }, Promise.resolve());
+      const fixed = await pricing.quote(lines, HOME, DESTINATION, { couponCode: 'REALCODE', ipHash });
+      expect(fixed.coupon?.status).toBe('applied');
+    });
+
     it('cart and quote price a live campaign alike', async () => {
       const lookup = ctx.app.get(DiscountLookupService);
       await discount('Eid sale', { appliesTo: 'store', valueType: 'percentage', value: '20.00', startsAt: past(), endsAt: future(), slug: 'eid-sale' });

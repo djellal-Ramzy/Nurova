@@ -10,10 +10,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { fill } from '@/i18n/format';
+import { fill, formatPrice } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import { ordersApi, ordersKeys } from '../api';
-import { editDraftOf, editRequestOf, isStaleOrder, type EditDraft } from '../model';
+import { discountRemovalOf, editDraftOf, editRequestOf, isStaleOrder, type EditDraft } from '../model';
 import { orderErrorMessage } from './order-detail-screen';
 
 const MAX_QUANTITY = 20;
@@ -22,18 +22,23 @@ type OrderEditDialogProps = { order: AdminOrderDetail; onClose: () => void; onSt
 
 /** Contact, address and quantities in one save, sent with the version read (a stale order asks to reload). */
 export const OrderEditDialog = ({ order, onClose, onStale }: OrderEditDialogProps): ReactNode => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.admin.orders;
   const client = useQueryClient();
   const [draft, setDraft] = useState<EditDraft>(() => editDraftOf(order));
-  const set = <K extends keyof EditDraft>(key: K, value: EditDraft[K]): void => setDraft((current) => ({ ...current, [key]: value }));
+  /** Set when the API answered that this edit drops the discount; any further change asks again. */
+  const [removal, setRemoval] = useState<{ total: string } | null>(null);
+  const set = <K extends keyof EditDraft>(key: K, value: EditDraft[K]): void => {
+    setRemoval(null);
+    setDraft((current) => ({ ...current, [key]: value }));
+  };
   const setQuantity = (variantId: string, quantity: number): void => set('quantities', { ...draft.quantities, [variantId]: Math.max(0, Math.min(MAX_QUANTITY, quantity)) });
   const request = editRequestOf(order, draft);
   const changed = Object.keys(request).length > 1;
   const kept = Object.values(draft.quantities).some((quantity) => quantity > 0);
 
   const save = useMutation({
-    mutationFn: () => ordersApi.edit(order.id, request),
+    mutationFn: (confirmDiscountRemoval: boolean) => ordersApi.edit(order.id, confirmDiscountRemoval ? { ...request, confirmDiscountRemoval } : request),
     onSuccess: (updated) => {
       client.setQueryData(ordersKeys.detail(order.id), updated);
       void client.invalidateQueries({ queryKey: ordersKeys.all });
@@ -41,6 +46,11 @@ export const OrderEditDialog = ({ order, onClose, onStale }: OrderEditDialogProp
       onClose();
     },
     onError: (error) => {
+      const removed = discountRemovalOf(error);
+      if (removed) {
+        setRemoval(removed);
+        return;
+      }
       if (isStaleOrder(error)) {
         onClose();
         onStale();
@@ -107,6 +117,11 @@ export const OrderEditDialog = ({ order, onClose, onStale }: OrderEditDialogProp
             })}
           </ul>
           {!kept ? <p className="text-sm text-destructive">{copy.edit.atLeastOne}</p> : null}
+          {removal ? (
+            <p role="alert" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+              {fill(copy.edit.discountRemoval, { total: formatPrice(locale, Number(removal.total)) })}
+            </p>
+          ) : null}
           <Field orientation="horizontal">
             <Checkbox id="edit-reprice" checked={draft.reprice} onCheckedChange={(on) => set('reprice', on === true)} />
             <div>
@@ -116,9 +131,15 @@ export const OrderEditDialog = ({ order, onClose, onStale }: OrderEditDialogProp
           </Field>
         </div>
         <DialogFooter>
-          <Button disabled={!changed || !kept || save.isPending} onClick={() => save.mutate()}>
-            {copy.edit.save}
-          </Button>
+          {removal ? (
+            <Button variant="destructive" disabled={save.isPending} onClick={() => save.mutate(true)}>
+              {copy.edit.removeDiscountAndSave}
+            </Button>
+          ) : (
+            <Button disabled={!changed || !kept || save.isPending} onClick={() => save.mutate(false)}>
+              {copy.edit.save}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -3,6 +3,7 @@ import { HttpStatus } from '@nestjs/common';
 import { AUTH_CSRF_HEADER, ORDER_TOKEN_HEADER, type CheckoutQuote, type OrderPublicView, type PlacedOrderResponse } from '@nuvora/contracts';
 import request from 'supertest';
 import { QuoteTokens } from '../src/modules/checkout/quote-tokens.js';
+import { CouponGuessLimiter } from '../src/modules/discounts/coupon-guess-limiter.js';
 import { DiscountLookupService } from '../src/modules/discounts/discount-lookup.service.js';
 import { InventoryService } from '../src/modules/inventory/inventory.service.js';
 import { createTestApp, parseSetCookies, resetDatabase, type TestContext } from './support/harness.js';
@@ -188,6 +189,35 @@ describe('Checkout discounts (e2e)', () => {
     await place(await shopper(), orderBody({ customer, expectedTotal: '2850.00' })).expect(HttpStatus.CREATED);
     const second = await place(await shopper(), orderBody({ customer, expectedTotal: '5100.00' }, DUO)).expect(HttpStatus.CONFLICT);
     expect(second.body).toMatchObject({ code: 'price_changed', reason: 'first_order_only', quote: { discountTotal: '0.00', total: '5600.00' } });
+  });
+
+  it('a wrong expected total never reveals whether a phone has ordered', async () => {
+    await discount('Premier achat', { customerScope: 'first_order' });
+    const customer = { fullName: 'Amina Benali', phone: nextPhone() };
+    await place(await shopper(), orderBody({ customer, expectedTotal: '2850.00' })).expect(HttpStatus.CREATED);
+    // Two units, so it is not the duplicate of the first order.
+    const probe = await place(await shopper(), orderBody({ customer, expectedTotal: '1.00' }, DUO)).expect(HttpStatus.CONFLICT);
+    // Answered from the quote without the phone: the same for a new phone and a known one.
+    expect(probe.body).toMatchObject({ code: 'price_changed', reason: null, quote: { discountTotal: '500.00', total: '5100.00' } });
+  });
+
+  it('an IP blocked for guessing gets its code ignored at order time too, without a new miss', async () => {
+    await discount('Réel', { code: 'REALCODE' });
+    const limiter = ctx.app.get(CouponGuessLimiter);
+    const allow = vi.spyOn(limiter, 'allow').mockResolvedValue(false);
+    const recordMiss = vi.spyOn(limiter, 'recordMiss');
+    try {
+      const shown = await quote(await shopper(), { couponCode: 'REALCODE' });
+      expect(shown).toMatchObject({ total: '3100.00', coupon: { status: 'unknown' } });
+      recordMiss.mockClear();
+      await place(await shopper(), orderBody({ couponCode: 'REALCODE', expectedTotal: '3100.00' })).expect(HttpStatus.CREATED);
+      expect(recordMiss).not.toHaveBeenCalled();
+      const order = await ctx.prisma.order.findFirstOrThrow();
+      expect(order.discountTotal.toFixed(CENTS)).toBe('0.00');
+    } finally {
+      allow.mockRestore();
+      recordMiss.mockRestore();
+    }
   });
 
   it('per-customer limit → already_used', async () => {

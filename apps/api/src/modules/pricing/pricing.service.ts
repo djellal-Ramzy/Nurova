@@ -25,7 +25,8 @@ export type AppliedBasketDiscount = {
 };
 
 /** `basketDiscounts: false` prices without any basket discount: staff edits never add one (spec §6.7). */
-export type QuoteOptions = { couponCode?: string; phoneE164?: string; ipHash?: string; locale?: ContentLocaleKey; now?: Date; basketDiscounts?: boolean };
+/** `countMisses: false` honours a guessing block without counting a new miss (the order re-prices what the quote already counted). */
+export type QuoteOptions = { couponCode?: string; phoneE164?: string; ipHash?: string; countMisses?: boolean; locale?: ContentLocaleKey; now?: Date; basketDiscounts?: boolean };
 
 /** A priced order before it exists: lines, shipping snapshot and totals. Client prices are never used. */
 export type OrderQuote = PricedLines & {
@@ -118,7 +119,7 @@ export class PricingService {
     const shipping = await this.delivery.quote(choice, destination, { weightGrams: priced.totalWeightGrams, weightSource: priced.weightSource, subtotal: priced.subtotal });
     const subtotal = new Prisma.Decimal(priced.subtotal);
     const fee = new Prisma.Decimal(shipping.fee);
-    const lookup = options.basketDiscounts === false ? { candidates: [], coupon: null } : await this.lookupCandidates(options.couponCode, options.ipHash, now);
+    const lookup = options.basketDiscounts === false ? { candidates: [], coupon: null } : await this.lookupCandidates(options.couponCode, options.ipHash, options.countMisses !== false, now);
     const { candidates, phoneBlock } = await this.phoneAllowed(lookup.candidates, subtotal, fee, options.phoneE164);
     const winner = pickBasketDiscount(candidates, subtotal, fee);
     const discount = winner ? this.applied(winner, locale, options.phoneE164 === undefined) : null;
@@ -136,12 +137,12 @@ export class PricingService {
   }
 
   /** Candidates for this quote; codes from an IP that guessed too much are answered as unknown. */
-  private async lookupCandidates(rawCode: string | undefined, ipHash: string | undefined, now: Date): Promise<{ candidates: BasketCandidate[]; coupon: CodeLookup | null }> {
+  private async lookupCandidates(rawCode: string | undefined, ipHash: string | undefined, countMisses: boolean, now: Date): Promise<{ candidates: BasketCandidate[]; coupon: CodeLookup | null }> {
     const code = rawCode?.trim() ? rawCode : null;
     const allowed = code === null || ipHash === undefined || (await this.guesses.allow(ipHash));
     const found = await this.discounts.basketCandidates(allowed ? code : null, now);
     if (!allowed && code !== null) return { candidates: found.candidates, coupon: { code: normalizeCouponCode(code), status: 'unknown' } };
-    if (found.coupon?.status === 'unknown' && ipHash !== undefined) await this.guesses.recordMiss(ipHash);
+    if (found.coupon?.status === 'unknown' && ipHash !== undefined && countMisses) await this.guesses.recordMiss(ipHash, found.coupon.code);
     return found;
   }
 

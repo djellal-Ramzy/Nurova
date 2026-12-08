@@ -87,7 +87,7 @@ export class CheckoutService {
         attribution: sanitizeAttribution(input.attribution, input.consent?.ads === true),
         consent: input.consent ? { ads: input.consent.ads, marketing: input.consent.marketing === true } : null,
       },
-      context,
+      { ...context, guessKey: this.guessKeyOf(context.ipAddress ?? null) },
     );
     return {
       orderNumber: placed.orderNumber,

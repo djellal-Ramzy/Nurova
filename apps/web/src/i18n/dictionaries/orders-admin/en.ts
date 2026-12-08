@@ -184,6 +184,8 @@ export const ordersAdminEn = {
     save: 'Save changes',
     saved: 'Order updated',
     atLeastOne: 'Keep at least one item.',
+    discountRemoval: 'This change removes the order discount: its minimum is no longer reached. New total: {total}.',
+    removeDiscountAndSave: 'Remove the discount and save',
   },
   errors: {
     use_returns: 'Record a return instead: the goods are inspected and approved before going back into stock.',

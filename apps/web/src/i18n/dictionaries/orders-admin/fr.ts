@@ -186,6 +186,8 @@ export const ordersAdminFr: typeof ordersAdminEn = {
     save: 'Enregistrer',
     saved: 'Commande mise à jour',
     atLeastOne: 'Gardez au moins un article.',
+    discountRemoval: 'Cette modification retire la remise de la commande : son minimum n’est plus atteint. Nouveau total : {total}.',
+    removeDiscountAndSave: 'Retirer la remise et enregistrer',
   },
   errors: {
     use_returns: 'Enregistrez plutôt un retour : les articles sont inspectés et approuvés avant de revenir en stock.',

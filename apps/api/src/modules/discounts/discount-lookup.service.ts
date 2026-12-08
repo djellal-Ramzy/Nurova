@@ -119,7 +119,8 @@ export class DiscountLookupService {
   /** Live seasonal campaigns, reused for up to CAMPAIGN_CACHE_MS within the same minute. */
   async liveCampaigns(now: Date): Promise<CampaignRule[]> {
     const minute = Math.floor(now.getTime() / CAMPAIGN_CACHE_MS);
-    if (this.cached && this.cached.minute === minute && now.getTime() - this.cached.at < CAMPAIGN_CACHE_MS) return this.cached.rules;
+    // A cached rule is dropped the moment it ends, so no order is priced by an ended campaign.
+    if (this.cached && this.cached.minute === minute && now.getTime() - this.cached.at < CAMPAIGN_CACHE_MS) return this.cached.rules.filter((rule) => rule.endsAt > now);
     const rows = await this.prisma.discount.findMany({
       where: { ...liveAt(now), method: 'automatic', appliesTo: { in: [...CAMPAIGN_TARGETS] }, endsAt: { gt: now } },
       select: CAMPAIGN_SELECT,
