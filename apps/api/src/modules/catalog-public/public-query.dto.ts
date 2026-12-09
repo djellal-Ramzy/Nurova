@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PUBLIC_PRODUCT_SORTS, type PublicProductSort } from '@nuvora/contracts';
 import { CONTENT_LOCALES, SLUG_MAX_LENGTH, type ContentLocale } from '@nuvora/validation';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 const QUERY_MAX_LENGTH = 100;
 const MAX_PAGE = 1_000;
@@ -10,6 +10,7 @@ const MAX_PAGE_SIZE = 48;
 export const DEFAULT_PUBLIC_PAGE_SIZE = 24;
 const MAX_PRICE = 99_999_999;
 const MAX_FILTERS = 20;
+const MAX_IDS = 24;
 
 // One attribute filter "code:value": an attribute code, a colon, an option code (or true/false for yes/no attributes).
 // Matches "material:cotton", "washable:true"; rejects "material", "Material:cotton", "material:".
@@ -81,6 +82,14 @@ export class PublicProductsQuery extends LocaleQuery {
   @ArrayMaxSize(MAX_FILTERS)
   @Matches(FILTER_PATTERN, { each: true })
   filter?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Only these products (repeatable); without sort they come in the order given.' })
+  @IsOptional()
+  @Transform(toArray)
+  @IsArray()
+  @ArrayMaxSize(MAX_IDS)
+  @IsUUID('all', { each: true })
+  ids?: string[];
 
   @ApiPropertyOptional({ enum: PUBLIC_PRODUCT_SORTS, default: 'newest' })
   @IsOptional()

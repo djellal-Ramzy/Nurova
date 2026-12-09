@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { AdminProduct, PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
 import request from 'supertest';
 import { DiscountLookupService } from '../src/modules/discounts/discount-lookup.service.js';
+import { FIXTURE_W1 } from './support/analytics-fixture.js';
 import { bearer, createTestApp, createUser, login, resetDatabase, type TestContext } from './support/harness.js';
 
 const CHEAP = '1500.00';
@@ -11,6 +12,7 @@ const STOCK = 5;
 const LOW_THRESHOLD = 2;
 const LOW_STOCK = 1;
 const MS_PER_DAY = 86_400_000;
+const PHONE_SUFFIX_DIGITS = 4;
 
 /** Keys that must never appear in a public body. */
 const PRIVATE_KEYS = ['costPrice', 'onHand', 'reserved', 'lowStockThreshold', 'status', 'deletedAt'];
@@ -320,6 +322,79 @@ describe('Public catalogue (e2e)', () => {
       expect(await title('en')).toBe('Aïd');
       expect(await title('fr')).toBe('Aïd');
       expect(await title('ar')).toBe('عرض aid');
+    });
+  });
+
+  describe('merchandising queries', () => {
+    const SOLD_OLD_DAYS = 31;
+    const BIG_ORDER_UNITS = 10;
+    const UNITS_A = 3;
+    const UNITS_B = 5;
+    const TOO_MANY_IDS = 25;
+    const FIXTURE_UUID = '00000000-0000-4000-8000-000000000000';
+    let sequence = 0;
+
+    beforeEach(async () => {
+      await ctx.prisma.wilaya.upsert({ where: { id: FIXTURE_W1 }, update: {}, create: { id: FIXTURE_W1, code: String(FIXTURE_W1), nameFr: 'Wilaya A', nameAr: 'ولاية' } });
+    });
+
+    /** One order of `units` of `productId`, in that status, created that many days ago. */
+    const sell = async (productId: string, units: number, status = 'delivered', daysAgo = 0): Promise<void> => {
+      sequence += 1;
+      const number = sequence;
+      const customer = await ctx.prisma.customer.create({ data: { phoneE164: `+21355500${String(number).padStart(PHONE_SUFFIX_DIGITS, '0')}`, fullName: `Client ${number}` } });
+      await ctx.prisma.order.create({
+        data: {
+          orderNumber: `BS-${number}`, customerId: customer.id, status, shippingFullName: customer.fullName, shippingPhoneE164: customer.phoneE164,
+          wilayaId: FIXTURE_W1, wilayaName: 'Wilaya A', subtotal: '1500.00', total: '1500.00', codAmount: '1500.00', createdAt: new Date(Date.now() - daysAgo * MS_PER_DAY),
+          items: { create: { productId, productTitle: 'x', sku: `S-${number}`, quantity: units, unitPrice: '1500.00', listPrice: '1500.00', lineTotal: '1500.00' } },
+        },
+      });
+    };
+
+    it('best_selling ranks by units sold in 30 days', async () => {
+      const a = await product('a', 'ا');
+      const b = await product('b', 'ب');
+      await product('c', 'ج');
+      await sell(a.id, UNITS_A);
+      await sell(b.id, UNITS_B);
+      expect(slugs(await list({ sort: 'best_selling' }))).toEqual(['b', 'a', 'c']);
+    });
+
+    it('best_selling ignores cancelled, refused, returned and old orders', async () => {
+      const a = await product('a', 'ا');
+      const b = await product('b', 'ب');
+      await Promise.all(['cancelled', 'failed_delivery', 'returning', 'returned'].map((status) => sell(a.id, BIG_ORDER_UNITS, status)));
+      await sell(a.id, BIG_ORDER_UNITS, 'delivered', SOLD_OLD_DAYS);
+      await sell(b.id, 1);
+      expect(slugs(await list({ sort: 'best_selling' }))).toEqual(['b', 'a']);
+    });
+
+    it('ids keeps the given order without sort', async () => {
+      const a = await product('a', 'ا', { price: DEAR });
+      const b = await product('b', 'ب');
+      const c = await product('c', 'ج');
+      const page = await list({ ids: [c.id, a.id, b.id] });
+      expect(slugs(page)).toEqual(['c', 'a', 'b']);
+      expect(page.total).toBe(3);
+    });
+
+    it('ids drops unpublished', async () => {
+      const a = await product('a', 'ا');
+      const draft = await product('draft', 'مسودة', { publish: false });
+      expect(slugs(await list({ ids: [draft.id, a.id] }))).toEqual(['a']);
+    });
+
+    it('ids with sort applies the sort', async () => {
+      const a = await product('a', 'ا', { price: DEAR });
+      const b = await product('b', 'ب', { price: '2000.00' });
+      const c = await product('c', 'ج');
+      expect(slugs(await list({ ids: [a.id, b.id, c.id], sort: 'price_asc' }))).toEqual(['c', 'b', 'a']);
+    });
+
+    it('more than 24 ids is a bad request', async () => {
+      const ids = Array.from({ length: TOO_MANY_IDS }, () => FIXTURE_UUID);
+      await http().get('/api/catalog/products').query({ ids }).expect(HttpStatus.BAD_REQUEST);
     });
   });
 });

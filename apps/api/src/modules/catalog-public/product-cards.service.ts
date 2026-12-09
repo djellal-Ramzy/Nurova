@@ -15,11 +15,25 @@ export const VISIBLE_PRODUCT = Prisma.sql`p.status = 'active' AND p.published_at
 /** A variant that can be bought now; its inventory item is joined as "i". */
 export const VARIANT_AVAILABLE = Prisma.sql`(NOT v.track_inventory OR v.allow_backorder OR coalesce(i.available, 0) > 0)`;
 
+/** Best sellers are ranked over this many days of orders. */
+export const BEST_SELLER_DAYS = 30;
+
+/** Orders in these statuses do not count as a sale. */
+export const NOT_SOLD_STATUSES = ['cancelled', 'failed_delivery', 'returning', 'returned'] as const;
+
+/** Units sold per product in the window; joined as "sold" only for the best_selling sort. */
+const SOLD_UNITS_JOIN = Prisma.sql`
+  LEFT JOIN (SELECT oi.product_id, SUM(oi.quantity) AS units
+               FROM order_items oi JOIN orders o ON o.id = oi.order_id
+              WHERE o.created_at > now() - make_interval(days => ${BEST_SELLER_DAYS}::int)
+                AND o.status NOT IN (${Prisma.join([...NOT_SOLD_STATUSES])})
+              GROUP BY oi.product_id) sold ON sold.product_id = s.id`;
+
 const ORDER_BY: Readonly<Record<PublicProductSort, Prisma.Sql>> = {
   newest: Prisma.sql`s.published_at DESC`,
   price_asc: Prisma.sql`s.price_min ASC`,
   price_desc: Prisma.sql`s.price_max DESC`,
-  best_selling: Prisma.sql`s.published_at DESC`, // replaced in Task 2
+  best_selling: Prisma.sql`coalesce(sold.units, 0) DESC, s.published_at DESC`,
 };
 
 export type CardQuery = {
@@ -28,6 +42,8 @@ export type CardQuery = {
   /** Conditions on the aggregates "s" (price_min, price_max, available). */
   having: Prisma.Sql[];
   sort: PublicProductSort;
+  /** When set, results come in this order of product ids instead of `sort`. */
+  idOrder?: readonly string[];
   limit: number;
   offset: number;
 };
@@ -97,8 +113,9 @@ export class ProductCardsService {
              s.compare_at::text AS "compareAt", s.cheapest_compare_at::text AS "cheapestCompareAt",
              s.category_paths AS "categoryPaths", s.available, count(*) OVER ()::int AS total
         FROM s
+        ${query.sort === 'best_selling' ? SOLD_UNITS_JOIN : Prisma.empty}
        WHERE ${and(query.having)}
-       ORDER BY ${ORDER_BY[query.sort]}, s.id
+       ORDER BY ${query.idOrder ? Prisma.sql`array_position(${[...query.idOrder]}::uuid[], s.id)` : ORDER_BY[query.sort]}, s.id
        LIMIT ${query.limit} OFFSET ${query.offset}`;
     return { cards: await this.build(locale, rows), total: rows[0]?.total ?? 0 };
   }

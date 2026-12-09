@@ -99,12 +99,13 @@ export class PublicProductsService {
         where.push(coveredBy(chosen));
       }
     }
+    if (query.ids) where.push(Prisma.sql`p.id = ANY(${query.ids}::uuid[])`);
     groupFilters(query.filter ?? []).forEach((values, code) => where.push(attributeCondition(code, values)));
     const having: Prisma.Sql[] = [];
     if (query.inStock) having.push(Prisma.sql`s.available`);
     if (query.priceMin !== undefined) having.push(Prisma.sql`s.price_max >= ${query.priceMin}`);
     if (query.priceMax !== undefined) having.push(Prisma.sql`s.price_min <= ${query.priceMax}`);
-    const { items, total } = await this.cards.query(locale, { where, having, sort: query.sort ?? 'newest', limit: pageSize, offset: (page - 1) * pageSize });
+    const { items, total } = await this.cards.query(locale, { where, having, sort: query.sort ?? 'newest', idOrder: query.ids && !query.sort ? query.ids : undefined, limit: pageSize, offset: (page - 1) * pageSize });
     return { items, total, page, pageSize };
   }
 
