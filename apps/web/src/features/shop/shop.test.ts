@@ -6,7 +6,7 @@ import { shopFr } from '@/i18n/dictionaries/storefront/fr';
 import { countdownText, saleOfCard } from './sale';
 import { DEFAULT_SHOP_PARAMS, parseShopParams, shopSearch, toCatalogQuery, toFacetsQuery, type ShopParams } from './shop-params';
 import { shopChips, clearAllHref, type ShopChipCopy } from './shop-chips';
-import { pageWindow } from './page-window';
+import { emptyKind, listingTotal, pageWindow, previousPage } from './page-window';
 import { EMPTY_FACETS, EMPTY_PAGE, fetchShopListing } from './catalog-api';
 import { chosenCount, stagedPrice, toggleStaged } from './staged';
 import { stagedCountAction } from './staged-count-action';
@@ -115,6 +115,24 @@ describe('shop address: options, default sort, chips, pages', () => {
     expect(pageWindow(NINE, NINE)).toEqual([5, 6, 7, 8, 9]);
     expect(pageWindow(1, 1)).toEqual([1]);
   });
+
+  test('empty state: none with cards, past the end when there are results on earlier pages, else no match or no products', () => {
+    expect(emptyKind(1, FIVE, true)).toBe('none');
+    expect(emptyKind(0, FIVE, false)).toBe('past_end');
+    expect(emptyKind(0, FIVE, true)).toBe('past_end');
+    expect(emptyKind(0, 0, true)).toBe('no_match');
+    expect(emptyKind(0, 0, false)).toBe('no_products');
+  });
+
+  test('listing total: the page\'s own total, or the facets\' total on an empty page (the list counts only its rows)', () => {
+    expect(listingTotal(1, FIVE, NINE)).toBe(FIVE);
+    expect(listingTotal(0, 0, NINE)).toBe(NINE);
+  });
+
+  test('previous arrow never points past the last page', () => {
+    expect(previousPage(THIRD_PAGE, FIVE)).toBe(SECOND_PAGE);
+    expect(previousPage(NINE, SECOND_PAGE)).toBe(SECOND_PAGE);
+  });
 });
 
 describe('Cloudinary images', () => {
@@ -171,7 +189,7 @@ describe('sales on the storefront', () => {
 });
 
 describe('shop copy for counts, chips and pages', () => {
-  const KEYS = ['priceUnder', 'priceFrom', 'priceBetween', 'removeFilter', 'clearAll', 'firstPage', 'lastPage', 'previousPage', 'nextPage'] as const;
+  const KEYS = ['priceUnder', 'priceFrom', 'priceBetween', 'removeFilter', 'clearAll', 'firstPage', 'lastPage', 'previousPage', 'nextPage', 'pastLastPage'] as const;
 
   test.each([
     { language: 'ar', copy: shopAr },

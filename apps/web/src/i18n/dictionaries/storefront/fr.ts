@@ -24,6 +24,7 @@ export const shopFr = {
   results: '{count} produits',
   empty: 'Pas encore de produit. Revenez bientôt.',
   emptyFiltered: 'Aucun produit ne correspond. Essayez avec moins de filtres.',
+  pastLastPage: 'Cette page est au-delà de la dernière.',
   previous: 'Précédent',
   next: 'Suivant',
   page: 'Page {page} sur {pages}',

@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/config';
 import type { ShopCopy } from '@/i18n/dictionaries/storefront/en';
 import { fill, formatNumber } from '@/i18n/format';
 import { cn } from '@/lib/utils';
-import { pageWindow } from '../page-window';
+import { pageWindow, previousPage } from '../page-window';
 
 const FIRST_PAGE = 1;
 
@@ -46,7 +46,7 @@ export const ShopPagination = ({ page, pages, pageHref, locale, copy }: ShopPagi
           <Step target={FIRST_PAGE} enabled={hasPrevious} label={copy.firstPage} icon={ChevronsLeftIcon} pageHref={pageHref} />
         </li>
         <li>
-          <Step target={page - 1} enabled={hasPrevious} label={copy.previousPage} icon={ChevronLeftIcon} rel="prev" pageHref={pageHref} />
+          <Step target={previousPage(page, pages)} enabled={hasPrevious} label={copy.previousPage} icon={ChevronLeftIcon} rel="prev" pageHref={pageHref} />
         </li>
         {pageWindow(page, pages).map((number) => (
           <li key={number}>

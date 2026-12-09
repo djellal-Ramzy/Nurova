@@ -7,9 +7,11 @@ import { buttonVariants } from '@/components/ui/button';
 import { OVER_BAND } from '@/features/storefront/components/page-intro';
 import type { Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
+import type { ShopCopy } from '@/i18n/dictionaries/storefront/en';
 import { fill, formatNumber } from '@/i18n/format';
 import { cn } from '@/lib/utils';
 import { clearAllHref, shopChips } from '../shop-chips';
+import { emptyKind, listingTotal, type EmptyKind } from '../page-window';
 import { shopSearch, type ShopParams } from '../shop-params';
 import { FacetPanel, type CategoryLevel } from './facet-panel';
 import { FilterSheet } from './filter-sheet';
@@ -26,6 +28,14 @@ const GRID_STAGGER = 0.05;
 const GRID_DELAY = 0.25;
 
 const CARD = 'rounded-xl bg-card shadow-sm ring-1 ring-black/5';
+const FIRST_PAGE = 1;
+
+/** The line under the empty-grid icon, per reason. */
+const EMPTY_MESSAGE: Readonly<Record<Exclude<EmptyKind, 'none'>, (copy: ShopCopy) => string>> = {
+  past_end: (copy) => copy.pastLastPage,
+  no_match: (copy) => copy.emptyFiltered,
+  no_products: (copy) => copy.empty,
+};
 
 type ShopViewProps = {
   locale: Locale;
@@ -52,10 +62,12 @@ type ShopViewProps = {
  */
 export const ShopView = ({ locale, t, params, page, facets, basePath, showCategories, categoryLevel, category, campaign }: ShopViewProps): ReactNode => {
   const copy = t.shop;
-  const pages = page.pageSize > 0 ? Math.max(1, Math.ceil(page.total / page.pageSize)) : 1;
+  const total = listingTotal(page.items.length, page.total, facets.total);
+  const pages = page.pageSize > 0 ? Math.max(1, Math.ceil(total / page.pageSize)) : 1;
   const pageHref = (target: number): string => `${basePath}${shopSearch({ ...params, page: target })}`;
   const chips = shopChips(params, facets, basePath, { locale, inStock: copy.inStock, onSale: copy.onSale, priceUnder: copy.priceUnder, priceFrom: copy.priceFrom, priceBetween: copy.priceBetween });
   const clearHref = clearAllHref(params, basePath);
+  const empty = emptyKind(page.items.length, total, chips.length > 0);
 
   return (
     <div className={cn('relative mx-auto grid max-w-7xl items-start gap-6 px-4 sm:px-6 lg:grid-cols-[17rem_minmax(0,1fr)]', OVER_BAND)}>
@@ -76,7 +88,7 @@ export const ShopView = ({ locale, t, params, page, facets, basePath, showCatego
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="text-sm text-muted-foreground tabular-nums">
               {params.q ? `${fill(copy.searchResults, { q: params.q })} · ` : ''}
-              {fill(copy.results, { count: formatNumber(locale, page.total) })}
+              {fill(copy.results, { count: formatNumber(locale, total) })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <div className="lg:hidden">
@@ -95,19 +107,24 @@ export const ShopView = ({ locale, t, params, page, facets, basePath, showCatego
           </div>
           <ShopChipsBar chips={chips} clearHref={clearHref} copy={copy} />
         </div>
-        {page.items.length === 0 ? (
+        {empty === 'none' ? null : (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-dawn/15">
               <PackageSearchIcon className="size-6 text-foreground" />
             </span>
-            <p className="max-w-sm text-muted-foreground">{chips.length > 0 ? copy.emptyFiltered : copy.empty}</p>
-            {chips.length > 0 ? (
+            <p className="max-w-sm text-muted-foreground">{EMPTY_MESSAGE[empty](copy)}</p>
+            {empty === 'past_end' ? (
+              <Link href={pageHref(FIRST_PAGE)} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11')}>
+                {copy.firstPage}
+              </Link>
+            ) : null}
+            {empty === 'no_match' ? (
               <Link href={clearHref} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11')}>
                 {copy.clearAll}
               </Link>
             ) : null}
           </div>
-        ) : null}
+        )}
         {/* Keyed by the address so every new page or filter replays the entrance. */}
         <RevealGroup
           key={`${basePath}${shopSearch(params)}`}

@@ -22,6 +22,7 @@ export const shopEn = {
   results: '{count} products',
   empty: 'No product yet. Come back soon.',
   emptyFiltered: 'No product matches. Try fewer filters.',
+  pastLastPage: 'This page is past the last one.',
   previous: 'Previous',
   next: 'Next',
   page: 'Page {page} of {pages}',

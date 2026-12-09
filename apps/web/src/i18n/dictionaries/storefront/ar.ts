@@ -24,6 +24,7 @@ export const shopAr = {
   results: '{count} منتج',
   empty: 'لا توجد منتجات بعد. عد قريباً.',
   emptyFiltered: 'لا يوجد منتج مطابق. جرّب فلاتر أقل.',
+  pastLastPage: 'هذه الصفحة بعد آخر صفحة من النتائج.',
   previous: 'السابق',
   next: 'التالي',
   page: 'الصفحة {page} من {pages}',
