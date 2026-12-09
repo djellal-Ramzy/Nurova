@@ -16,7 +16,7 @@ type ShopFiltersProps = { params: ShopParams; attributeFilters: readonly PublicF
 /** The sort menu: best selling is not offered in the shop yet. */
 const SHOP_SORTS = PUBLIC_PRODUCT_SORTS.filter((sort): sort is Exclude<PublicProductSort, 'best_selling'> => sort !== 'best_selling');
 
-const DEFAULTS: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: false, page: 1, filters: [] };
+const DEFAULTS: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: false, page: 1, filters: [], options: [] };
 
 /** Every change goes to the address bar: filtered pages can be shared and the server renders them. */
 export const ShopFilters = ({ params, attributeFilters }: ShopFiltersProps): ReactNode => {

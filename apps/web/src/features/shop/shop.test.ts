@@ -4,7 +4,10 @@ import { shopEn } from '@/i18n/dictionaries/storefront/en';
 import { shopAr } from '@/i18n/dictionaries/storefront/ar';
 import { shopFr } from '@/i18n/dictionaries/storefront/fr';
 import { countdownText, saleOfCard } from './sale';
-import { parseShopParams, shopSearch, toCatalogQuery, type ShopParams } from './shop-params';
+import { DEFAULT_SHOP_PARAMS, parseShopParams, shopSearch, toCatalogQuery, toFacetsQuery, type ShopParams } from './shop-params';
+import { shopChips, clearAllHref, type ShopChipCopy } from './shop-chips';
+import { pageWindow } from './page-window';
+import { EMPTY_FACETS } from './catalog-api';
 
 const WIDTH = 640;
 const SECOND_PAGE = 2;
@@ -14,30 +17,30 @@ describe('shop filters and the URL', () => {
   test('reads filters from the address, ignoring what it does not know', () => {
     expect(
       parseShopParams({ q: ' robe ', sort: 'price_asc', priceMin: '1000', priceMax: 'abc', inStock: '1', page: '2', filter: ['material:cotton', 'bad filter'], utm: 'x' }),
-    ).toEqual({ q: 'robe', sort: 'price_asc', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: SECOND_PAGE, filters: ['material:cotton'] });
-    expect(parseShopParams({ sort: 'cheapest', page: '-3' })).toMatchObject({ sort: 'newest', page: 1 });
+    ).toEqual({ q: 'robe', sort: 'price_asc', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: SECOND_PAGE, filters: ['material:cotton'], options: [] });
+    expect(parseShopParams({ sort: 'cheapest', page: '-3' })).toMatchObject({ sort: 'best_selling', page: 1 });
   });
 
-  test('a sort the shop menu does not offer falls back to the default', () => {
-    expect(parseShopParams({ sort: 'best_selling' }).sort).toBe('newest');
+  test('best selling is a valid sort and the default', () => {
+    expect(parseShopParams({ sort: 'best_selling' }).sort).toBe('best_selling');
   });
 
   test('writes them back, leaving defaults out', () => {
-    const params: ShopParams = { q: 'robe', sort: 'newest', priceMin: '', priceMax: '5000', inStock: true, onSale: false, page: 1, filters: ['material:cotton', 'material:linen'] };
-    expect(shopSearch(params)).toBe('?q=robe&priceMax=5000&inStock=1&filter=material%3Acotton&filter=material%3Alinen');
-    expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [], page: SECOND_PAGE })).toBe('?page=2');
-    expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [] })).toBe('');
+    const params: ShopParams = { q: 'robe', sort: 'newest', priceMin: '', priceMax: '5000', inStock: true, onSale: false, page: 1, filters: ['material:cotton', 'material:linen'], options: [] };
+    expect(shopSearch(params)).toBe('?q=robe&sort=newest&priceMax=5000&inStock=1&filter=material%3Acotton&filter=material%3Alinen');
+    expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [], page: SECOND_PAGE })).toBe('?sort=newest&page=2');
+    expect(shopSearch({ ...params, q: '', priceMax: '', inStock: false, filters: [], options: [] })).toBe('?sort=newest');
   });
 
   test('round-trips through the address', () => {
-    const params: ShopParams = { q: 'جاكيت', sort: 'price_desc', priceMin: '100', priceMax: '', inStock: false, onSale: false, page: SECOND_PAGE, filters: ['washable:true'] };
+    const params: ShopParams = { q: 'جاكيت', sort: 'price_desc', priceMin: '100', priceMax: '', inStock: false, onSale: false, page: SECOND_PAGE, filters: ['washable:true'], options: [] };
     const search = new URLSearchParams(shopSearch(params));
     const raw = Object.fromEntries([...new Set(search.keys())].map((key) => [key, search.getAll(key).length > 1 ? search.getAll(key) : (search.get(key) ?? '')]));
     expect(parseShopParams(raw)).toEqual(params);
   });
 
   test('becomes the catalogue API query', () => {
-    expect(toCatalogQuery({ q: '', sort: 'newest', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: 1, filters: ['material:cotton'] }, 'fr', 'robes')).toEqual({
+    expect(toCatalogQuery({ q: '', sort: 'newest', priceMin: '1000', priceMax: '', inStock: true, onSale: false, page: 1, filters: ['material:cotton'], options: [] }, 'fr', 'robes')).toEqual({
       locale: 'fr',
       category: 'robes',
       priceMin: MIN_PRICE,
@@ -46,6 +49,67 @@ describe('shop filters and the URL', () => {
       page: 1,
       filter: ['material:cotton'],
     });
+  });
+});
+
+describe('shop address: options, default sort, chips, pages', () => {
+  const CHIP_COPY: ShopChipCopy = { locale: 'en', inStock: 'In stock', onSale: 'On sale', priceUnder: 'Under {amount}', priceFrom: 'From {amount}', priceBetween: '{min} to {max}' };
+  const THIRD_PAGE = 3;
+  const FIVE = 5;
+  const NINE = 9;
+
+  test('options round-trip through the address', () => {
+    const params = parseShopParams({ option: ['size:m', 'color:black'] });
+    expect(params.options).toEqual(['size:m', 'color:black']);
+    expect(shopSearch(params)).toBe('?option=size%3Am&option=color%3Ablack');
+  });
+
+  test('drops a malformed option', () => expect(parseShopParams({ option: 'size' }).options).toEqual([]));
+
+  test('best selling is the default and stays out of the address', () => {
+    expect(parseShopParams({}).sort).toBe('best_selling');
+    expect(shopSearch({ ...DEFAULT_SHOP_PARAMS, sort: 'newest' })).toBe('?sort=newest');
+    expect(shopSearch(DEFAULT_SHOP_PARAMS)).toBe('');
+  });
+
+  test('the catalogue query sends options and the facets query has no sort or page', () => {
+    const params = { ...DEFAULT_SHOP_PARAMS, page: THIRD_PAGE, options: ['size:m'] };
+    expect(toCatalogQuery(params, 'ar')).toMatchObject({ option: ['size:m'], sort: 'best_selling', page: THIRD_PAGE });
+    const facets = toFacetsQuery(params, 'ar', 'robes', 'eid');
+    expect(facets).not.toHaveProperty('page');
+    expect(facets).not.toHaveProperty('sort');
+    expect(facets).toMatchObject({ locale: 'ar', category: 'robes', campaign: 'eid', option: ['size:m'] });
+  });
+
+  test('a chip removes only its own choice and resets the page', () => {
+    const params = { ...DEFAULT_SHOP_PARAMS, options: ['size:m'], onSale: true, page: THIRD_PAGE };
+    const facets = { ...EMPTY_FACETS, variantOptions: [{ name: 'size', label: 'Size', values: [{ code: 'm', label: 'M', count: 2, swatchHex: null }] }] };
+    const chips = shopChips(params, facets, '/ar/shop', CHIP_COPY);
+    expect(chips.find((chip) => chip.label === 'M')).toMatchObject({ href: '/ar/shop?onSale=1' });
+    expect(chips.find((chip) => chip.key.startsWith('onSale'))?.href).toBe('/ar/shop?option=size%3Am');
+  });
+
+  test('chips and clear-all href from an empty result', () => {
+    const params = { ...DEFAULT_SHOP_PARAMS, sort: 'newest' as const, q: 'robe', filters: ['material:cotton'], options: ['size:m'], inStock: true, page: THIRD_PAGE };
+    const chips = shopChips(params, EMPTY_FACETS, '/ar/shop', CHIP_COPY);
+    expect(chips.map((chip) => chip.label)).toEqual(['“robe”', 'In stock', 'cotton', 'm']);
+    expect(clearAllHref(params, '/ar/shop')).toBe('/ar/shop?sort=newest');
+    expect(clearAllHref(DEFAULT_SHOP_PARAMS, '/ar/shop')).toBe('/ar/shop');
+  });
+
+  test('price chip wording', () => {
+    const label = (priceMin: string, priceMax: string): string | undefined =>
+      shopChips({ ...DEFAULT_SHOP_PARAMS, priceMin, priceMax }, EMPTY_FACETS, '/en/shop', CHIP_COPY)[0]?.label;
+    expect(label('', '5000')).toMatch(/^Under /);
+    expect(label('1000', '')).toMatch(/^From /);
+    expect(label('1000', '5000')).toMatch(/ to /);
+  });
+
+  test('page window', () => {
+    expect(pageWindow(1, THIRD_PAGE)).toEqual([1, 2, 3]);
+    expect(pageWindow(FIVE, NINE)).toEqual([3, 4, 5, 6, 7]);
+    expect(pageWindow(NINE, NINE)).toEqual([5, 6, 7, 8, 9]);
+    expect(pageWindow(1, 1)).toEqual([1]);
   });
 });
 
@@ -72,7 +136,7 @@ describe('sales on the storefront', () => {
   const ELEVEN_DAYS = 11 * 24 * 60;
 
   test('onSale round-trips in the URL', () => {
-    const params: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: true, page: 1, filters: [] };
+    const params: ShopParams = { ...DEFAULT_SHOP_PARAMS, onSale: true };
     expect(shopSearch(params)).toBe('?onSale=1');
     expect(parseShopParams({ onSale: '1' })).toEqual(params);
     expect(parseShopParams({ onSale: 'yes' }).onSale).toBe(false);

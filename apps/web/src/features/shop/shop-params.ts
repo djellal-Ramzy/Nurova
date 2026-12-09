@@ -13,11 +13,13 @@ export type ShopParams = {
   page: number;
   /** "attribute:value" pairs. */
   filters: string[];
+  /** "option:value" pairs of a variant option (size, colour). */
+  options: string[];
 };
 
 export type RawSearchParams = Readonly<Record<string, string | string[] | undefined>>;
 
-const DEFAULT_SORT: PublicProductSort = 'newest';
+const DEFAULT_SORT: PublicProductSort = 'best_selling';
 const MAX_QUERY_LENGTH = 100;
 
 // A price: digits with an optional decimal part. Matches "1500", "1500.5"; rejects "abc", "-3", "1,5".
@@ -32,14 +34,30 @@ const PAGE = /^[1-9]\d*$/;
 // https://regex101.com/?flavor=javascript&regex=%5E%5Ba-z%5D%5Ba-z0-9_%5D%7B0%2C49%7D%3A%5Ba-z0-9_%5D%7B1%2C50%7D%24&flags=gm&testString=material%3Acotton%0Awashable%3Atrue%0Abad%20filter%0AMaterial%3Ax
 const FILTER = /^[a-z][a-z0-9_]{0,49}:[a-z0-9_]{1,50}$/;
 
+// One variant-option filter "name:value": a name without a colon, a colon, a value; case and spaces are ignored when matching.
+// Matches "size:m", "Color:Noir"; rejects "size", ":m".
+// https://regex101.com/?flavor=javascript&regex=%5E%5B%5E%3A%5D%7B1%2C50%7D%3A.%7B1%2C50%7D%24&flags=gm&testString=size%3Am%0AColor%3ANoir%0Asize%0A%3Am
+const OPTION = /^[^:]{1,50}:.{1,50}$/;
+
 const first = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? '')).trim();
 const all = (value: string | string[] | undefined): string[] => {
   if (Array.isArray(value)) return value;
   return value ? [value] : [];
 };
 
-/** Best selling is not in the shop menu yet, so an address asking for it gets the default order. */
-const isSort = (value: string): value is PublicProductSort => value !== 'best_selling' && PUBLIC_PRODUCT_SORTS.some((sort) => sort === value);
+const isSort = (value: string): value is PublicProductSort => PUBLIC_PRODUCT_SORTS.some((sort) => sort === value);
+
+export const DEFAULT_SHOP_PARAMS: ShopParams = {
+  q: '',
+  sort: DEFAULT_SORT,
+  priceMin: '',
+  priceMax: '',
+  inStock: false,
+  onSale: false,
+  page: 1,
+  filters: [],
+  options: [],
+};
 
 export const parseShopParams = (raw: RawSearchParams): ShopParams => {
   const sort = first(raw.sort);
@@ -55,6 +73,7 @@ export const parseShopParams = (raw: RawSearchParams): ShopParams => {
     onSale: first(raw.onSale) === '1',
     page: PAGE.test(page) ? Number(page) : 1,
     filters: [...new Set(all(raw.filter).filter((filter) => FILTER.test(filter)))],
+    options: [...new Set(all(raw.option).filter((option) => OPTION.test(option)))],
   };
 };
 
@@ -69,6 +88,7 @@ export const shopSearch = (params: ShopParams): string => {
   if (params.onSale) search.set('onSale', '1');
   if (params.page > 1) search.set('page', String(params.page));
   params.filters.forEach((filter) => search.append('filter', filter));
+  params.options.forEach((option) => search.append('option', option));
   const text = search.toString();
   return text ? `?${text}` : '';
 };
@@ -86,4 +106,15 @@ export const toCatalogQuery = (params: ShopParams, locale: ContentLocale, catego
   sort: params.sort,
   page: params.page,
   ...(params.filters.length > 0 ? { filter: params.filters } : {}),
+  ...(params.options.length > 0 ? { option: params.options } : {}),
 });
+
+type CatalogQuery = ReturnType<typeof toCatalogQuery>;
+
+/** GET /api/catalog/facets parameters: the product filters without order or page. */
+export const toFacetsQuery = (params: ShopParams, locale: ContentLocale, category?: string, campaign?: string): Omit<CatalogQuery, 'sort' | 'page'> => {
+  const query: Partial<CatalogQuery> = toCatalogQuery(params, locale, category, campaign);
+  delete query.sort;
+  delete query.page;
+  return query as Omit<CatalogQuery, 'sort' | 'page'>;
+};
