@@ -9,6 +9,7 @@ export const shopAr = {
   filters: 'الفلاتر',
   sort: 'الترتيب',
   sorts: {
+    best_selling: 'الأكثر مبيعًا',
     newest: 'الأحدث',
     price_asc: 'السعر: من الأقل إلى الأعلى',
     price_desc: 'السعر: من الأعلى إلى الأقل',
@@ -42,6 +43,15 @@ export const shopAr = {
   breadcrumbs: 'مسار التصفح',
   home: 'الرئيسية',
   searchResults: 'نتائج البحث عن «{q}»',
+  priceUnder: 'أقل من {amount}',
+  priceFrom: 'من {amount}',
+  priceBetween: 'من {min} إلى {max}',
+  removeFilter: 'إزالة الفلتر: ',
+  clearAll: 'مسح الكل',
+  firstPage: 'الصفحة الأولى',
+  lastPage: 'الصفحة الأخيرة',
+  previousPage: 'الصفحة السابقة',
+  nextPage: 'الصفحة التالية',
 } satisfies ShopCopy;
 
 export const productAr = {

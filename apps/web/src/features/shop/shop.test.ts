@@ -165,3 +165,29 @@ describe('sales on the storefront', () => {
     expect(countdownText(shopEn, 'en', later(-ONE_MINUTE), NOW)).toBe('Offer ended');
   });
 });
+
+describe('shop copy for counts, chips and pages', () => {
+  const KEYS = ['priceUnder', 'priceFrom', 'priceBetween', 'removeFilter', 'clearAll', 'firstPage', 'lastPage', 'previousPage', 'nextPage'] as const;
+
+  test.each([
+    { language: 'ar', copy: shopAr },
+    { language: 'fr', copy: shopFr },
+    { language: 'en', copy: shopEn },
+  ])('$language defines every new key', ({ copy }) => {
+    const texts: Record<string, unknown> = copy;
+    const filled = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+    KEYS.forEach((key) => expect(filled(texts[key]), key).toBe(true));
+    const sorts: Record<string, unknown> = copy.sorts;
+    expect(filled(sorts.best_selling)).toBe(true);
+  });
+
+  test('price chip wording carries its placeholders', () => {
+    [shopAr, shopFr, shopEn].forEach((copy) => {
+      const texts: Record<string, unknown> = copy;
+      expect(texts.priceUnder).toContain('{amount}');
+      expect(texts.priceFrom).toContain('{amount}');
+      expect(texts.priceBetween).toContain('{min}');
+      expect(texts.priceBetween).toContain('{max}');
+    });
+  });
+});

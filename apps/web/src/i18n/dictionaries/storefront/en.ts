@@ -7,6 +7,7 @@ export const shopEn = {
   filters: 'Filters',
   sort: 'Sort',
   sorts: {
+    best_selling: 'Best sellers',
     newest: 'Newest',
     price_asc: 'Price, low to high',
     price_desc: 'Price, high to low',
@@ -41,6 +42,15 @@ export const shopEn = {
   breadcrumbs: 'Breadcrumbs',
   home: 'Home',
   searchResults: 'Results for “{q}”',
+  priceUnder: 'Under {amount}',
+  priceFrom: 'From {amount}',
+  priceBetween: '{min} to {max}',
+  removeFilter: 'Remove filter: ',
+  clearAll: 'Clear all',
+  firstPage: 'First page',
+  lastPage: 'Last page',
+  previousPage: 'Previous page',
+  nextPage: 'Next page',
 };
 
 export type ShopCopy = typeof shopEn;

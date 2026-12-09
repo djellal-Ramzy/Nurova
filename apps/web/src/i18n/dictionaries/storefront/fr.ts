@@ -9,6 +9,7 @@ export const shopFr = {
   filters: 'Filtres',
   sort: 'Trier',
   sorts: {
+    best_selling: 'Meilleures ventes',
     newest: 'Nouveautés',
     price_asc: 'Prix croissant',
     price_desc: 'Prix décroissant',
@@ -42,6 +43,15 @@ export const shopFr = {
   breadcrumbs: 'Fil d’Ariane',
   home: 'Accueil',
   searchResults: 'Résultats pour « {q} »',
+  priceUnder: 'Moins de {amount}',
+  priceFrom: 'À partir de {amount}',
+  priceBetween: 'De {min} à {max}',
+  removeFilter: 'Retirer le filtre : ',
+  clearAll: 'Tout effacer',
+  firstPage: 'Première page',
+  lastPage: 'Dernière page',
+  previousPage: 'Page précédente',
+  nextPage: 'Page suivante',
 } satisfies ShopCopy;
 
 export const productFr = {

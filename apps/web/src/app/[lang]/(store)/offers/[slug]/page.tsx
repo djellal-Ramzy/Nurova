@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { Countdown } from '@/components/shared/countdown';
-import { fetchCampaign, fetchCategories, fetchProducts } from '@/features/shop/catalog-api';
+import { fetchCampaign, fetchShopListing } from '@/features/shop/catalog-api';
 import { CloudImage } from '@/features/shop/components/cloud-image';
 import { ShopSkeleton } from '@/features/shop/components/shop-skeleton';
 import { ShopView } from '@/features/shop/components/shop-view';
-import { parseShopParams, toCatalogQuery, type RawSearchParams } from '@/features/shop/shop-params';
+import { parseShopParams, toCatalogQuery, toFacetsQuery, type RawSearchParams } from '@/features/shop/shop-params';
 import { PageIntro, STORE_CANVAS } from '@/features/storefront/components/page-intro';
 import { isLocale, localizePath, type Locale } from '@/i18n/config';
 import { getDictionary, type Dictionary } from '@/i18n/dictionaries';
@@ -67,6 +67,7 @@ const OfferContent = async ({ params, searchParams }: OfferParams): Promise<Reac
 
 const OfferResults = async ({ locale, t, slug, searchParams }: { locale: Locale; t: Dictionary; slug: string; searchParams: Promise<RawSearchParams> }): Promise<ReactNode> => {
   const query = parseShopParams(await searchParams);
-  const [page, categories] = await Promise.all([fetchProducts(toCatalogQuery(query, locale, undefined, slug)), fetchCategories(locale)]);
-  return <ShopView locale={locale} t={t} params={query} page={page} categories={categories} attributeFilters={[]} basePath={localizePath(locale, offerPath(slug))} />;
+  const { page, facets } = await fetchShopListing(toCatalogQuery(query, locale, undefined, slug), toFacetsQuery(query, locale, undefined, slug));
+  // No category group: its links go to /shop/c/… and would leave the campaign.
+  return <ShopView locale={locale} t={t} params={query} page={page} facets={facets} basePath={localizePath(locale, offerPath(slug))} showCategories={false} />;
 };

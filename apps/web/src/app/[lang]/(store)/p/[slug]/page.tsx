@@ -14,7 +14,7 @@ import { RecentlyViewed } from '@/features/product-page/components/recently-view
 import { productJsonLd, productMetadata, productPathOf, serializeJsonLd } from '@/features/product-page/metadata';
 import { fetchProduct } from '@/features/shop/catalog-api';
 import { ProductCard } from '@/features/shop/components/product-card';
-import { categoryPath } from '@/features/shop/components/shop-view';
+import { categoryPath } from '@/features/shop/components/shop-links';
 import type { RawSearchParams } from '@/features/shop/shop-params';
 import { isLocale, localizePath, type Locale } from '@/i18n/config';
 import { getDictionary, type Dictionary } from '@/i18n/dictionaries';
