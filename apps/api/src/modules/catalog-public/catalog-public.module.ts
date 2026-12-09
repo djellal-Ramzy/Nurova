@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DiscountsModule } from '../discounts/discounts.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { MediaModule } from '../media/media.module.js';
+import { CatalogFiltersService } from './catalog-filters.js';
 import { CatalogPublicController } from './catalog-public.controller.js';
 import { ProductCardsService } from './product-cards.service.js';
 import { PublicCampaignsService } from './public-campaigns.service.js';
@@ -12,7 +13,7 @@ import { PublicProductsService } from './public-products.service.js';
 @Module({
   imports: [InventoryModule, MediaModule, DiscountsModule],
   controllers: [CatalogPublicController],
-  providers: [ProductCardsService, PublicProductsService, PublicCategoriesService, PublicCampaignsService],
+  providers: [CatalogFiltersService, ProductCardsService, PublicProductsService, PublicCategoriesService, PublicCampaignsService],
   exports: [ProductCardsService],
 })
 export class CatalogPublicModule {}

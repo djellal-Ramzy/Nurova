@@ -7,20 +7,14 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
 import { toAttributeKind } from '../catalog-admin/attributes/attribute-view.js';
+import { CatalogFiltersService, conditionsWithout } from './catalog-filters.js';
 import { alternatesOf, pick, pickRow, preferLocale } from './localize.js';
 import { ProductCardsService } from './product-cards.service.js';
 import { PublicCategoriesService } from './public-categories.service.js';
 import { DEFAULT_PUBLIC_PAGE_SIZE, type PublicProductsQuery } from './public-query.dto.js';
-import { coveredBy, onSaleCondition, saleOf } from './sale-of.js';
+import { saleOf } from './sale-of.js';
 
 const PRICE_DECIMALS = 2;
-const FILTER_SEPARATOR = ':';
-
-// One LIKE special character: backslash, percent or underscore. In "50%_off\" it finds "%", "_" and "\"; "abc" has none.
-// https://regex101.com/?flavor=javascript&regex=%5B%5C%5C%25_%5D&flags=g&testString=50%25_off%5C%0Aabc
-const LIKE_SPECIAL = /[\\%_]/g;
-
-const escapeLike = (value: string): string => value.replace(LIKE_SPECIAL, (character) => `\\${character}`);
 
 const DETAIL_INCLUDE = {
   translations: true,
@@ -40,22 +34,6 @@ const DETAIL_INCLUDE = {
   relatedFrom: { where: { kind: 'related' }, orderBy: { position: 'asc' }, select: { relatedProductId: true } },
 } satisfies Prisma.ProductInclude;
 
-/** Filters grouped by attribute: values of one attribute are alternatives, attributes combine. */
-const groupFilters = (filters: readonly string[]): Map<string, string[]> =>
-  filters.reduce((groups, filter) => {
-    const [code, value] = filter.split(FILTER_SEPARATOR);
-    return groups.set(code, [...(groups.get(code) ?? []), value]);
-  }, new Map<string, string[]>());
-
-const attributeCondition = (code: string, values: readonly string[]): Prisma.Sql => Prisma.sql`EXISTS (
-  SELECT 1 FROM product_attribute_values pav
-    JOIN attribute_definitions ad ON ad.id = pav.attribute_id AND ad.code = ${code} AND ad.filterable AND ad.is_active
-    LEFT JOIN product_attribute_value_options pavo ON pavo.value_id = pav.id
-    LEFT JOIN attribute_options ao ON ao.id = pavo.option_id
-   WHERE pav.product_id = p.id
-     AND (ao.code = ANY(${[...values]}::text[])
-          OR (ad.kind = 'boolean' AND pav.boolean_value::text = ANY(${[...values]}::text[]))))`;
-
 /**
  * The storefront's products: only visible ones, only public fields. Variant
  * availability is a flag; exact stock and cost never leave the server.
@@ -69,43 +47,25 @@ export class PublicProductsService {
     private readonly cards: ProductCardsService,
     private readonly categories: PublicCategoriesService,
     private readonly discounts: DiscountLookupService,
+    private readonly filters: CatalogFiltersService,
   ) {}
 
   async list(query: PublicProductsQuery): Promise<PublicProductsPage> {
     const locale = query.locale ?? 'ar';
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_PUBLIC_PAGE_SIZE;
-    const where: Prisma.Sql[] = [];
-    if (query.category) {
-      const category = await this.categories.findActive(query.category, locale);
-      if (!category) return { items: [], total: 0, page, pageSize };
-      where.push(Prisma.sql`EXISTS (
-        SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id
-         WHERE pc.product_id = p.id AND (c.id = ${category.id}::uuid OR starts_with(c.path, ${`${category.path}/`})))`);
-    }
-    if (query.q) {
-      where.push(Prisma.sql`EXISTS (
-        SELECT 1 FROM product_translations st
-         WHERE st.product_id = p.id
-           AND (st.search_vector @@ plainto_tsquery('nuvora_search', normalize_search_text(${query.q}))
-                OR normalize_search_text(st.title) LIKE '%' || normalize_search_text(${escapeLike(query.q)}) || '%'))`);
-    }
-    if (query.campaign !== undefined || query.onSale) {
-      const campaigns = await this.discounts.liveCampaigns(new Date());
-      if (query.onSale) where.push(onSaleCondition(campaigns));
-      if (query.campaign !== undefined) {
-        const chosen = campaigns.find((rule) => rule.slug === query.campaign);
-        if (!chosen) return { items: [], total: 0, page, pageSize };
-        where.push(coveredBy(chosen));
-      }
-    }
-    if (query.ids) where.push(Prisma.sql`p.id = ANY(${query.ids}::uuid[])`);
-    groupFilters(query.filter ?? []).forEach((values, code) => where.push(attributeCondition(code, values)));
-    const having: Prisma.Sql[] = [];
-    if (query.inStock) having.push(Prisma.sql`s.available`);
-    if (query.priceMin !== undefined) having.push(Prisma.sql`s.pay_min >= ${query.priceMin}`);
-    if (query.priceMax !== undefined) having.push(Prisma.sql`s.pay_min <= ${query.priceMax}`);
-    const { items, total } = await this.cards.query(locale, { where, having, sort: query.sort ?? 'newest', idOrder: query.ids && !query.sort ? query.ids : undefined, limit: pageSize, offset: (page - 1) * pageSize });
+    const filters = await this.filters.build(query, locale);
+    if (filters.empty) return { items: [], total: 0, page, pageSize };
+    const { where, having } = conditionsWithout(filters);
+    const chosenIds = query.ids ? [Prisma.sql`p.id = ANY(${query.ids}::uuid[])`] : [];
+    const { items, total } = await this.cards.query(locale, {
+      where: [...where, ...chosenIds],
+      having,
+      sort: query.sort ?? 'newest',
+      idOrder: query.ids && !query.sort ? query.ids : undefined,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
     return { items, total, page, pageSize };
   }
 

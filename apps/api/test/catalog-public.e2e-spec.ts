@@ -399,6 +399,73 @@ describe('Public catalogue (e2e)', () => {
     });
   });
 
+  describe('option filter', () => {
+    const firstShirt = 'tshirt-un';
+    const secondShirt = 'tshirt-deux';
+
+    type ShirtVariant = { size: string; color: string; stock: number };
+
+    const slugsWhere = async (query: Record<string, unknown>): Promise<string[]> => slugs(await list(query));
+    const expectStatus = async (path: string, status: HttpStatus): Promise<void> => {
+      await http().get(`/api${path}`).expect(status);
+    };
+
+    /** A published T-shirt whose variants carry a Size and a Color. */
+    const shirt = async (slug: string, variants: readonly ShirtVariant[]): Promise<AdminProduct> => {
+      const created = await product(slug, `قميص ${slug}`);
+      const values = (key: 'size' | 'color') => [...new Set(variants.map((variant) => variant[key]))].map((value) => ({ ref: `${key}-${value}`, value }));
+      await http()
+        .put(`/api/products/${created.id}/variants`)
+        .set('Authorization', manager)
+        .send({
+          options: [
+            { name: 'Size', nameAr: 'المقاس', values: values('size') },
+            { name: 'Color', nameAr: 'اللون', values: values('color') },
+          ],
+          variants: variants.map((variant, index) => ({
+            ...(index === 0 ? { id: created.variants[0].id } : {}),
+            combination: [`size-${variant.size}`, `color-${variant.color}`],
+            sku: `SKU-${slug}-${variant.size}-${variant.color}`,
+            price: CHEAP,
+            stock: variant.stock,
+          })),
+        })
+        .expect(HttpStatus.OK);
+      return created;
+    };
+
+    beforeEach(async () => {
+      await shirt(firstShirt, [
+        { size: 'M', color: 'Red', stock: STOCK },
+        { size: 'L', color: 'Black', stock: STOCK },
+        { size: 'L', color: 'Red', stock: STOCK },
+      ]);
+      const second = await shirt(secondShirt, [{ size: 'M', color: 'Black', stock: 0 }]);
+      // The admin API trims names; a stored name with spaces and another case must still match.
+      await ctx.prisma.productOption.updateMany({ where: { productId: second.id, name: 'Size' }, data: { name: ' size ' } });
+    });
+
+    it('options must sit on one variant', async () => {
+      expect(await slugsWhere({ option: ['size:m', 'color:black'] })).toEqual([secondShirt]); // first has no M+Black
+    });
+
+    it('values inside a group are alternatives', async () => {
+      expect(await slugsWhere({ option: ['size:m', 'size:l'] })).toEqual(expect.arrayContaining([firstShirt, secondShirt]));
+    });
+
+    it('in stock applies to the matching variant', async () => {
+      expect(await slugsWhere({ option: ['size:m', 'color:black'], inStock: true })).toEqual([]);
+    });
+
+    it('option match ignores case and spaces', async () => {
+      expect(await slugsWhere({ option: ['SIZE:M'] })).toEqual(expect.arrayContaining([firstShirt, secondShirt]));
+    });
+
+    it('rejects a malformed option', async () => {
+      await expectStatus(`/catalog/products?option=size`, HttpStatus.BAD_REQUEST);
+    });
+  });
+
   describe('merchandising queries', () => {
     const SOLD_OLD_DAYS = 31;
     const BIG_ORDER_UNITS = 10;
