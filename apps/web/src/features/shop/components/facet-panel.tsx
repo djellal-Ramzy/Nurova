@@ -30,6 +30,8 @@ type FacetPanelProps = {
   categoryLevel?: CategoryLevel;
   /** Staged mode (phone sheet): choices are handed over instead of navigating. Category links stay links. */
   onChange?: (next: ShopParams) => void;
+  /** Staged mode: changes when the sheet's Clear runs, so the price fields start over (even with half-typed text). */
+  resetKey?: number;
 };
 
 type Option = { key: string; label: string; count: number; checked: boolean; swatchHex?: string | null; onToggle: (on: boolean) => void };
@@ -50,7 +52,7 @@ const GROUP_TITLE = 'mb-1 text-sm font-semibold';
  * price, variant options, attributes, in stock, on sale. A choice that would
  * leave nothing is greyed out unless it is already chosen.
  */
-export const FacetPanel = ({ params, facets, basePath, showCategories, categoryLevel, onChange }: FacetPanelProps): ReactNode => {
+export const FacetPanel = ({ params, facets, basePath, showCategories, categoryLevel, onChange, resetKey = 0 }: FacetPanelProps): ReactNode => {
   const { t, locale } = useI18n();
   const copy = t.shop;
   const router = useRouter();
@@ -101,7 +103,7 @@ export const FacetPanel = ({ params, facets, basePath, showCategories, categoryL
     <div className="flex flex-col gap-8" aria-busy={pending}>
       {showCategories ? <CategoryGroup params={params} facets={facets} locale={locale} level={categoryLevel} /> : null}
       {onChange ? (
-        <StagedPriceGroup params={params} facets={facets} locale={locale} onApply={apply} />
+        <StagedPriceGroup key={resetKey} params={params} facets={facets} locale={locale} onApply={apply} />
       ) : (
         <PriceGroup key={`${params.priceMin}-${params.priceMax}`} params={params} facets={facets} locale={locale} onApply={apply} />
       )}
@@ -243,24 +245,16 @@ type PriceTexts = { priceMin: string; priceMax: string };
 /**
  * Phone sheet: every keystroke stages the range (a half-typed amount stages no
  * bound), so "Show N products" and its count always include what is typed.
- * The fields keep what was typed; they reset only when the staged range changes
- * from outside (the sheet's Clear).
+ * The fields keep what was typed; the sheet's Clear starts them over through
+ * the panel's resetKey.
  */
 const StagedPriceGroup = ({ params, facets, locale, onApply }: PriceGroupProps): ReactNode => {
   const { t } = useI18n();
   const [fields, setFields] = useState<PriceTexts>({ priceMin: params.priceMin, priceMax: params.priceMax });
-  const [staged, setStaged] = useState<PriceTexts>({ priceMin: params.priceMin, priceMax: params.priceMax });
-  // Adjusting state while rendering (React's pattern for a changed prop): Clear empties the fields.
-  if (staged.priceMin !== params.priceMin || staged.priceMax !== params.priceMax) {
-    setStaged({ priceMin: params.priceMin, priceMax: params.priceMax });
-    setFields({ priceMin: params.priceMin, priceMax: params.priceMax });
-  }
 
   const change = (next: PriceTexts): void => {
-    const patch = stagedPrice(next.priceMin, next.priceMax);
     setFields(next);
-    setStaged(patch);
-    onApply(patch);
+    onApply(stagedPrice(next.priceMin, next.priceMax));
   };
 
   return (

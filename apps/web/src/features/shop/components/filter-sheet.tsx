@@ -91,7 +91,14 @@ const FilterSheetBody = ({ params, facets, basePath, showCategories, categoryLev
   const copy = t.shop;
   const router = useRouter();
   const [staged, setStaged] = useState<ShopParams>(params);
+  /** Bumped by Clear: the panel's price fields start over, half-typed text included. */
+  const [clears, setClears] = useState(0);
   const { count, pending } = useStagedTotal({ staged, params, facets, category, campaign });
+
+  const clear = (): void => {
+    setStaged(toggleStaged(staged, { ...DEFAULT_SHOP_PARAMS, sort: staged.sort }));
+    setClears((count) => count + 1);
+  };
 
   const show = (): void => {
     router.push(`${basePath}${shopSearch(staged)}`, { scroll: false });
@@ -113,10 +120,10 @@ const FilterSheetBody = ({ params, facets, basePath, showCategories, categoryLev
         </SheetClose>
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4" onClickCapture={closeOnLink}>
-        <FacetPanel params={staged} facets={facets} basePath={basePath} showCategories={showCategories} categoryLevel={categoryLevel} onChange={setStaged} />
+        <FacetPanel params={staged} facets={facets} basePath={basePath} showCategories={showCategories} categoryLevel={categoryLevel} onChange={setStaged} resetKey={clears} />
       </div>
       <SheetFooter className="flex-row gap-3 border-t">
-        <Button type="button" variant="outline" className="min-h-11" onClick={() => setStaged(toggleStaged(staged, { ...DEFAULT_SHOP_PARAMS, sort: staged.sort }))}>
+        <Button type="button" variant="outline" className="min-h-11" onClick={clear}>
           {copy.clearStaged}
         </Button>
         <Button type="button" className="min-h-11 flex-1" onClick={show} aria-busy={pending}>
