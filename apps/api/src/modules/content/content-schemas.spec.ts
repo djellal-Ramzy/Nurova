@@ -5,7 +5,9 @@ import {
   BANNER_TONES,
   imagePublicIds,
   parseSectionConfig,
+  SINGLETON_KINDS,
   type PageKey,
+  type ProductRailSource,
   type PromiseIcon,
   type SectionKind,
 } from '@nuvora/validation';
@@ -22,6 +24,7 @@ export type ContractsMatchValidation = [
   Expect<Equal<SectionOf<'promises'>['items'][number]['icon'], PromiseIcon>>,
   Expect<Equal<SectionOf<'banner'>['tone'], (typeof BANNER_TONES)[number]>>,
   Expect<Equal<SectionOf<'banner'>['layout'], (typeof BANNER_LAYOUTS)[number]>>,
+  Expect<Equal<SectionOf<'product_rail'>['source'], ProductRailSource>>,
 ];
 
 const STEPS_MIN = 2;
@@ -29,6 +32,11 @@ const STEPS_MAX = 6;
 const COLLECTIONS_MAX = 4;
 const NEW_ARRIVALS_MAX = 12;
 const NEW_ARRIVALS_DEFAULT = 8;
+const SPOTLIGHT_MIN = 4;
+const SPOTLIGHT_MAX = 12;
+const SPOTLIGHT_DEFAULT = 8;
+const RAIL_MAX = 24;
+const UUID_TAIL_LENGTH = 12;
 const IMAGE_WIDTH = 800;
 const IMAGE_HEIGHT = 400;
 
@@ -86,6 +94,55 @@ describe('parseSectionConfig', () => {
 
   it('rejects new_arrivals count 13', () => {
     expect(parseSectionConfig('new_arrivals', { title: { ar: 'ك' }, count: NEW_ARRIVALS_MAX + 1 }).ok).toBe(false);
+  });
+
+  describe('campaign_spotlight', () => {
+    const campaignId = '01a250ef-97d9-793c-9442-56b81e7e778a';
+    const issuePaths = (config: object): string[] => {
+      const result = parseSectionConfig('campaign_spotlight', config);
+      return result.ok ? [] : result.issues.map((issue) => issue.path);
+    };
+
+    it('needs a campaign id and a count in bounds', () => {
+      const ok = parseSectionConfig('campaign_spotlight', { campaignId });
+      expect(ok.ok).toBe(true);
+      if (ok.ok) expect(ok.config).toMatchObject({ count: SPOTLIGHT_DEFAULT });
+      expect(issuePaths({ campaignId, count: SPOTLIGHT_MIN - 1 })).toContain('count');
+      expect(issuePaths({ campaignId, count: SPOTLIGHT_MAX + 1 })).toContain('count');
+      expect(issuePaths({})).toContain('campaignId');
+    });
+  });
+
+  describe('product_rail', () => {
+    const categoryId = '01a250ef-97d9-793c-9442-56b81e7e778a';
+    const title = { ar: 'ك' };
+    const productId = (index: number): string => `01a250ef-97d9-793c-9442-${String(index).padStart(UUID_TAIL_LENGTH, '0')}`;
+    const ids = (count: number): string[] => Array.from({ length: count }, (_, index) => productId(index));
+    const issuePaths = (config: object): string[] => {
+      const result = parseSectionConfig('product_rail', { title, ...config });
+      return result.ok ? [] : result.issues.map((issue) => issue.path);
+    };
+
+    it('fields must match the source', () => {
+      expect(issuePaths({ source: 'category' })).toContain('categoryId');
+      expect(issuePaths({ source: 'category', categoryId })).toEqual([]);
+      expect(issuePaths({ source: 'best_sellers', productIds: ids(1) })).toContain('productIds');
+      expect(issuePaths({ source: 'picked', productIds: [] })).toContain('productIds');
+      expect(issuePaths({ source: 'picked', productIds: [productId(1), productId(1)] })).toContain('productIds');
+      expect(issuePaths({ source: 'picked', productIds: ids(RAIL_MAX + 1) })).toContain('productIds');
+      expect(issuePaths({ source: 'picked', productIds: ids(RAIL_MAX) })).toEqual([]);
+    });
+
+    it('parses a minimal on_sale rail with defaults', () => {
+      const result = parseSectionConfig('product_rail', { title, source: 'on_sale' });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.config).toMatchObject({ seeAll: true, count: SPOTLIGHT_DEFAULT });
+    });
+  });
+
+  it('lets the new kinds repeat', () => {
+    expect(SINGLETON_KINDS).not.toContain('campaign_spotlight');
+    expect(SINGLETON_KINDS).not.toContain('product_rail');
   });
 
   it("rejects unknown kind 'custom_html'", () => {

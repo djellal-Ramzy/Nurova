@@ -19,6 +19,7 @@ const ORDER_BY: Readonly<Record<PublicProductSort, Prisma.Sql>> = {
   newest: Prisma.sql`s.published_at DESC`,
   price_asc: Prisma.sql`s.price_min ASC`,
   price_desc: Prisma.sql`s.price_max DESC`,
+  best_selling: Prisma.sql`s.published_at DESC`, // replaced in Task 2
 };
 
 export type CardQuery = {

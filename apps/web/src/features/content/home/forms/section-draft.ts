@@ -1,10 +1,13 @@
 import {
   BANNER_LAYOUTS,
   BANNER_TONES,
+  CARD_ROW_COUNT,
   NEW_ARRIVALS_COUNT,
+  PRODUCT_RAIL_SOURCES,
   PROMISE_ICONS,
   SECTION_ITEM_LIMITS,
   sectionConfigSchemas,
+  type ProductRailSource,
   type PromiseIcon,
   type SectionKind,
 } from '@nuvora/validation';
@@ -44,6 +47,10 @@ export type SectionDraftMap = {
     tone: BannerTone;
     layout: BannerLayout;
   };
+  /** `campaignId` is '' until a campaign is picked. */
+  campaign_spotlight: { campaignId: string; title: LocalizedDraft; count: number };
+  /** `categoryId` is '' until a category is picked; `productIds` only counts for a picked row. */
+  product_rail: { title: LocalizedDraft; source: ProductRailSource; categoryId: string; productIds: string[]; count: number; seeAll: boolean };
 };
 export type SectionDraft<K extends SectionKind = SectionKind> = SectionDraftMap[K];
 
@@ -58,6 +65,7 @@ export const emptyImageAlt = emptyText;
 const [FIRST_ICON] = PROMISE_ICONS;
 const [FIRST_TONE] = BANNER_TONES;
 const [FIRST_LAYOUT] = BANNER_LAYOUTS;
+const [FIRST_RAIL_SOURCE] = PRODUCT_RAIL_SOURCES;
 
 export const emptyItem = {
   collections: (): CollectionItemDraft => ({ category: '', label: emptyText(), note: emptyText(), href: '', image: null }),
@@ -87,6 +95,15 @@ const EMPTY: { [K in SectionKind]: () => SectionDraft<K> } = {
     mobileImage: null,
     tone: FIRST_TONE,
     layout: FIRST_LAYOUT,
+  }),
+  campaign_spotlight: () => ({ campaignId: '', title: emptyText(), count: CARD_ROW_COUNT.fallback }),
+  product_rail: () => ({
+    title: emptyText(),
+    source: FIRST_RAIL_SOURCE,
+    categoryId: '',
+    productIds: [],
+    count: CARD_ROW_COUNT.fallback,
+    seeAll: true,
   }),
 };
 

@@ -52,6 +52,8 @@ const FORMS: { [K in SectionKind]: (props: SectionFormProps<K>) => ReactNode } =
   promises: PromisesForm,
   help_cta: HelpCtaForm,
   banner: BannerForm,
+  campaign_spotlight: () => null,
+  product_rail: () => null,
 };
 
 /** `datetime-local` works in local time without a zone; the API stores ISO instants. */

@@ -54,6 +54,8 @@ export const contentAr = {
     promises: { name: 'الالتزامات', description: 'التزامات قصيرة، لكل منها أيقونة.' },
     help_cta: { name: 'المساعدة', description: 'دعوة للتواصل مع المتجر، مع أزرار.' },
     banner: { name: 'لافتة', description: 'صورة مع عنوان وزر اختياري.' },
+    campaign_spotlight: { name: 'حملة مميزة', description: 'حملة جارية مع منتجاتها.' },
+    product_rail: { name: 'صف منتجات', description: 'صف منتجات: الأكثر مبيعا أو المخفضة أو فئة أو قائمة مختارة.' },
   },
 
   fields: {

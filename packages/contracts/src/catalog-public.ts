@@ -8,7 +8,7 @@ import type { MediaKindKey, MediaUrls } from './products-admin.js';
  * requested language, falling back to Arabic; `contentLocale` says which.
  */
 
-export const PUBLIC_PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc'] as const;
+export const PUBLIC_PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'best_selling'] as const;
 export type PublicProductSort = (typeof PUBLIC_PRODUCT_SORTS)[number];
 
 export type PublicMedia = {

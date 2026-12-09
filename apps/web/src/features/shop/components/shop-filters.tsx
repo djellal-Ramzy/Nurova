@@ -1,6 +1,6 @@
 'use client';
 
-import { PUBLIC_PRODUCT_SORTS, type PublicFilter } from '@nuvora/contracts';
+import { PUBLIC_PRODUCT_SORTS, type PublicFilter, type PublicProductSort } from '@nuvora/contracts';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,9 @@ import { useI18n } from '@/i18n/i18n-provider';
 import { shopSearch, type ShopParams } from '../shop-params';
 
 type ShopFiltersProps = { params: ShopParams; attributeFilters: readonly PublicFilter[] };
+
+/** The sort menu: best selling is not offered in the shop yet. */
+const SHOP_SORTS = PUBLIC_PRODUCT_SORTS.filter((sort): sort is Exclude<PublicProductSort, 'best_selling'> => sort !== 'best_selling');
 
 const DEFAULTS: ShopParams = { q: '', sort: 'newest', priceMin: '', priceMax: '', inStock: false, onSale: false, page: 1, filters: [] };
 
@@ -46,7 +49,7 @@ export const ShopFilters = ({ params, attributeFilters }: ShopFiltersProps): Rea
           <Input type="search" value={q} onChange={(event) => setQ(event.target.value)} placeholder={copy.search} aria-label={copy.search} />
           <Button type="submit" variant="outline">{pending ? <Spinner /> : copy.searchAction}</Button>
         </div>
-        <FilterSelect id="shop-sort" label={copy.sort} value={params.sort} options={PUBLIC_PRODUCT_SORTS.map((sort) => ({ value: sort, label: copy.sorts[sort] }))} onChange={(sort) => go({ sort: sort || 'newest' })} />
+        <FilterSelect id="shop-sort" label={copy.sort} value={params.sort} options={SHOP_SORTS.map((sort) => ({ value: sort, label: copy.sorts[sort] }))} onChange={(sort) => go({ sort: sort || 'newest' })} />
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">{copy.price}</legend>
           <div className="flex items-center gap-2">

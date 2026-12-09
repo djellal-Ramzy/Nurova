@@ -52,6 +52,8 @@ export const contentEn = {
     promises: { name: 'Promises', description: 'Short commitments with an icon each.' },
     help_cta: { name: 'Help', description: 'An invitation to contact the store, with buttons.' },
     banner: { name: 'Banner', description: 'An image with a headline and an optional button.' },
+    campaign_spotlight: { name: 'Campaign spotlight', description: 'A running campaign with its products.' },
+    product_rail: { name: 'Product row', description: 'A row of products: best sellers, on sale, a category or a hand-picked list.' },
   },
 
   fields: {

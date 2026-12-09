@@ -33,6 +33,8 @@ const RENDERERS: Renderers = {
   promises: PromisesSection,
   help_cta: HelpSection,
   banner: BannerSection,
+  campaign_spotlight: () => null,
+  product_rail: () => null,
 };
 
 type PageContext = { locale: Locale; t: Dictionary; storeOpen: boolean };

@@ -1,4 +1,5 @@
 import type { ContentLocaleKey } from './catalog-admin.js';
+import type { PublicCampaign } from './discounts.js';
 
 export type PageKey = 'about' | 'faq' | 'delivery_returns' | 'privacy' | 'terms' | 'contact';
 export type SectionKind =
@@ -9,7 +10,11 @@ export type SectionKind =
   | 'steps'
   | 'promises'
   | 'help_cta'
-  | 'banner';
+  | 'banner'
+  | 'campaign_spotlight'
+  | 'product_rail';
+
+export type ProductRailSource = 'best_sellers' | 'on_sale' | 'category' | 'picked';
 
 export type PageTranslationInput = {
   title: string;
@@ -49,6 +54,25 @@ export type ContentCategoryOption = {
   depth: number;
   name: { ar: string; fr: string | null; en: string | null };
   isActive: boolean;
+  imageUrl: string | null;
+};
+
+/** A campaign a homepage spotlight can point at (back office). */
+export type ContentCampaignOption = {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'scheduled' | 'live' | 'ended' | 'stopped';
+  startsAt: string | null;
+  endsAt: string;
+};
+
+/** A product a homepage product row can pick (back office). */
+export type ContentProductOption = {
+  id: string;
+  title: string;
+  slug: string;
+  status: string;
   imageUrl: string | null;
 };
 
@@ -119,6 +143,16 @@ export type PublicSection =
       image: PublicImage;
       tone: 'spruce' | 'aurora' | 'dawn' | 'bone';
       layout: 'split' | 'overlay';
+    })
+  | (SectionBase & { kind: 'campaign_spotlight'; title: string; campaign: PublicCampaign; count: number })
+  | (SectionBase & {
+      kind: 'product_rail';
+      title: string;
+      source: ProductRailSource;
+      count: number;
+      seeAll: boolean;
+      categorySlug: string | null;
+      productIds: string[];
     });
 
 export type PublicHome = { configured: boolean; sections: PublicSection[] };

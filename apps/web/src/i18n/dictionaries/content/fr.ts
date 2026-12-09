@@ -54,6 +54,8 @@ export const contentFr = {
     promises: { name: 'Engagements', description: 'Des engagements courts, chacun avec une icône.' },
     help_cta: { name: 'Aide', description: 'Une invitation à contacter la boutique, avec des boutons.' },
     banner: { name: 'Bannière', description: 'Une image avec un titre et un bouton facultatif.' },
+    campaign_spotlight: { name: 'Campagne à la une', description: 'Une campagne en cours avec ses produits.' },
+    product_rail: { name: 'Rangée de produits', description: 'Une rangée de produits : meilleures ventes, promotions, une catégorie ou une sélection.' },
   },
 
   fields: {

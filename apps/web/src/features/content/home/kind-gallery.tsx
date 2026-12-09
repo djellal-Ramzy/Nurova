@@ -16,7 +16,18 @@ const slots = (count: number): number[] => Array.from({ length: count }, (_, ind
 const Bar = ({ className }: { className?: string }): ReactNode => <span className={cn('block h-1.5 rounded-full bg-muted-foreground/30', className)} />;
 const Tile = ({ className }: { className?: string }): ReactNode => <span className={cn('block rounded-sm bg-muted-foreground/15', className)} />;
 
-const SCHEMATICS: Readonly<Record<SectionKind, () => ReactNode>> = {
+const CardRowSketch = (): ReactNode => (
+  <span className="flex h-full flex-col gap-1.5">
+    <Bar className="w-1/3" />
+    <span className="grid flex-1 grid-cols-4 gap-1">
+      {slots(SKETCH.cards).map((card) => (
+        <Tile key={card} />
+      ))}
+    </span>
+  </span>
+);
+
+const SCHEMATICS:Readonly<Record<SectionKind, () => ReactNode>> = {
   hero: () => (
     <span className="flex h-full flex-col justify-center gap-1.5 rounded-sm bg-hero-ink p-3">
       <Bar className="w-3/4 bg-white/60" />
@@ -45,16 +56,9 @@ const SCHEMATICS: Readonly<Record<SectionKind, () => ReactNode>> = {
       </span>
     </span>
   ),
-  new_arrivals: () => (
-    <span className="flex h-full flex-col gap-1.5">
-      <Bar className="w-1/3" />
-      <span className="grid flex-1 grid-cols-4 gap-1">
-        {slots(SKETCH.cards).map((card) => (
-          <Tile key={card} />
-        ))}
-      </span>
-    </span>
-  ),
+  new_arrivals: () => <CardRowSketch />,
+  campaign_spotlight: () => <CardRowSketch />,
+  product_rail: () => <CardRowSketch />,
   steps: () => (
     <span className="flex h-full items-center justify-between gap-1 px-1">
       {slots(SKETCH.cards).map((step) => (

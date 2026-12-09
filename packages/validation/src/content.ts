@@ -24,6 +24,8 @@ export const SECTION_KINDS = [
   'promises',
   'help_cta',
   'banner',
+  'campaign_spotlight',
+  'product_rail',
 ] as const;
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
@@ -60,6 +62,11 @@ const TEXT_LIMITS = {
 const COLLECTION_ITEMS = { min: 1, max: 4 } as const;
 const REPEATABLE_ITEMS = { min: 2, max: 6 } as const;
 export const NEW_ARRIVALS_COUNT = { min: 4, max: 12, fallback: 8 } as const;
+/** How many cards a campaign spotlight or a product row shows. */
+export const CARD_ROW_COUNT = { min: 4, max: 12, fallback: 8 } as const;
+export const PRODUCT_RAIL_SOURCES = ['best_sellers', 'on_sale', 'category', 'picked'] as const;
+export type ProductRailSource = (typeof PRODUCT_RAIL_SOURCES)[number];
+export const RAIL_PRODUCT_IDS = { min: 1, max: 24 } as const;
 
 /** How many items each repeatable section holds. */
 export const SECTION_ITEM_LIMITS = { collections: COLLECTION_ITEMS, steps: REPEATABLE_ITEMS, promises: REPEATABLE_ITEMS } as const;
@@ -105,7 +112,27 @@ const requireLinkWithoutCategory = (item: CollectionItemShape, context: z.Refine
   if (!item.href) context.addIssue({ code: 'custom', path: ['href'], message: 'A tile without a category needs a link' });
 };
 
-const ctaSchema = z.object({ label: localizedText(TEXT_LIMITS.label), href: hrefSchema });
+type RailShape = { source: ProductRailSource; categoryId?: string | undefined; productIds?: string[] | undefined };
+
+/** Each rail source needs its own fields and refuses the others'. */
+const requireRailFieldsForSource = (rail: RailShape, context: z.RefinementCtx): void => {
+  if (rail.source === 'category' && !rail.categoryId) {
+    context.addIssue({ code: 'custom', path: ['categoryId'], message: 'A category row needs a category' });
+  }
+  if (rail.source !== 'picked') {
+    if (rail.productIds) context.addIssue({ code: 'custom', path: ['productIds'], message: 'Only a picked row lists products' });
+    return;
+  }
+  if (!rail.productIds) {
+    context.addIssue({ code: 'custom', path: ['productIds'], message: 'A picked row needs products' });
+    return;
+  }
+  if (new Set(rail.productIds).size !== rail.productIds.length) {
+    context.addIssue({ code: 'custom', path: ['productIds'], message: 'A product can only be picked once' });
+  }
+};
+
+const ctaSchema =z.object({ label: localizedText(TEXT_LIMITS.label), href: hrefSchema });
 const titleText = localizedText(TEXT_LIMITS.title);
 
 export const sectionConfigSchemas = {
@@ -177,6 +204,21 @@ export const sectionConfigSchemas = {
     tone: z.enum(BANNER_TONES),
     layout: z.enum(BANNER_LAYOUTS),
   }),
+  campaign_spotlight: z.object({
+    campaignId: z.uuid(),
+    title: titleText.optional(),
+    count: z.number().int().min(CARD_ROW_COUNT.min).max(CARD_ROW_COUNT.max).default(CARD_ROW_COUNT.fallback),
+  }),
+  product_rail: z
+    .object({
+      title: titleText,
+      source: z.enum(PRODUCT_RAIL_SOURCES),
+      categoryId: z.uuid().optional(),
+      productIds: z.array(z.uuid()).min(RAIL_PRODUCT_IDS.min).max(RAIL_PRODUCT_IDS.max).optional(),
+      count: z.number().int().min(CARD_ROW_COUNT.min).max(CARD_ROW_COUNT.max).default(CARD_ROW_COUNT.fallback),
+      seeAll: z.boolean().default(true),
+    })
+    .superRefine(requireRailFieldsForSource),
 } satisfies Record<SectionKind, z.ZodType>;
 
 export type SectionConfigMap = { [K in SectionKind]: z.output<(typeof sectionConfigSchemas)[K]> };

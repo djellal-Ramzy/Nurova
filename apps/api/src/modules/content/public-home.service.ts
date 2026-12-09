@@ -53,7 +53,10 @@ export class PublicHomeService {
       return [{ id: row.id, kind: result.kind, config: result.config }];
     });
     const tiles = await this.categoryTiles(categoryIdsOf(parsed), locale);
-    const sections = parsed.map(({ id, kind, config }) => this.resolve(id, kind, config, locale, tiles));
+    const sections = parsed.flatMap(({ id, kind, config }) => {
+      const section = this.resolve(id, kind, config, locale, tiles);
+      return section ? [section] : [];
+    });
     return { configured: sections.length > 0, sections };
   }
 
@@ -99,7 +102,7 @@ export class PublicHomeService {
     return [{ source: 'category', label, note, href: `/shop/c/${encodeURIComponent(category.slug)}`, image: ownImage ?? categoryImage }];
   }
 
-  private resolve(id: string, kind: PublicSection['kind'], config: SectionConfig, locale: ContentLocaleKey, tiles: CategoryTiles): PublicSection {
+  private resolve(id: string, kind: PublicSection['kind'], config: SectionConfig, locale: ContentLocaleKey, tiles: CategoryTiles): PublicSection | null {
     const text = (value: Text): string => value[locale] ?? value.ar;
     const optional = (value: Text | undefined): string | null => (value ? text(value) : null);
     const cta = (value: Cta | undefined): PublicCta | null => (value ? { label: text(value.label), href: value.href } : null);
@@ -182,6 +185,10 @@ export class PublicHomeService {
           layout: banner.layout,
         };
       }
+      // Resolved in a later task: until then these kinds are left out of the public home.
+      case 'campaign_spotlight':
+      case 'product_rail':
+        return null;
     }
   }
 }
