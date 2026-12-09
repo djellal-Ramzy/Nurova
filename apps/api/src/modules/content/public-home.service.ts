@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { ContentLocaleKey, PublicCta, PublicHome, PublicImage, PublicSection } from '@nuvora/contracts';
+import type { ContentLocaleKey, PublicCampaign, PublicCta, PublicHome, PublicImage, PublicSection } from '@nuvora/contracts';
 import { parseSectionConfig, type SectionConfig } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
 import { pickRow } from '../catalog-public/localize.js';
+import { localizedLabel } from '../discounts/discount-rules.js';
+import { DiscountLookupService } from '../discounts/discount-lookup.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 
 type Text = { ar: string; fr?: string | undefined; en?: string | undefined };
@@ -14,6 +16,8 @@ type CollectionItem = SectionConfig<'collections'>['items'][number];
 /** What a category tile shows, in the visitor's language. */
 type CategoryTile = { name: string; slug: string; imageUrl: string | null };
 type CategoryTiles = ReadonlyMap<string, CategoryTile>;
+/** The live campaigns the spotlights point at, by campaign id. */
+type Campaigns = ReadonlyMap<string, PublicCampaign>;
 
 const PATH_SEPARATOR = '/';
 /** Category pictures are stored as a bare address, without their size; tiles crop them to 4:3. */
@@ -21,12 +25,20 @@ const CATEGORY_IMAGE_RATIO = { width: 4, height: 3 } as const;
 
 const lineageOf = (path: string): string[] => path.split(PATH_SEPARATOR).filter(Boolean);
 
-const categoryIdsOf = (configs: readonly { kind: string; config: SectionConfig }[]): string[] => [
+type Parsed = readonly { kind: string; config: SectionConfig }[];
+
+const categoryIdsOf = (configs: Parsed): string[] => [
   ...new Set(
-    configs.flatMap(({ kind, config }) =>
-      kind === 'collections' ? (config as SectionConfig<'collections'>).items.flatMap((item) => (item.category ? [item.category] : [])) : [],
-    ),
+    configs.flatMap(({ kind, config }) => {
+      if (kind === 'collections') return (config as SectionConfig<'collections'>).items.flatMap((item) => (item.category ? [item.category] : []));
+      const railCategory = kind === 'product_rail' ? (config as SectionConfig<'product_rail'>).categoryId : undefined;
+      return railCategory ? [railCategory] : [];
+    }),
   ),
+];
+
+const campaignIdsOf = (configs: Parsed): string[] => [
+  ...new Set(configs.flatMap(({ kind, config }) => (kind === 'campaign_spotlight' ? [(config as SectionConfig<'campaign_spotlight'>).campaignId] : []))),
 ];
 
 /** The visible sections of the home page, in the visitor's language. */
@@ -37,6 +49,7 @@ export class PublicHomeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: MediaStorage,
+    private readonly discounts: DiscountLookupService,
   ) {}
 
   async home(locale: ContentLocaleKey, now: Date = new Date()): Promise<PublicHome> {
@@ -52,12 +65,36 @@ export class PublicHomeService {
       }
       return [{ id: row.id, kind: result.kind, config: result.config }];
     });
-    const tiles = await this.categoryTiles(categoryIdsOf(parsed), locale);
+    const [tiles, campaigns] = await Promise.all([this.categoryTiles(categoryIdsOf(parsed), locale), this.liveCampaigns(campaignIdsOf(parsed), locale, now)]);
     const sections = parsed.flatMap(({ id, kind, config }) => {
-      const section = this.resolve(id, kind, config, locale, tiles);
+      const section = this.resolve(id, kind, config, locale, { tiles, campaigns });
       return section ? [section] : [];
     });
     return { configured: sections.length > 0, sections };
+  }
+
+  /** The referenced campaigns that are live now, in the visitor's language. */
+  private async liveCampaigns(ids: readonly string[], locale: ContentLocaleKey, now: Date): Promise<Campaigns> {
+    const found = await Promise.all(ids.map(async (id) => [id, await this.discounts.liveCampaignById(id, now)] as const));
+    return new Map(
+      found.flatMap(([id, live]) =>
+        live
+          ? [
+              [
+                id,
+                {
+                  slug: live.slug,
+                  title: localizedLabel(live.label, locale),
+                  bannerUrl: live.bannerUrl,
+                  startsAt: live.startsAt.toISOString(),
+                  endsAt: live.endsAt.toISOString(),
+                  showCountdown: live.showCountdown,
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    );
   }
 
   /** The referenced categories that are shown in the shop: active, with every ancestor active too. */
@@ -102,7 +139,8 @@ export class PublicHomeService {
     return [{ source: 'category', label, note, href: `/shop/c/${encodeURIComponent(category.slug)}`, image: ownImage ?? categoryImage }];
   }
 
-  private resolve(id: string, kind: PublicSection['kind'], config: SectionConfig, locale: ContentLocaleKey, tiles: CategoryTiles): PublicSection | null {
+  private resolve(id: string, kind: PublicSection['kind'], config: SectionConfig, locale: ContentLocaleKey, lookups: { tiles: CategoryTiles; campaigns: Campaigns }): PublicSection | null {
+    const { tiles, campaigns } = lookups;
     const text = (value: Text): string => value[locale] ?? value.ar;
     const optional = (value: Text | undefined): string | null => (value ? text(value) : null);
     const cta = (value: Cta | undefined): PublicCta | null => (value ? { label: text(value.label), href: value.href } : null);
@@ -185,10 +223,26 @@ export class PublicHomeService {
           layout: banner.layout,
         };
       }
-      // Resolved in a later task: until then these kinds are left out of the public home.
-      case 'campaign_spotlight':
-      case 'product_rail':
-        return null;
+      case 'campaign_spotlight': {
+        const spotlight = config as SectionConfig<'campaign_spotlight'>;
+        const campaign = campaigns.get(spotlight.campaignId);
+        return campaign ? { id, kind, title: optional(spotlight.title) ?? campaign.title, campaign, count: spotlight.count } : null;
+      }
+      case 'product_rail': {
+        const rail = config as SectionConfig<'product_rail'>;
+        const category = rail.categoryId ? tiles.get(rail.categoryId) : undefined;
+        if (rail.source === 'category' && !category) return null;
+        return {
+          id,
+          kind,
+          title: text(rail.title),
+          source: rail.source,
+          count: rail.count,
+          seeAll: rail.seeAll,
+          categorySlug: category?.slug ?? null,
+          productIds: rail.productIds ?? [],
+        };
+      }
     }
   }
 }

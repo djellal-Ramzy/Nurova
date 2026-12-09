@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DiscountsModule } from '../discounts/discounts.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { ContentMediaController } from './content-media.controller.js';
 import { PagesController } from './pages.controller.js';
@@ -10,7 +11,7 @@ import { SectionsService } from './sections.service.js';
 
 /** Store content under /api/content: static pages and homepage sections (content.*). */
 @Module({
-  imports: [MediaModule],
+  imports: [MediaModule, DiscountsModule],
   controllers: [PagesController, SectionsController, ContentMediaController, PublicContentController],
   providers: [PagesService, SectionsService, PublicHomeService],
   exports: [PagesService, SectionsService, PublicHomeService],

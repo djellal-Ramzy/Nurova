@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
+import type { AdminSection, ContentCampaignOption, ContentCategoryOption, ContentProductOption } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user.js';
 import { CurrentUser, RequestMeta, RequirePermissions, type RequestMetadata } from '../../common/auth/decorators.js';
 import { BulkSectionsDto, CreateSectionDto, SectionOrderDto, UpdateSectionDto } from './sections.dto.js';
@@ -26,6 +26,20 @@ export class SectionsController {
   @RequirePermissions('content.read')
   async categoryOptions(): Promise<ContentCategoryOption[]> {
     return this.sections.categoryOptions();
+  }
+
+  /** The campaigns a spotlight can point at, newest first (content.read). */
+  @Get('campaign-options')
+  @RequirePermissions('content.read')
+  async campaignOptions(): Promise<ContentCampaignOption[]> {
+    return this.sections.campaignOptions();
+  }
+
+  /** Products matching a title or slug, for a product row's picker (content.read, not products.read). */
+  @Get('product-options')
+  @RequirePermissions('content.read')
+  async productOptions(@Query('q') q?: string): Promise<ContentProductOption[]> {
+    return this.sections.productOptions(q ?? '');
   }
 
   @Post()

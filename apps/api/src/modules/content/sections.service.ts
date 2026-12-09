@@ -1,13 +1,20 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
+import type { AdminSection, ContentCampaignOption, ContentCategoryOption, ContentProductOption } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
 import { SINGLETON_KINDS, imagePublicIds, parseSectionConfig, type SectionConfig, type SectionKind } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { statusOf } from '../discounts/discounts-admin.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import type { CreateSectionDto, UpdateSectionDto } from './sections.dto.js';
 
 const TRANSACTION_TIMEOUT_MS = 10_000;
+const PRODUCT_OPTIONS_LIMIT = 20;
+const CAMPAIGN_TARGETS = ['store', 'categories', 'products'];
+const CHOOSABLE_CAMPAIGN = { method: 'automatic', appliesTo: { in: CAMPAIGN_TARGETS }, slug: { not: null }, endsAt: { not: null }, deletedAt: null } satisfies Prisma.DiscountWhereInput;
+const CAMPAIGN_STATUSES = ['scheduled', 'live', 'ended', 'stopped'] as const;
+type CampaignStatus = ContentCampaignOption['status'];
+const isCampaignStatus = (status: string): status is CampaignStatus => (CAMPAIGN_STATUSES as readonly string[]).includes(status);
 const SECTIONS_LOCK = 'nuvora:content:sections';
 
 type Tx = Prisma.TransactionClient;
@@ -62,16 +69,57 @@ export class SectionsService {
   /** Every category, parents before their children, as the collection tiles' picker lists them. */
   async categoryOptions(): Promise<ContentCategoryOption[]> {
     const rows = await this.prisma.category.findMany({
-      select: { id: true, parentId: true, isActive: true, imageUrl: true, translations: { select: { locale: true, name: true } } },
+      select: { id: true, parentId: true, isActive: true, imageUrl: true, translations: { select: { locale: true, name: true, slug: true } } },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
     const byParent = rows.reduce((groups, row) => groups.set(row.parentId, [...(groups.get(row.parentId) ?? []), row]), new Map<string | null, typeof rows>());
     const nameIn = (row: (typeof rows)[number], locale: string): string | null => row.translations.find((entry) => entry.locale === locale)?.name ?? null;
     const flatten = (row: (typeof rows)[number], depth: number): ContentCategoryOption[] => [
-      { id: row.id, depth, isActive: row.isActive, imageUrl: row.imageUrl, name: { ar: nameIn(row, 'ar') ?? '', fr: nameIn(row, 'fr'), en: nameIn(row, 'en') } },
+      { id: row.id, depth, slug: row.translations.find((entry) => entry.locale === 'ar')?.slug ?? null, isActive: row.isActive, imageUrl: row.imageUrl, name: { ar: nameIn(row, 'ar') ?? '', fr: nameIn(row, 'fr'), en: nameIn(row, 'en') } },
       ...(byParent.get(row.id) ?? []).flatMap((child) => flatten(child, depth + 1)),
     ];
     return (byParent.get(null) ?? []).flatMap((row) => flatten(row, 0));
+  }
+
+  /** The campaigns a spotlight can point at (automatic, with a page and an end), newest first. */
+  async campaignOptions(): Promise<ContentCampaignOption[]> {
+    const now = new Date();
+    const rows = await this.prisma.discount.findMany({
+      where: CHOOSABLE_CAMPAIGN,
+      select: { id: true, name: true, slug: true, isActive: true, startsAt: true, endsAt: true, usageLimit: true, usageCount: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.flatMap((row) => {
+      const status = statusOf(row, now);
+      if (!row.slug || !row.endsAt || !isCampaignStatus(status)) return [];
+      return [{ id: row.id, name: row.name, slug: row.slug, status, startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt.toISOString() }];
+    });
+  }
+
+  /** Products (published or draft) whose title or slug contains `q` in any language, newest first. */
+  async productOptions(q: string): Promise<ContentProductOption[]> {
+    const term = q.trim();
+    const rows = await this.prisma.product.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ['active', 'draft'] },
+        ...(term
+          ? { translations: { some: { OR: [{ title: { contains: term, mode: 'insensitive' } }, { slug: { contains: term, mode: 'insensitive' } }] } } }
+          : {}),
+      },
+      select: {
+        id: true,
+        status: true,
+        translations: { select: { locale: true, title: true, slug: true } },
+        media: { where: { kind: 'image' }, orderBy: { position: 'asc' }, take: 1, select: { url: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PRODUCT_OPTIONS_LIMIT,
+    });
+    return rows.flatMap((row) => {
+      const chosen = row.translations.find((entry) => entry.locale === 'ar') ?? row.translations[0];
+      return chosen ? [{ id: row.id, title: chosen.title, slug: chosen.slug, status: row.status, imageUrl: row.media[0]?.url ?? null }] : [];
+    });
   }
 
   async create(input: CreateSectionDto, actor: SectionActor): Promise<AdminSection> {
@@ -202,6 +250,7 @@ export class SectionsService {
   private async check(kind: string, config: unknown): Promise<Checked> {
     const parsed = parseSectionConfig(kind, config);
     if (!parsed.ok) throw new BadRequestException({ message: 'Invalid section', code: 'invalid_section', issues: parsed.issues });
+    if (parsed.kind === 'campaign_spotlight') await this.requireChoosableCampaign((parsed.config as SectionConfig<'campaign_spotlight'>).campaignId);
     const publicIds = [...new Set(imagePublicIds(parsed.kind, parsed.config))];
     const known = await this.prisma.cloudinaryUpload.findMany({ where: { publicId: { in: publicIds } }, select: { publicId: true } });
     const knownIds = new Set(known.map((upload) => upload.publicId));
@@ -211,6 +260,15 @@ export class SectionsService {
       throw new BadRequestException({ message: 'An image was not uploaded through NUVORA', code: 'unknown_upload', publicIds: unknown });
     }
     return { kind: parsed.kind, config: parsed.config, publicIds };
+  }
+
+  private async requireChoosableCampaign(id: string): Promise<void> {
+    if ((await this.prisma.discount.count({ where: { id, ...CHOOSABLE_CAMPAIGN } })) > 0) return;
+    throw new BadRequestException({
+      message: 'Invalid section',
+      code: 'invalid_section',
+      issues: [{ path: 'campaignId', message: 'Choose a campaign with a page and an end date' }],
+    });
   }
 
   private async attach(tx: Tx, publicIds: readonly string[]): Promise<void> {

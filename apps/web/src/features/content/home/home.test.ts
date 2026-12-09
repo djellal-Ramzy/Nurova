@@ -61,7 +61,7 @@ describe('defaultSections', () => {
 describe('withCatalogTiles', () => {
   const name = { ar: 'ملابس', fr: null, en: null };
   const uuid = (n: number): string => `0190c0de-0000-7000-8000-${String(n).padStart(12, '0')}`;
-  const option = (id: string, depth: number, isActive = true): ContentCategoryOption => ({ id, depth, name, isActive, imageUrl: null });
+  const option = (id: string, depth: number, isActive = true): ContentCategoryOption => ({ id, depth, slug: null, name, isActive, imageUrl: null });
 
   test('puts up to three visible top-level categories before the whole-shop tile', () => {
     const categories = [1, 2, 3, 4, 5, 6].map((n) => option(uuid(n), n === 2 ? 1 : 0, n !== 3));

@@ -52,6 +52,8 @@ export type ContentCategoryOption = {
   id: string;
   /** 0 for a top-level category. */
   depth: number;
+  /** The Arabic slug: what the shop page of this category is called. */
+  slug: string | null;
   name: { ar: string; fr: string | null; en: string | null };
   isActive: boolean;
   imageUrl: string | null;

@@ -265,10 +265,109 @@ describe('Content sections (e2e)', () => {
     });
     const options = (await http().get('/api/content/sections/category-options').set('Authorization', reader).expect(HttpStatus.OK)).body;
     expect(options).toEqual([
-      { id: parent.id, depth: 0, isActive: true, imageUrl: null, name: { ar: 'أب', fr: null, en: null } },
-      { id: child.id, depth: 1, isActive: false, imageUrl: null, name: { ar: 'ابن', fr: 'Fils', en: null } },
+      { id: parent.id, depth: 0, slug: 'parent', isActive: true, imageUrl: null, name: { ar: 'أب', fr: null, en: null } },
+      { id: child.id, depth: 1, slug: 'child', isActive: false, imageUrl: null, name: { ar: 'ابن', fr: 'Fils', en: null } },
     ]);
     await http().get('/api/content/sections/category-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
+  });
+
+  describe('spotlights and product rows', () => {
+    const DAY_OFFSET = 1;
+    const TWENTY = 20;
+    const FIVE = 5;
+    const campaign = (slug: string, seed: { startsAt?: Date; endsAt?: Date; isActive?: boolean; appliesTo?: string; method?: string; titleFr?: string } = {}) =>
+      ctx.prisma.discount.create({
+        data: {
+          name: slug,
+          titleAr: `عرض ${slug}`,
+          titleFr: seed.titleFr ?? null,
+          slug: seed.appliesTo === 'order' ? null : slug,
+          method: seed.method ?? 'automatic',
+          valueType: 'percentage',
+          value: TWENTY,
+          appliesTo: seed.appliesTo ?? 'store',
+          showCountdown: true,
+          isActive: seed.isActive ?? true,
+          startsAt: seed.startsAt ?? new Date(Date.now() - DAY_OFFSET * MS_PER_DAY),
+          endsAt: seed.appliesTo === 'order' ? null : (seed.endsAt ?? new Date(Date.now() + DAY_OFFSET * MS_PER_DAY)),
+        },
+      });
+    const category = async (names: { ar: string; fr?: string }, isActive = true) => {
+      const row = await ctx.prisma.category.create({
+        data: {
+          path: '',
+          isActive,
+          translations: { create: [{ locale: 'ar', name: names.ar, slug: `ar-${names.ar}` }, ...(names.fr ? [{ locale: 'fr', name: names.fr, slug: `fr-${names.fr}` }] : [])] },
+        },
+      });
+      return ctx.prisma.category.update({ where: { id: row.id }, data: { path: `/${row.id}` } });
+    };
+
+    it('spotlight only while its campaign is live', async () => {
+      const past = new Date(Date.now() - TWO * MS_PER_DAY);
+      const future = new Date(Date.now() + TWO * MS_PER_DAY);
+      const live = await campaign('live', { titleFr: 'En cours' });
+      const scheduled = await campaign('scheduled', { startsAt: future, endsAt: new Date(future.getTime() + MS_PER_DAY) });
+      const stopped = await campaign('stopped', { isActive: false });
+      const ended = await campaign('ended', { startsAt: new Date(past.getTime() - MS_PER_DAY), endsAt: past });
+      const deleted = await campaign('deleted');
+      const spot = async (id: string, title?: object) => created('campaign_spotlight', { campaignId: id, count: FIVE, ...(title ? { title } : {}) });
+      await spot(live.id);
+      await spot(scheduled.id);
+      await spot(stopped.id);
+      await spot(ended.id);
+      await spot(deleted.id);
+      await ctx.prisma.discount.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
+      const [only, ...rest] = (await home('fr')).sections;
+      expect(rest).toHaveLength(FIRST);
+      expect(only).toMatchObject({ kind: 'campaign_spotlight', title: 'En cours', count: FIVE, campaign: { slug: 'live', title: 'En cours', showCountdown: true } });
+      await ctx.prisma.homepageSection.deleteMany();
+      await spot(live.id, text('عنوان', { fr: 'Titre' }));
+      expect((await home('fr')).sections[FIRST]).toMatchObject({ title: 'Titre', campaign: { slug: 'live', title: 'En cours' } });
+    });
+
+    it('spotlight must reference a choosable campaign', async () => {
+      const basket = await campaign('basket', { appliesTo: 'order' });
+      const response = await create({ kind: 'campaign_spotlight', config: { campaignId: basket.id } }).expect(HttpStatus.BAD_REQUEST);
+      expect(response.body).toMatchObject({ code: 'invalid_section' });
+      expect(response.body.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'campaignId' })]));
+      await create({ kind: 'campaign_spotlight', config: { campaignId: '01a250ef-0000-7000-8000-000000000000' } }).expect(HttpStatus.BAD_REQUEST);
+    });
+
+    it('rail answers its source and category slug', async () => {
+      const shirts = await category({ ar: 'قمصان', fr: 'chemises' });
+      const first = '01a250ef-0000-7000-8000-000000000001';
+      const second = '01a250ef-0000-7000-8000-000000000002';
+      await created('product_rail', { title: text('قسم'), source: 'category', categoryId: shirts.id, count: FIVE, seeAll: true });
+      await created('product_rail', { title: text('مختارة'), source: 'picked', productIds: [second, first], count: FIVE, seeAll: false });
+      const [byCategory, picked] = (await home('fr')).sections;
+      expect(byCategory).toMatchObject({ kind: 'product_rail', source: 'category', categorySlug: 'fr-chemises', productIds: [], seeAll: true });
+      expect(picked).toMatchObject({ kind: 'product_rail', source: 'picked', categorySlug: null, productIds: [second, first], seeAll: false });
+    });
+
+    it('rail with a hidden category is left out', async () => {
+      const shirts = await category({ ar: 'قمصان' });
+      await created('categories', CATEGORIES);
+      await created('product_rail', { title: text('قسم'), source: 'category', categoryId: shirts.id, count: FIVE, seeAll: true });
+      expect((await home()).sections.map((section) => section.kind)).toEqual(['categories', 'product_rail']);
+      await ctx.prisma.category.update({ where: { id: shirts.id }, data: { isActive: false } });
+      expect((await home()).sections.map((section) => section.kind)).toEqual(['categories']);
+    });
+
+    it('option lists need content.read', async () => {
+      const live = await campaign('live-one');
+      await campaign('basket-one', { appliesTo: 'order' });
+      await campaign('code-one', { method: 'code' });
+      const product = await ctx.prisma.product.create({ data: { status: 'draft', translations: { create: [{ locale: 'ar', title: 'قميص أزرق', slug: 'blue-shirt-ar' }, { locale: 'fr', title: 'Chemise bleue', slug: 'chemise-bleue' }] } } });
+      await http().get('/api/content/sections/campaign-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
+      await http().get('/api/content/sections/product-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
+      const campaigns = (await http().get('/api/content/sections/campaign-options').set('Authorization', reader).expect(HttpStatus.OK)).body;
+      expect(campaigns).toEqual([expect.objectContaining({ id: live.id, slug: 'live-one', status: 'live' })]);
+      const found = (await http().get('/api/content/sections/product-options?q=bleue').set('Authorization', reader).expect(HttpStatus.OK)).body;
+      expect(found).toEqual([{ id: product.id, title: 'قميص أزرق', slug: 'blue-shirt-ar', status: 'draft', imageUrl: null }]);
+      const none = (await http().get('/api/content/sections/product-options?q=zzz').set('Authorization', reader).expect(HttpStatus.OK)).body;
+      expect(none).toEqual([]);
+    });
   });
 
   it('falls back to ar', async () => {

@@ -132,8 +132,17 @@ export class DiscountLookupService {
 
   /** The live campaign behind `/offers/<slug>`, or null when unknown, not started, ended or stopped. */
   async liveCampaignPage(slug: string, now: Date): Promise<LiveCampaignPage | null> {
+    return this.liveCampaignWhere({ slug }, now);
+  }
+
+  /** The same live campaign found by its id (a homepage spotlight points at it). */
+  async liveCampaignById(id: string, now: Date): Promise<LiveCampaignPage | null> {
+    return this.liveCampaignWhere({ id }, now);
+  }
+
+  private async liveCampaignWhere(match: Prisma.DiscountWhereInput, now: Date): Promise<LiveCampaignPage | null> {
     const row = await this.prisma.discount.findFirst({
-      where: { ...liveAt(now), slug, method: 'automatic', appliesTo: { in: [...CAMPAIGN_TARGETS] }, endsAt: { gt: now } },
+      where: { ...liveAt(now), ...match, method: 'automatic', appliesTo: { in: [...CAMPAIGN_TARGETS] }, endsAt: { gt: now } },
       select: { slug: true, name: true, titleAr: true, titleFr: true, titleEn: true, bannerUrl: true, startsAt: true, endsAt: true, showCountdown: true, createdAt: true },
     });
     if (!row?.slug || !row.endsAt) return null;
