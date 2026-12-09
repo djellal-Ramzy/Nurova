@@ -1,8 +1,9 @@
 'use client';
 
-import type { AdminPage, AdminPageSummary, AdminSection, ContentCategoryOption } from '@nuvora/contracts';
+import type { AdminPage, AdminPageSummary, AdminSection, ContentCampaignOption, ContentCategoryOption, ContentProductOption } from '@nuvora/contracts';
 import type { PageKey } from '@nuvora/validation';
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -13,6 +14,7 @@ import { toast } from 'sonner';
 import { useI18n } from '@/i18n/i18n-provider';
 import { errorMessage } from '@/lib/error-message';
 import {
+  campaignOptions,
   createSection,
   deleteSection,
   getPage,
@@ -20,6 +22,7 @@ import {
   listCategoryOptions,
   listPages,
   listSections,
+  productOptions,
   reorderSections,
   savePage,
   updateSection,
@@ -36,6 +39,8 @@ export const contentKeys = {
   page: (key: PageKey) => ['content', 'pages', key] as const,
   sections: ['content', 'sections'] as const,
   categoryOptions: ['content', 'category-options'] as const,
+  campaignOptions: ['content', 'campaign-options'] as const,
+  productOptions: (q: string) => ['content', 'product-options', q] as const,
 };
 
 type MutationOptions = {
@@ -123,3 +128,11 @@ export const useContentUpload = (): UseMutationResult<UploadedImage, Error, File
 /** Catalogue categories for the collection tiles' picker. */
 export const useCategoryOptions = (): UseQueryResult<ContentCategoryOption[]> =>
   useQuery({ queryKey: contentKeys.categoryOptions, queryFn: listCategoryOptions });
+
+/** Campaigns for the spotlight's picker. */
+export const useCampaignOptions = (): UseQueryResult<ContentCampaignOption[]> =>
+  useQuery({ queryKey: contentKeys.campaignOptions, queryFn: campaignOptions });
+
+/** Products matching a search, for a hand-picked row. */
+export const useProductOptions = (q: string): UseQueryResult<ContentProductOption[]> =>
+  useQuery({ queryKey: contentKeys.productOptions(q), queryFn: () => productOptions(q), placeholderData: keepPreviousData });

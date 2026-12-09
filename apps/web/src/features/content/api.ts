@@ -1,4 +1,13 @@
-import type { AdminPage, AdminPageSummary, AdminSection, ContentCategoryOption, MediaSignature, PageTranslationInput } from '@nuvora/contracts';
+import type {
+  AdminPage,
+  AdminPageSummary,
+  AdminSection,
+  ContentCampaignOption,
+  ContentCategoryOption,
+  ContentProductOption,
+  MediaSignature,
+  PageTranslationInput,
+} from '@nuvora/contracts';
 import type { ContentLocale, PageKey, SectionKind } from '@nuvora/validation';
 import { authorizedRequest } from '@/features/auth/session/session-store';
 import { uploadToStorage } from '@/features/products/editor/api';
@@ -43,6 +52,13 @@ export const listSections = (): Promise<AdminSection[]> => authorizedRequest('/c
 
 /** The catalogue categories a collection tile can point at (content.read). */
 export const listCategoryOptions = (): Promise<ContentCategoryOption[]> => authorizedRequest('/content/sections/category-options');
+
+/** The campaigns a homepage spotlight can point at, ended ones included (content.read). */
+export const campaignOptions = (): Promise<ContentCampaignOption[]> => authorizedRequest('/content/sections/campaign-options');
+
+/** Up to 20 products whose title matches `q`, for a hand-picked row (content.read). */
+export const productOptions = (q: string): Promise<ContentProductOption[]> =>
+  authorizedRequest(`/content/sections/product-options?q=${segment(q)}`);
 
 export const createSection = (body: CreateSectionInput): Promise<AdminSection> =>
   authorizedRequest('/content/sections', { method: 'POST', body });

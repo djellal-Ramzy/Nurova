@@ -18,12 +18,14 @@ import { errorMessage } from '@/lib/error-message';
 import { ApiError } from '@/services/api/api-error';
 import { useCreateSection, useUpdateSection } from '../../query';
 import { BannerForm } from './banner-form';
+import { CampaignSpotlightForm } from './campaign-spotlight-form';
 import { CategoriesForm } from './categories-form';
 import { CollectionsForm } from './collections-form';
 import { HelpCtaForm } from './help-cta-form';
 import { HeroForm } from './hero-form';
 import { ImagePreviewsContext } from './image-field';
 import { NewArrivalsForm } from './new-arrivals-form';
+import { ProductRailForm } from './product-rail-form';
 import { PromisesForm } from './promises-form';
 import {
   emptyConfig,
@@ -52,8 +54,8 @@ const FORMS: { [K in SectionKind]: (props: SectionFormProps<K>) => ReactNode } =
   promises: PromisesForm,
   help_cta: HelpCtaForm,
   banner: BannerForm,
-  campaign_spotlight: () => null,
-  product_rail: () => null,
+  campaign_spotlight: CampaignSpotlightForm,
+  product_rail: ProductRailForm,
 };
 
 /** `datetime-local` works in local time without a zone; the API stores ISO instants. */

@@ -123,7 +123,9 @@ const overlay = (template: unknown, stored: unknown): unknown => {
   if (template === null) return isRecord(stored) ? overlay(IMAGE_TEMPLATE(), stored) : template;
   if (Array.isArray(template)) {
     const [itemTemplate] = template as unknown[];
-    return Array.isArray(stored) ? stored.map((item) => overlay(structuredClone(itemTemplate), item)) : template;
+    if (!Array.isArray(stored)) return template;
+    // An empty template stands for a list of plain values (ids): keep them as stored.
+    return itemTemplate === undefined ? stored : stored.map((item) => overlay(structuredClone(itemTemplate), item));
   }
   if (isRecord(template)) {
     if (!isRecord(stored)) return template;
@@ -173,8 +175,35 @@ const clean = (value: unknown, schema: unknown): unknown => {
   return value;
 };
 
+/** The parts of a rail only some sources own; the schema refuses them on the others. */
+const RAIL_OWNED_FIELDS = ['categoryId', 'productIds'] as const;
+const RAIL_SOURCE_FIELDS: Readonly<Record<ProductRailSource, readonly string[]>> = {
+  best_sellers: [],
+  on_sale: [],
+  category: ['categoryId'],
+  picked: ['productIds'],
+};
+
+/** Switching a rail's source clears what belonged to the old one. */
+export const withRailSource = (draft: SectionDraft<'product_rail'>, source: ProductRailSource): SectionDraft<'product_rail'> => ({
+  ...draft,
+  source,
+  categoryId: '',
+  productIds: [],
+});
+
+/** A rail is stored with the fields of its own source only. */
+const keepSourceFields = (config: unknown, source: ProductRailSource): unknown => {
+  if (!isRecord(config)) return config;
+  const foreign = RAIL_OWNED_FIELDS.filter((field) => !RAIL_SOURCE_FIELDS[source].includes(field));
+  return Object.fromEntries(Object.entries(config).filter(([key]) => !foreign.some((field) => field === key)));
+};
+
 /** What the API stores for this draft; blank optional parts are left out. */
-export const toConfig = <K extends SectionKind>(kind: K, draft: SectionDraft<K>): unknown => clean(draft, sectionConfigSchemas[kind]);
+export const toConfig = <K extends SectionKind>(kind: K, draft: SectionDraft<K>): unknown => {
+  const config = clean(draft, sectionConfigSchemas[kind]);
+  return kind === 'product_rail' ? keepSourceFields(config, (draft as SectionDraft<'product_rail'>).source) : config;
+};
 
 /** A validation issue from zod (client) or from the API body (path only). */
 export type DraftIssue = {
@@ -200,7 +229,18 @@ const MESSAGES: Readonly<Record<string, MessageFor>> = {
   custom: (_, copy) => copy.required,
 };
 
-const issueMessage: MessageFor = (issue, copy) => (MESSAGES[issue.code ?? '']?.(issue, copy) ?? copy.invalid);
+/** Fields that are a choice rather than typed text: "required" in the form's own words, whatever zod says. */
+const CHOICE_REQUIRED: Readonly<Record<string, (copy: FormsCopy) => string>> = {
+  campaignId: (copy) => copy.campaignRequired,
+  categoryId: (copy) => copy.categoryRequired,
+  productIds: (copy) => copy.productsRequired,
+};
+const MANY_CODE = 'too_big';
+
+const issueMessage: MessageFor = (issue, copy) => {
+  const choice = issue.code === MANY_CODE ? undefined : CHOICE_REQUIRED[issue.path];
+  return choice?.(copy) ?? MESSAGES[issue.code ?? '']?.(issue, copy) ?? copy.invalid;
+};
 
 /** One message per field path; the first issue of a field wins. */
 export const issuesToFieldErrors = (issues: readonly DraftIssue[], copy: FormsCopy): FieldErrors =>
