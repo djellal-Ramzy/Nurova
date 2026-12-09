@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AdminSection, ContentCampaignOption, ContentCategoryOption, ContentProductOption } from '@nuvora/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user.js';
 import { CurrentUser, RequestMeta, RequirePermissions, type RequestMetadata } from '../../common/auth/decorators.js';
-import { BulkSectionsDto, CreateSectionDto, SectionOrderDto, UpdateSectionDto } from './sections.dto.js';
+import { BulkSectionsDto, CreateSectionDto, ProductOptionsQueryDto, SectionOrderDto, UpdateSectionDto } from './sections.dto.js';
 import { SectionsService, type SectionActor } from './sections.service.js';
 
 const actorOf = (user: AuthenticatedUser, meta: RequestMetadata): SectionActor => ({ actorId: user.id, ipAddress: meta.ipAddress });
@@ -35,11 +35,11 @@ export class SectionsController {
     return this.sections.campaignOptions();
   }
 
-  /** Products matching a title or slug, for a product row's picker (content.read, not products.read). */
+  /** Products matching a title or slug (or, with `ids`, exactly those, in that order), for a product row's picker (content.read, not products.read). */
   @Get('product-options')
   @RequirePermissions('content.read')
-  async productOptions(@Query('q') q?: string): Promise<ContentProductOption[]> {
-    return this.sections.productOptions(q ?? '');
+  async productOptions(@Query() query: ProductOptionsQueryDto): Promise<ContentProductOption[]> {
+    return query.ids ? this.sections.productsByIds(query.ids) : this.sections.productOptions(query.q ?? '');
   }
 
   @Post()

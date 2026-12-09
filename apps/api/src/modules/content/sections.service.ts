@@ -14,12 +14,27 @@ const CAMPAIGN_TARGETS = ['store', 'categories', 'products'];
 const CHOOSABLE_CAMPAIGN = { method: 'automatic', appliesTo: { in: CAMPAIGN_TARGETS }, slug: { not: null }, endsAt: { not: null }, deletedAt: null } satisfies Prisma.DiscountWhereInput;
 const SECTIONS_LOCK = 'nuvora:content:sections';
 
+const PICKABLE_PRODUCT = { deletedAt: null, status: { in: ['active', 'draft'] } } satisfies Prisma.ProductWhereInput;
+const PRODUCT_OPTION_SELECT = {
+  id: true,
+  status: true,
+  translations: { select: { locale: true, title: true, slug: true } },
+  media: { where: { kind: 'image' }, orderBy: { position: 'asc' }, take: 1, select: { url: true } },
+} satisfies Prisma.ProductSelect;
+
 type Tx = Prisma.TransactionClient;
+type ProductOptionRow = Prisma.ProductGetPayload<{ select: typeof PRODUCT_OPTION_SELECT }>;
 type SectionRow = Prisma.HomepageSectionGetPayload<object>;
 
 export type SectionActor = { actorId: string; ipAddress: string | null };
 
 type Checked = { kind: SectionKind; config: SectionConfig; publicIds: string[] };
+
+/** The Arabic title when there is one; a product without any translation is not offered. */
+const toProductOption = (row: ProductOptionRow): ContentProductOption[] => {
+  const chosen = row.translations.find((entry) => entry.locale === 'ar') ?? row.translations[0];
+  return chosen ? [{ id: row.id, title: chosen.title, slug: chosen.slug, status: row.status, imageUrl: row.media[0]?.url ?? null }] : [];
+};
 
 /** Preview addresses of the images a stored config references, for the admin forms. */
 const imageUrlsOf = (row: SectionRow, storage: MediaStorage): Record<string, string> => {
@@ -97,25 +112,24 @@ export class SectionsService {
     const term = q.trim();
     const rows = await this.prisma.product.findMany({
       where: {
-        deletedAt: null,
-        status: { in: ['active', 'draft'] },
+        ...PICKABLE_PRODUCT,
         ...(term
           ? { translations: { some: { OR: [{ title: { contains: term, mode: 'insensitive' } }, { slug: { contains: term, mode: 'insensitive' } }] } } }
           : {}),
       },
-      select: {
-        id: true,
-        status: true,
-        translations: { select: { locale: true, title: true, slug: true } },
-        media: { where: { kind: 'image' }, orderBy: { position: 'asc' }, take: 1, select: { url: true } },
-      },
+      select: PRODUCT_OPTION_SELECT,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PRODUCT_OPTIONS_LIMIT,
     });
-    return rows.flatMap((row) => {
-      const chosen = row.translations.find((entry) => entry.locale === 'ar') ?? row.translations[0];
-      return chosen ? [{ id: row.id, title: chosen.title, slug: chosen.slug, status: row.status, imageUrl: row.media[0]?.url ?? null }] : [];
-    });
+    return rows.flatMap(toProductOption);
+  }
+
+  /** Exactly these products, in the given order; ids that are unknown or no longer pickable are dropped. */
+  async productsByIds(ids: readonly string[]): Promise<ContentProductOption[]> {
+    const unique = [...new Set(ids)];
+    const rows = await this.prisma.product.findMany({ where: { ...PICKABLE_PRODUCT, id: { in: unique } }, select: PRODUCT_OPTION_SELECT });
+    const byId = new Map(rows.flatMap(toProductOption).map((option) => [option.id, option]));
+    return unique.flatMap((id) => byId.get(id) ?? []);
   }
 
   async create(input: CreateSectionDto, actor: SectionActor): Promise<AdminSection> {

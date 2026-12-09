@@ -60,6 +60,10 @@ export const campaignOptions = (): Promise<ContentCampaignOption[]> => authorize
 export const productOptions = (q: string): Promise<ContentProductOption[]> =>
   authorizedRequest(`/content/sections/product-options?q=${segment(q)}`);
 
+/** The products with these ids (at most 24), in this order; unknown ids are left out (content.read). */
+export const productsByIds = (ids: readonly string[]): Promise<ContentProductOption[]> =>
+  authorizedRequest(`/content/sections/product-options?${ids.map((id) => `ids=${segment(id)}`).join('&')}`);
+
 export const createSection = (body: CreateSectionInput): Promise<AdminSection> =>
   authorizedRequest('/content/sections', { method: 'POST', body });
 

@@ -2,12 +2,13 @@
 
 import { NEW_ARRIVALS_COUNT, PRODUCT_RAIL_SOURCES, type ProductRailSource } from '@nuvora/validation';
 import { useId, type ReactNode } from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/i18n/i18n-provider';
 import { useCategoryOptions } from '../../query';
+import { ChoiceGroup } from './choice-group';
 import { LocalizedField } from './localized-field';
 import { ProductPicker } from './product-picker';
 import { RailPreviewCount } from './rail-preview-count';
@@ -16,30 +17,20 @@ import { errorsUnder, fieldSetter, withRailSource, type SectionFormProps } from 
 /** Non-breaking spaces per level, so children read under their parent. */
 const INDENT = '   ';
 
-type SourceFieldProps = { value: ProductRailSource; onChange: (next: ProductRailSource) => void; readOnly?: boolean };
-
-const SourceField = ({ value, onChange, readOnly = false }: SourceFieldProps): ReactNode => {
+/** How a source is told apart in the choice group. */
+const SourceField = ({ value, onChange, readOnly = false }: { value: ProductRailSource; onChange: (next: ProductRailSource) => void; readOnly?: boolean }): ReactNode => {
   const copy = useI18n().t.admin.content.fields;
-  const id = useId();
-  const items = PRODUCT_RAIL_SOURCES.map((source) => ({ value: source, label: copy.railSources[source] }));
   return (
-    <Field className="gap-1">
-      <FieldLabel htmlFor={id}>{copy.railSource}</FieldLabel>
-      <Select items={items} value={value} disabled={readOnly} onValueChange={(next) => next && onChange(next as ProductRailSource)}>
-        <SelectTrigger id={id} className="h-11 w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value} className="min-h-11">
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </Field>
+    <ChoiceGroup
+      legend={copy.railSource}
+      options={PRODUCT_RAIL_SOURCES}
+      value={value}
+      onChange={onChange}
+      label={(source) => copy.railSources[source]}
+      render={(source) => <span className="font-medium">{copy.railSources[source]}</span>}
+      readOnly={readOnly}
+      className="sm:grid-cols-2"
+    />
   );
 };
 
@@ -112,7 +103,7 @@ export const ProductRailForm = ({ value, onChange, errors, readOnly }: SectionFo
         </Field>
       )}
       <Field orientation="horizontal" className="min-h-11 items-start gap-3">
-        <Checkbox id={seeAllId} checked={value.seeAll} disabled={readOnly} onCheckedChange={(checked) => set('seeAll')(checked === true)} />
+        <Switch id={seeAllId} checked={value.seeAll} disabled={readOnly} onCheckedChange={set('seeAll')} />
         <span className="flex flex-col gap-1">
           <FieldLabel htmlFor={seeAllId}>{copy.seeAll}</FieldLabel>
           <FieldDescription>{copy.seeAllHelp}</FieldDescription>

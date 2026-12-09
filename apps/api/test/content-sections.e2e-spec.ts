@@ -370,6 +370,15 @@ describe('Content sections (e2e)', () => {
       ]);
       const found = (await http().get('/api/content/sections/product-options?q=bleue').set('Authorization', reader).expect(HttpStatus.OK)).body;
       expect(found).toEqual([{ id: product.id, title: 'قميص أزرق', slug: 'blue-shirt-ar', status: 'draft', imageUrl: null }]);
+      const second = await ctx.prisma.product.create({ data: { status: 'active', translations: { create: [{ locale: 'ar', title: 'سروال', slug: 'trousers-ar' }] } } });
+      const gone = await ctx.prisma.product.create({ data: { status: 'archived', translations: { create: [{ locale: 'ar', title: 'مؤرشف', slug: 'archived-ar' }] } } });
+      const unknown = '00000000-0000-4000-8000-000000000000';
+      const byIds = (await http().get(`/api/content/sections/product-options?ids=${second.id}&ids=${unknown}&ids=${gone.id}&ids=${product.id}&ids=${second.id}`).set('Authorization', reader).expect(HttpStatus.OK)).body;
+      expect(byIds.map((option: { id: string }) => option.id)).toEqual([second.id, product.id]);
+      const single = (await http().get(`/api/content/sections/product-options?ids=${product.id}`).set('Authorization', reader).expect(HttpStatus.OK)).body;
+      expect(single).toHaveLength(1);
+      await http().get('/api/content/sections/product-options?ids=not-a-uuid').set('Authorization', reader).expect(HttpStatus.BAD_REQUEST);
+      await http().get(`/api/content/sections/product-options?ids=${product.id}`).set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
       const none = (await http().get('/api/content/sections/product-options?q=zzz').set('Authorization', reader).expect(HttpStatus.OK)).body;
       expect(none).toEqual([]);
     });

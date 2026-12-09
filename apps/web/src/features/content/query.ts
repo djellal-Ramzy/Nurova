@@ -23,6 +23,7 @@ import {
   listPages,
   listSections,
   productOptions,
+  productsByIds,
   reorderSections,
   savePage,
   updateSection,
@@ -40,6 +41,7 @@ export const contentKeys = {
   sections: ['content', 'sections'] as const,
   categoryOptions: ['content', 'category-options'] as const,
   campaignOptions: ['content', 'campaign-options'] as const,
+  pickedProducts: (ids: readonly string[]) => ['content', 'picked-products', ...ids] as const,
   productOptions: (q: string) => ['content', 'product-options', q] as const,
 };
 
@@ -136,3 +138,7 @@ export const useCampaignOptions = (): UseQueryResult<ContentCampaignOption[]> =>
 /** Products matching a search, for a hand-picked row. */
 export const useProductOptions = (q: string): UseQueryResult<ContentProductOption[]> =>
   useQuery({ queryKey: contentKeys.productOptions(q), queryFn: () => productOptions(q), placeholderData: keepPreviousData });
+
+/** The saved products of a hand-picked row, so reopening it shows names and pictures. Nothing is asked for an empty list. */
+export const usePickedProducts = (ids: readonly string[]): UseQueryResult<ContentProductOption[]> =>
+  useQuery({ queryKey: contentKeys.pickedProducts(ids), queryFn: () => productsByIds(ids), enabled: ids.length > 0 });

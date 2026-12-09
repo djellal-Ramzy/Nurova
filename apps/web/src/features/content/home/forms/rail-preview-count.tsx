@@ -1,5 +1,6 @@
 'use client';
 
+import { NEW_ARRIVALS_COUNT } from '@nuvora/validation';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { LOCALE_DEFINITIONS } from '@/i18n/config';
@@ -12,12 +13,16 @@ import type { SectionDraft } from './section-draft';
 
 const TYPING_PAUSE_MS = 400;
 
+/** A count being typed (empty, out of range) previews as the nearest allowed one. */
+const clampCount = (count: number): number =>
+  Number.isFinite(count) ? Math.min(NEW_ARRIVALS_COUNT.max, Math.max(NEW_ARRIVALS_COUNT.min, Math.round(count))) : NEW_ARRIVALS_COUNT.fallback;
+
 /** The draft as the storefront reads a rail; a category rail needs the category's shop slug. */
 const previewInput = (draft: SectionDraft<'product_rail'>, categorySlug: string | null): RailPreviewInput => ({
   source: draft.source,
   categorySlug,
   productIds: draft.productIds,
-  count: draft.count,
+  count: clampCount(draft.count),
 });
 
 /** A line under a product row: how many products it shows right now, or that it will be hidden. */

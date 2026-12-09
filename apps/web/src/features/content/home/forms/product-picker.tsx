@@ -11,7 +11,7 @@ import { CloudImage } from '@/features/shop/components/cloud-image';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { fill } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
-import { useProductOptions } from '../../query';
+import { usePickedProducts, useProductOptions } from '../../query';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const FIRST = 0;
@@ -51,13 +51,17 @@ export const ProductPicker = ({ value, onChange, error, readOnly = false }: Prod
   const searchId = useId();
   const [search, setSearch] = useState('');
   // Titles of products seen in a search, so the chosen list can name them.
-  const [known, setKnown] = useState<Record<string, ContentProductOption>>({});
+  const [added, setAdded] = useState<Record<string, ContentProductOption>>({});
+  // The row's saved products, asked once when the form opens (what is added later is already known).
+  const [saved] = useState(value);
+  const { data: savedOptions = [] } = usePickedProducts(saved);
+  const known: Record<string, ContentProductOption> = { ...Object.fromEntries(savedOptions.map((option) => [option.id, option])), ...added };
   const query = useDebouncedValue(search.trim(), SEARCH_DEBOUNCE_MS);
   const { data: results = [], isFetching } = useProductOptions(query);
   const full = value.length >= RAIL_PRODUCT_IDS.max;
 
   const add = (option: ContentProductOption): void => {
-    setKnown((current) => ({ ...current, [option.id]: option }));
+    setAdded((current) => ({ ...current, [option.id]: option }));
     onChange([...value, option.id]);
   };
 
