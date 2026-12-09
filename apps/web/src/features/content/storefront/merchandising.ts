@@ -34,10 +34,16 @@ export const railQuery = (section: ProductRailSectionData, locale: Locale): Reco
 
 type SeeAllBuilder = (section: ProductRailSectionData) => string | null;
 
+/** The shop opens on best sellers; a rail without a sort lists newest first, so its page asks for that order too. */
+const NEWEST = 'sort=newest';
+
+/** The new arrivals row lists newest first; its "see all" opens the shop in the same order. */
+export const NEW_ARRIVALS_PATH = `/shop?${NEWEST}`;
+
 const SEE_ALL_PATH: Readonly<Record<ProductRailSectionData['source'], SeeAllBuilder>> = {
   best_sellers: () => '/shop',
-  on_sale: () => '/shop?onSale=1',
-  category: (section) => (section.categorySlug ? `/shop/c/${encodeURIComponent(section.categorySlug)}` : null),
+  on_sale: () => `/shop?onSale=1&${NEWEST}`,
+  category: (section) => (section.categorySlug ? `/shop/c/${encodeURIComponent(section.categorySlug)}?${NEWEST}` : null),
   picked: () => null,
 };
 

@@ -1,6 +1,6 @@
 import type { PublicSection } from '@nuvora/contracts';
 import { describe, expect, it } from 'vitest';
-import { railQuery, rowLayout, seeAllHref, type ProductRailSectionData } from './merchandising';
+import { NEW_ARRIVALS_PATH, railQuery, rowLayout, seeAllHref, type ProductRailSectionData } from './merchandising';
 import { ctaVisible, groupSections, hrefFor, needsHiddenHeading, sectionAnchor, visibleSections } from './home-layout';
 
 const cta = { label: 'Go', href: '/shop' };
@@ -102,12 +102,16 @@ describe('merchandising rows', () => {
     expect(railQuery(rail({ source: 'picked', productIds: [] }), 'ar')).toBeNull();
   });
 
-  it('see-all link per source and switch', () => {
+  it('see-all link per source and switch; it opens the rail order (rails without a sort are newest first)', () => {
     expect(seeAllHref(rail({ source: 'best_sellers' }), 'en')).toBe('/en/shop');
-    expect(seeAllHref(rail({ source: 'on_sale' }), 'en')).toBe('/en/shop?onSale=1');
-    expect(seeAllHref(rail({ source: 'category', categorySlug: 'phones' }), 'fr')).toBe('/fr/shop/c/phones');
+    expect(seeAllHref(rail({ source: 'on_sale' }), 'en')).toBe('/en/shop?onSale=1&sort=newest');
+    expect(seeAllHref(rail({ source: 'category', categorySlug: 'phones' }), 'fr')).toBe('/fr/shop/c/phones?sort=newest');
     expect(seeAllHref(rail({ source: 'picked', productIds: ['a'] }), 'en')).toBeNull();
     expect(seeAllHref(rail({ seeAll: false }), 'en')).toBeNull();
+  });
+
+  it('new arrivals see-all opens the shop newest first, not the best-sellers default', () => {
+    expect(NEW_ARRIVALS_PATH).toBe('/shop?sort=newest');
   });
 
   it('row layout by product count', () => {

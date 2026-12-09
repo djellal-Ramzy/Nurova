@@ -9,7 +9,7 @@ import { CloudImage } from '@/features/shop/components/cloud-image';
 import { ProductCard } from '@/features/shop/components/product-card';
 import { localizePath, type Locale } from '@/i18n/config';
 import type { Dictionary } from '@/i18n/dictionaries';
-import { rowLayout } from '@/features/content/storefront/merchandising';
+import { NEW_ARRIVALS_PATH, rowLayout } from '@/features/content/storefront/merchandising';
 
 const NEW_ARRIVALS_COUNT = 10;
 const CATEGORY_TILES = 8;
@@ -243,7 +243,7 @@ export const NewArrivals = async ({
   count = NEW_ARRIVALS_COUNT,
 }: CatalogSectionProps & { count?: number }): Promise<ReactNode> => {
   const cards = await newestProducts(locale, count);
-  return <ProductRow cards={cards} locale={locale} t={t} title={title} headingId={headingId} href={localizePath(locale, '/shop')} action={t.home.viewAll} />;
+  return <ProductRow cards={cards} locale={locale} t={t} title={title} headingId={headingId} href={localizePath(locale, NEW_ARRIVALS_PATH)} action={t.home.viewAll} />;
 };
 
 /** Products for a section; the home page degrades to an empty list when the catalogue is down. */
