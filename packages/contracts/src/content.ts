@@ -1,5 +1,5 @@
 import type { ContentLocaleKey } from './catalog-admin.js';
-import type { PublicCampaign } from './discounts.js';
+import type { DiscountStatus, PublicCampaign } from './discounts.js';
 
 export type PageKey = 'about' | 'faq' | 'delivery_returns' | 'privacy' | 'terms' | 'contact';
 export type SectionKind =
@@ -64,7 +64,7 @@ export type ContentCampaignOption = {
   id: string;
   name: string;
   slug: string;
-  status: 'scheduled' | 'live' | 'ended' | 'stopped';
+  status: DiscountStatus;
   startsAt: string | null;
   endsAt: string;
 };

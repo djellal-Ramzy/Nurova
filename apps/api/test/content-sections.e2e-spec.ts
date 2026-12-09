@@ -358,11 +358,16 @@ describe('Content sections (e2e)', () => {
       const live = await campaign('live-one');
       await campaign('basket-one', { appliesTo: 'order' });
       await campaign('code-one', { method: 'code' });
+      const usedUp = await campaign('used-up-one');
+      await ctx.prisma.discount.update({ where: { id: usedUp.id }, data: { usageLimit: 1, usageCount: 1 } });
       const product = await ctx.prisma.product.create({ data: { status: 'draft', translations: { create: [{ locale: 'ar', title: 'قميص أزرق', slug: 'blue-shirt-ar' }, { locale: 'fr', title: 'Chemise bleue', slug: 'chemise-bleue' }] } } });
       await http().get('/api/content/sections/campaign-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
       await http().get('/api/content/sections/product-options').set('Authorization', outsider).expect(HttpStatus.FORBIDDEN);
       const campaigns = (await http().get('/api/content/sections/campaign-options').set('Authorization', reader).expect(HttpStatus.OK)).body;
-      expect(campaigns).toEqual([expect.objectContaining({ id: live.id, slug: 'live-one', status: 'live' })]);
+      expect(campaigns).toEqual([
+        expect.objectContaining({ id: usedUp.id, slug: 'used-up-one', status: 'used_up' }),
+        expect.objectContaining({ id: live.id, slug: 'live-one', status: 'live' }),
+      ]);
       const found = (await http().get('/api/content/sections/product-options?q=bleue').set('Authorization', reader).expect(HttpStatus.OK)).body;
       expect(found).toEqual([{ id: product.id, title: 'قميص أزرق', slug: 'blue-shirt-ar', status: 'draft', imageUrl: null }]);
       const none = (await http().get('/api/content/sections/product-options?q=zzz').set('Authorization', reader).expect(HttpStatus.OK)).body;

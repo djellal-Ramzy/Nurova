@@ -12,9 +12,6 @@ const TRANSACTION_TIMEOUT_MS = 10_000;
 const PRODUCT_OPTIONS_LIMIT = 20;
 const CAMPAIGN_TARGETS = ['store', 'categories', 'products'];
 const CHOOSABLE_CAMPAIGN = { method: 'automatic', appliesTo: { in: CAMPAIGN_TARGETS }, slug: { not: null }, endsAt: { not: null }, deletedAt: null } satisfies Prisma.DiscountWhereInput;
-const CAMPAIGN_STATUSES = ['scheduled', 'live', 'ended', 'stopped'] as const;
-type CampaignStatus = ContentCampaignOption['status'];
-const isCampaignStatus = (status: string): status is CampaignStatus => (CAMPAIGN_STATUSES as readonly string[]).includes(status);
 const SECTIONS_LOCK = 'nuvora:content:sections';
 
 type Tx = Prisma.TransactionClient;
@@ -90,9 +87,8 @@ export class SectionsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     return rows.flatMap((row) => {
-      const status = statusOf(row, now);
-      if (!row.slug || !row.endsAt || !isCampaignStatus(status)) return [];
-      return [{ id: row.id, name: row.name, slug: row.slug, status, startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt.toISOString() }];
+      if (!row.slug || !row.endsAt) return [];
+      return [{ id: row.id, name: row.name, slug: row.slug, status: statusOf(row, now), startsAt: row.startsAt?.toISOString() ?? null, endsAt: row.endsAt.toISOString() }];
     });
   }
 
