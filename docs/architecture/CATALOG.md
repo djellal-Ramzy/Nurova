@@ -76,7 +76,9 @@ Storefront (public, `Cache-Control: public, max-age=60`):
 
 | Route | Gives |
 | --- | --- |
-| `GET /catalog/products` | cards; `q`, `category`, `priceMin`, `priceMax`, `inStock`, repeated `filter=code:value`, `sort`, `page`, `locale` |
+| `GET /catalog/products` | cards; `q`, `category`, `priceMin`, `priceMax`, `inStock`, repeated `filter=code:value`, `sort`, `ids`, `page`, `locale` |
+| `GET /catalog/products?sort=best_selling` | units sold over the last 30 days, ignoring cancelled, failed-delivery, returning and returned orders; ties newest first |
+| `GET /catalog/products?ids=a&ids=b` | up to 24 repeated ids; without `sort` the given order is kept (homepage picked rows) |
 | `GET /catalog/products/:slug?locale=` | the product page (any language's slug; `canonicalSlug`, `alternates`, `indexable`) |
 | `GET /catalog/categories`, `GET /catalog/categories/:slug` | active tree; one category with breadcrumbs and filters |
 

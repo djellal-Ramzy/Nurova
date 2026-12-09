@@ -92,6 +92,8 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | Modules | none | static status of every planned module (`config/capabilities.ts`) |
 | Storefront content pages | none needed | static, prerendered per locale |
 | Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md); sale badges, "On sale" filter |
+| Homepage sections (storefront) | `GET /content/home`, `GET /catalog/products?sort=best_selling`, `?ids=` | connected: `campaign_spotlight` (only while its campaign is live) and `product_rail` (best sellers, on sale, category, picked); rows show in-stock products only; 0 hidden, 1-3 grid, 4+ row; see "Homepage merchandising" below |
+| Homepage sections (back office) | `/content/sections`, `GET content/sections/campaign-options`, `GET content/sections/product-options?q=|ids=` | connected: spotlight and rail forms, product picker, live preview count (`content.read` for the options, writes as before) |
 | Offers | `GET /catalog/campaigns/:slug`, `/catalog/products?campaign=` | connected: `/offers/<slug>` (DISCOUNTS.md) |
 | Discounts (back office) | `/discounts/*` | connected: discounts and campaigns tabs (DISCOUNTS.md) |
 | Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, discount code, sends attribution touches and consent (if answered) |
@@ -102,6 +104,23 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | Call queue | `/orders/confirmation-queue/next`, `/orders/:id/confirmation-queue/release`, `/orders/:id/calls`, `/orders/:id/notes` | connected |
 | Risk | `/risk/*` | connected |
 | Settings → Shipping providers, Confirmation | `/shipping/*`, `/settings/*` | connected |
+
+## Homepage merchandising
+
+Two homepage section kinds sit beside the fixed blocks (spec:
+`docs/superpowers/specs/2026-12-09-homepage-merchandising-design.md`).
+
+- `campaign_spotlight`: a campaign banner with countdown. The API resolves it
+  only while the campaign is live; saving checks the campaign is choosable
+  (automatic, store/categories/products scope, has a slug and an end date, not
+  deleted). Stopped or ended campaigns drop out of `/content/home` within the
+  cache life.
+- `product_rail`: source `best_sellers`, `on_sale`, `category` or `picked`.
+  A rail whose category is hidden is left out. The storefront shows in-stock
+  products only: none hides the row, 1-3 render as a grid, 4 or more as a
+  scrolling row (`features/content/storefront/merchandising.ts`).
+- Back office forms: `campaign-spotlight-form`, `product-rail-form`,
+  `product-picker`, and a preview count (server action, zod-validated).
 
 ## Gaps
 

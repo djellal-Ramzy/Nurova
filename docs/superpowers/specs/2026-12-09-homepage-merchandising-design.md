@@ -1,5 +1,7 @@
 # Homepage merchandising sections — design
 
+Status: implemented 2026-12-09.
+
 Date: 2026-12-09. Owner approved option 1 (two new section kinds in the
 existing homepage system). Builds on the content module
 (`2026-12-02-content-module-design.md`) and on campaigns
