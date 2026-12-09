@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ContentLocaleKey } from '@nuvora/contracts';
 import { Prisma } from '@nuvora/database';
+import { PrismaService } from '../../database/prisma.service.js';
 import { DiscountLookupService } from '../discounts/discount-lookup.service.js';
 import type { CampaignRule } from '../discounts/discount-rules.js';
 import { VARIANT_AVAILABLE } from './product-cards.service.js';
@@ -35,19 +36,18 @@ export type CatalogFilters = {
   empty: boolean;
 };
 
-/** The key an option name or value is matched on: trimmed and lowercased, the JS twin of `lower(trim(...))` in SQL. */
-export const optionKey = (text: string): string => text.trim().toLowerCase();
+/** A chosen option's name and value as the database keys them. */
+type OptionPair = readonly [name: string, value: string];
 
-/** Splits "name:value" at its first colon. */
-const splitPair = (pair: string): [string, string] => {
-  const at = pair.indexOf(FILTER_SEPARATOR);
-  return [pair.slice(0, at), pair.slice(at + FILTER_SEPARATOR.length)];
-};
+/** Splits each "name:value" at its first colon, text left as typed (the database keys it, see `keyOptions`). */
+export const splitOptions = (options: readonly string[]): { names: string[]; values: string[] } => ({
+  names: options.map((option) => option.slice(0, option.indexOf(FILTER_SEPARATOR))),
+  values: options.map((option) => option.slice(option.indexOf(FILTER_SEPARATOR) + FILTER_SEPARATOR.length)),
+});
 
-/** Chosen options by key: "Size:M" → size → ["m"]; repeated values are kept once. */
-export const groupOptions = (options: readonly string[]): Map<string, string[]> =>
-  options.reduce((groups, option) => {
-    const [name, value] = splitPair(option).map(optionKey);
+/** Chosen options by key from keyed pairs: (size, m) → size → ["m"]; repeated values are kept once. */
+export const groupOptions = (pairs: readonly OptionPair[]): Map<string, string[]> =>
+  pairs.reduce((groups, [name, value]) => {
     const known = groups.get(name) ?? [];
     return groups.set(name, known.includes(value) ? known : [...known, value]);
   }, new Map<string, string[]>());
@@ -121,6 +121,7 @@ const priceCondition = (min?: number, max?: number): Prisma.Sql[] => [
 @Injectable()
 export class CatalogFiltersService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly categories: PublicCategoriesService,
     private readonly discounts: DiscountLookupService,
   ) {}
@@ -145,12 +146,28 @@ export class CatalogFiltersService {
     return {
       base: [...(query.q ? [searchCondition(query.q)] : []), ...(campaign ? [coveredBy(campaign)] : [])],
       where,
-      options: groupOptions(query.option ?? []),
+      options: groupOptions(await this.keyOptions(query.option ?? [])),
       inStock: query.inStock ?? false,
       having,
       campaigns,
       category,
       empty: unknownCategory || unknownCampaign,
     };
+  }
+
+  /**
+   * The chosen options keyed by the database with `lower(trim(...))`, as the
+   * facets key stored names and values. JavaScript's trim (tabs, nbsp) and
+   * case folding differ from the database's, so a key the facets returned
+   * must be keyed here the same way to match what it counted.
+   */
+  private async keyOptions(options: readonly string[]): Promise<OptionPair[]> {
+    if (options.length === 0) return [];
+    const { names, values } = splitOptions(options);
+    const rows = await this.prisma.$queryRaw<{ name: string; value: string }[]>`
+      SELECT lower(trim(u.name)) AS name, lower(trim(u.value)) AS value
+        FROM unnest(${names}::text[], ${values}::text[]) WITH ORDINALITY AS u(name, value, n)
+       ORDER BY u.n`;
+    return rows.map((row) => [row.name, row.value] as const);
   }
 }

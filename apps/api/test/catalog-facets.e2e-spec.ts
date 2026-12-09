@@ -16,6 +16,8 @@ const PRICE_FLOOR = 2000;
 /** All three seeded products. */
 const ALL = 3;
 const TWO = 2;
+/** A non-breaking space: SQL trim keeps it, JavaScript trim strips it. */
+const NBSP = '\u00a0';
 
 type OptionSeed = { name: string; nameAr: string };
 type VariantSeed = { values: readonly string[]; stock: number };
@@ -204,6 +206,21 @@ describe('Catalogue facets (e2e)', () => {
     expect(size?.label).toBe('المقاس');
     expect(body.variantOptions.filter((group) => group.name === 'size')).toHaveLength(1);
     expect(size?.values.find((value) => value.code === 'm')).toEqual({ code: 'm', label: 'M', swatchHex: null, count: ALL });
+  });
+
+  it('a value key sent back counts what its facet counted, accents and non-breaking spaces included', async () => {
+    // The admin API trims; stored text can still carry an accent (case folding depends on the database) or a trailing nbsp.
+    await ctx.prisma.productOptionValue.updateMany({ where: { value: 'Red' }, data: { value: 'Écru' } });
+    await ctx.prisma.productOptionValue.updateMany({ where: { value: 'White' }, data: { value: `White${NBSP}` } });
+    const colors = optionCounts(await facets(), 'color') ?? {};
+    expect(Object.keys(colors)).toHaveLength(ALL);
+    const checks = await Promise.all(
+      Object.entries(colors).map(async ([code, count]) => {
+        const query = { option: `color:${code}` };
+        return { code, count, facets: (await facets(query)).total, list: (await list(query)).total };
+      }),
+    );
+    checks.forEach((check) => expect(check).toEqual({ code: check.code, count: check.count, facets: check.count, list: check.count }));
   });
 
   it('a variant-option group needs two products', async () => {

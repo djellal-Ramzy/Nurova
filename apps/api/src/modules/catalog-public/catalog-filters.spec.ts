@@ -1,13 +1,21 @@
-import { groupOptions, optionKey } from './catalog-filters.js';
+import { groupOptions, splitOptions } from './catalog-filters.js';
 
 describe('catalog filters', () => {
-  it('optionKey trims and lowercases', () => expect(optionKey('  Size ')).toBe('size'));
+  it('splitOptions splits each "name:value" at its first colon, text untouched', () =>
+    expect(splitOptions(['Size:M', 'Ratio:1:2 '])).toEqual({ names: ['Size', 'Ratio'], values: ['M', '1:2 '] }));
 
-  it('groupOptions groups values by key and dedupes', () =>
-    expect(groupOptions(['Size:M', 'size:m ', 'Color:Black'])).toEqual(
+  it('groupOptions groups keyed pairs by name and dedupes, without normalising them again', () =>
+    expect(
+      groupOptions([
+        ['size', 'm'],
+        ['size', 'm'],
+        ['color', 'Écru'],
+        ['color', 'white '],
+      ]),
+    ).toEqual(
       new Map([
         ['size', ['m']],
-        ['color', ['black']],
+        ['color', ['Écru', 'white ']],
       ]),
     ));
 });
