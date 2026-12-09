@@ -52,6 +52,9 @@ export const shopFr = {
   lastPage: 'Dernière page',
   previousPage: 'Page précédente',
   nextPage: 'Page suivante',
+  filtersCount: 'Filtres ({count})',
+  showProducts: 'Voir {count} produits',
+  clearStaged: 'Effacer',
 } satisfies ShopCopy;
 
 export const productFr = {

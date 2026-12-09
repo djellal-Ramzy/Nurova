@@ -122,6 +122,31 @@ Two homepage section kinds sit beside the fixed blocks (spec:
 - Back office forms: `campaign-spotlight-form`, `product-rail-form`,
   `product-picker`, and a preview count (server action, zod-validated).
 
+## Shop page
+
+`/shop`, `/shop/c/[slug]` and `/offers/[slug]` (scoped by `campaign`) render
+`ShopView` on the server from the address (spec:
+`docs/superpowers/specs/2026-12-09-shop-page-design.md`).
+
+- Address: `ShopParams` (`features/shop/shop-params.ts`): `q`, `sort`
+  (default `best_selling`, left out of the URL), price range, `inStock`,
+  `onSale`, `page`, repeated `filter` and `option`. Malformed values are
+  dropped.
+- One cached fetch per address: `fetchShopListing` reads products and
+  `/catalog/facets` together (`'use cache'`, minutes), so the grid and its
+  counts never come from different minutes. The panel needs no client fetch.
+- Desktop (`lg` and up): `FacetPanel` side card with counts (categories stay
+  links carrying the other filters; zero-count choices greyed), chips with
+  "Clear all" above the grid, result count and sort on one line, numbered
+  pages (window of 5, first and last).
+- Phone (below `lg`): the side card is hidden; the search box sits above the
+  result line, which holds "Filters (n)" and the sort. The button opens
+  `FilterSheet` (bottom sheet) with `FacetPanel` in staged mode (`onChange`):
+  choices stay local until "Show N products"; closing drops them. N comes from
+  `stagedCountAction` (server action: zod-checked, then re-read through
+  `parseShopParams`), debounced 300 ms, and reads the same cached listing the
+  page will use. Group counts in the sheet stay the current page's.
+
 ## Gaps
 
 Nothing below is simulated in the UI.

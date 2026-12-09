@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { cloudinaryLoader } from './image-loader';
 import { shopEn } from '@/i18n/dictionaries/storefront/en';
 import { shopAr } from '@/i18n/dictionaries/storefront/ar';
@@ -7,7 +7,11 @@ import { countdownText, saleOfCard } from './sale';
 import { DEFAULT_SHOP_PARAMS, parseShopParams, shopSearch, toCatalogQuery, toFacetsQuery, type ShopParams } from './shop-params';
 import { shopChips, clearAllHref, type ShopChipCopy } from './shop-chips';
 import { pageWindow } from './page-window';
-import { EMPTY_FACETS } from './catalog-api';
+import { EMPTY_FACETS, EMPTY_PAGE, fetchShopListing } from './catalog-api';
+import { chosenCount, toggleStaged } from './staged';
+import { stagedCountAction } from './staged-count-action';
+
+vi.mock('./catalog-api', async (original) => ({ ...(await original<typeof import('./catalog-api')>()), fetchShopListing: vi.fn() }));
 
 const WIDTH = 640;
 const SECOND_PAGE = 2;
@@ -189,5 +193,48 @@ describe('shop copy for counts, chips and pages', () => {
       expect(texts.priceBetween).toContain('{min}');
       expect(texts.priceBetween).toContain('{max}');
     });
+  });
+});
+
+describe('phone filter sheet', () => {
+  const PAGE_FOUR = 4;
+  const STAGED_TOTAL = 7;
+
+  test('staging a choice resets the page', () => expect(toggleStaged({ ...DEFAULT_SHOP_PARAMS, page: PAGE_FOUR }, { onSale: true }).page).toBe(1));
+
+  test('chosen count counts the price range once', () =>
+    expect(chosenCount({ ...DEFAULT_SHOP_PARAMS, priceMin: '100', priceMax: '900', options: ['size:m'], onSale: true })).toBe(3));
+
+  test('chosen count counts the query, each value and nothing for the defaults', () => {
+    expect(chosenCount(DEFAULT_SHOP_PARAMS)).toBe(0);
+    expect(chosenCount({ ...DEFAULT_SHOP_PARAMS, q: 'robe', inStock: true, filters: ['material:cotton', 'material:linen'], sort: 'newest', page: 2 })).toBe(4);
+  });
+
+  test('staged count rejects bad input', async () => expect(await stagedCountAction({ locale: 'xx' })).toBe(0));
+
+  test('staged count reads the staged address total, scoped like the page', async () => {
+    vi.mocked(fetchShopListing).mockResolvedValueOnce({ page: EMPTY_PAGE, facets: { ...EMPTY_FACETS, total: STAGED_TOTAL } });
+    const params: ShopParams = { ...DEFAULT_SHOP_PARAMS, onSale: true, options: ['size:m'] };
+    expect(await stagedCountAction({ locale: 'fr', params, campaign: 'eid' })).toBe(STAGED_TOTAL);
+    expect(fetchShopListing).toHaveBeenLastCalledWith(toCatalogQuery(params, 'fr', undefined, 'eid'), toFacetsQuery(params, 'fr', undefined, 'eid'));
+  });
+
+  test('staged count drops what the address would not accept', async () => {
+    vi.mocked(fetchShopListing).mockResolvedValueOnce({ page: EMPTY_PAGE, facets: { ...EMPTY_FACETS, total: 1 } });
+    await stagedCountAction({ locale: 'ar', params: { ...DEFAULT_SHOP_PARAMS, priceMin: 'abc', filters: ['bad filter'] }, category: 'robes' });
+    expect(fetchShopListing).toHaveBeenLastCalledWith(toCatalogQuery(DEFAULT_SHOP_PARAMS, 'ar', 'robes'), toFacetsQuery(DEFAULT_SHOP_PARAMS, 'ar', 'robes'));
+  });
+});
+
+describe('phone sheet copy', () => {
+  test.each([
+    { language: 'ar', copy: shopAr },
+    { language: 'fr', copy: shopFr },
+    { language: 'en', copy: shopEn },
+  ])('$language defines the sheet keys with their counts', ({ copy }) => {
+    const texts: Record<string, unknown> = copy;
+    expect(texts.filtersCount).toContain('{count}');
+    expect(texts.showProducts).toContain('{count}');
+    expect(typeof texts.clearStaged === 'string' && texts.clearStaged.trim() !== '').toBe(true);
   });
 });

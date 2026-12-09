@@ -52,6 +52,9 @@ export const shopAr = {
   lastPage: 'الصفحة الأخيرة',
   previousPage: 'الصفحة السابقة',
   nextPage: 'الصفحة التالية',
+  filtersCount: 'الفلاتر ({count})',
+  showProducts: 'عرض {count} منتج',
+  clearStaged: 'مسح',
 } satisfies ShopCopy;
 
 export const productAr = {

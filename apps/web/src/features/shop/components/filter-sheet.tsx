@@ -1,0 +1,125 @@
+'use client';
+
+import type { PublicFacets } from '@nuvora/contracts';
+import { SlidersHorizontalIcon } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Spinner } from '@/components/ui/spinner';
+import { fill, formatNumber } from '@/i18n/format';
+import { useI18n } from '@/i18n/i18n-provider';
+import { DEFAULT_SHOP_PARAMS, shopSearch, type ShopParams } from '../shop-params';
+import { STAGED_COUNT_DELAY_MS, chosenCount, toggleStaged } from '../staged';
+import { stagedCountAction } from '../staged-count-action';
+import { FacetPanel, type CategoryLevel } from './facet-panel';
+
+type FilterSheetProps = {
+  params: ShopParams;
+  /** The current page's counts: the sheet's groups keep showing them while choices are staged. */
+  facets: PublicFacets;
+  basePath: string;
+  showCategories: boolean;
+  categoryLevel?: CategoryLevel;
+  /** The page's scope, so the staged total is counted where the page counts. */
+  category?: string;
+  campaign?: string;
+};
+
+type BodyProps = FilterSheetProps & { onClose: () => void };
+
+/** A total fetched for one staged address. */
+type StagedTotal = { search: string; count: number };
+
+/**
+ * The phone's filters: a button showing how many choices are active, opening
+ * a bottom sheet with the same panel. Choices there are staged and only sent
+ * with "Show N products"; closing the sheet any other way drops them.
+ */
+export const FilterSheet = (props: FilterSheetProps): ReactNode => {
+  const { t, locale } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(true)}>
+        <SlidersHorizontalIcon aria-hidden />
+        {fill(t.shop.filtersCount, { count: formatNumber(locale, chosenCount(props.params)) })}
+      </Button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-xl p-0">
+          {/* Mounted only while open: every opening starts from the page's own filters. */}
+          {open ? <FilterSheetBody {...props} onClose={() => setOpen(false)} /> : null}
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+};
+
+/** The staged total, asked for once the choices settle; the last known total stays shown meanwhile. */
+const useStagedTotal = ({ staged, params, facets, category, campaign }: { staged: ShopParams; params: ShopParams; facets: PublicFacets; category?: string; campaign?: string }): { count: number; pending: boolean } => {
+  const { locale } = useI18n();
+  const [fetched, setFetched] = useState<StagedTotal | null>(null);
+  const search = shopSearch(staged);
+  const isCurrent = search === shopSearch(params);
+
+  useEffect(() => {
+    if (isCurrent) return undefined;
+    let cancelled = false;
+    const ask = async (): Promise<void> => {
+      try {
+        const count = await stagedCountAction({ locale, params: staged, category, campaign });
+        if (!cancelled) setFetched({ search, count });
+      } catch {
+        // An unreachable catalogue keeps the last total; the page itself will tell the truth.
+        if (!cancelled) setFetched((last) => ({ search, count: last?.count ?? facets.total }));
+      }
+    };
+    const timer = setTimeout(() => void ask(), STAGED_COUNT_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, isCurrent, staged, locale, category, campaign, facets.total]);
+
+  if (isCurrent) return { count: facets.total, pending: false };
+  if (fetched?.search === search) return { count: fetched.count, pending: false };
+  return { count: fetched?.count ?? facets.total, pending: true };
+};
+
+const FilterSheetBody = ({ params, facets, basePath, showCategories, categoryLevel, category, campaign, onClose }: BodyProps): ReactNode => {
+  const { t, locale } = useI18n();
+  const copy = t.shop;
+  const router = useRouter();
+  const [staged, setStaged] = useState<ShopParams>(params);
+  const { count, pending } = useStagedTotal({ staged, params, facets, category, campaign });
+
+  const show = (): void => {
+    router.push(`${basePath}${shopSearch(staged)}`, { scroll: false });
+    onClose();
+  };
+
+  // Category links still navigate; the sheet closes behind them.
+  const closeOnLink = (event: MouseEvent<HTMLDivElement>): void => {
+    if (event.target instanceof Element && event.target.closest('a')) onClose();
+  };
+
+  return (
+    <>
+      <SheetHeader className="border-b">
+        <SheetTitle>{copy.filters}</SheetTitle>
+      </SheetHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4" onClickCapture={closeOnLink}>
+        <FacetPanel params={staged} facets={facets} basePath={basePath} showCategories={showCategories} categoryLevel={categoryLevel} onChange={setStaged} />
+      </div>
+      <SheetFooter className="flex-row gap-3 border-t">
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => setStaged(toggleStaged(staged, { ...DEFAULT_SHOP_PARAMS, sort: staged.sort }))}>
+          {copy.clearStaged}
+        </Button>
+        <Button type="button" className="min-h-11 flex-1" onClick={show} aria-busy={pending}>
+          {pending ? <Spinner /> : null}
+          <span className="tabular-nums">{fill(copy.showProducts, { count: formatNumber(locale, count) })}</span>
+        </Button>
+      </SheetFooter>
+    </>
+  );
+};

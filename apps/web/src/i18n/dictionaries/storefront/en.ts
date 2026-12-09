@@ -51,6 +51,9 @@ export const shopEn = {
   lastPage: 'Last page',
   previousPage: 'Previous page',
   nextPage: 'Next page',
+  filtersCount: 'Filters ({count})',
+  showProducts: 'Show {count} products',
+  clearStaged: 'Clear',
 };
 
 export type ShopCopy = typeof shopEn;

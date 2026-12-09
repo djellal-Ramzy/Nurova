@@ -69,5 +69,5 @@ const OfferResults = async ({ locale, t, slug, searchParams }: { locale: Locale;
   const query = parseShopParams(await searchParams);
   const { page, facets } = await fetchShopListing(toCatalogQuery(query, locale, undefined, slug), toFacetsQuery(query, locale, undefined, slug));
   // No category group: its links go to /shop/c/… and would leave the campaign.
-  return <ShopView locale={locale} t={t} params={query} page={page} facets={facets} basePath={localizePath(locale, offerPath(slug))} showCategories={false} />;
+  return <ShopView locale={locale} t={t} params={query} page={page} facets={facets} basePath={localizePath(locale, offerPath(slug))} showCategories={false} campaign={slug} />;
 };

@@ -75,6 +75,7 @@ const CategoryContent = async ({ params, searchParams }: CategoryParams): Promis
         facets={facets}
         basePath={categoryPath(locale, category.canonicalSlug)}
         showCategories
+        category={category.canonicalSlug}
         categoryLevel={{
           upPath: parent ? categoryPath(locale, parent.slug) : localizePath(locale, '/shop'),
           upLabel: parent ? parent.name : t.shop.allProducts,

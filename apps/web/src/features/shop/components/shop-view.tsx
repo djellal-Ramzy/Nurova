@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { clearAllHref, shopChips } from '../shop-chips';
 import { shopSearch, type ShopParams } from '../shop-params';
 import { FacetPanel, type CategoryLevel } from './facet-panel';
+import { FilterSheet } from './filter-sheet';
 import { ProductCard } from './product-card';
 import { ShopChipsBar } from './shop-chips-bar';
 import { ShopSearch, ShopSort } from './shop-filters';
@@ -39,6 +40,9 @@ type ShopViewProps = {
   showCategories: boolean;
   /** On a category page: the level above and the category's own name. */
   categoryLevel?: CategoryLevel;
+  /** The listing's scope (a category's canonical slug or a campaign slug), for the phone sheet's staged total. */
+  category?: string;
+  campaign?: string;
 };
 
 /**
@@ -46,7 +50,7 @@ type ShopViewProps = {
  * canvas: two cards that slide over the page band. Rendered on the server
  * from the address.
  */
-export const ShopView = ({ locale, t, params, page, facets, basePath, showCategories, categoryLevel }: ShopViewProps): ReactNode => {
+export const ShopView = ({ locale, t, params, page, facets, basePath, showCategories, categoryLevel, category, campaign }: ShopViewProps): ReactNode => {
   const copy = t.shop;
   const pages = page.pageSize > 0 ? Math.max(1, Math.ceil(page.total / page.pageSize)) : 1;
   const pageHref = (target: number): string => `${basePath}${shopSearch({ ...params, page: target })}`;
@@ -55,7 +59,8 @@ export const ShopView = ({ locale, t, params, page, facets, basePath, showCatego
 
   return (
     <div className={cn('relative mx-auto grid max-w-7xl items-start gap-6 px-4 sm:px-6 lg:grid-cols-[17rem_minmax(0,1fr)]', OVER_BAND)}>
-      <Reveal immediate as="div" className={cn(CARD, 'flex flex-col gap-8 p-5 lg:sticky lg:top-24')}>
+      {/* Below lg the panel lives in the phone sheet, opened from the result line. */}
+      <Reveal immediate as="div" className={cn(CARD, 'hidden flex-col gap-8 p-5 lg:sticky lg:top-24 lg:flex')}>
         <aside aria-label={copy.filters} className="flex flex-col gap-8">
           {/* Keyed by the query so removing the search chip empties the box. */}
           <ShopSearch key={params.q} params={params} />
@@ -65,12 +70,28 @@ export const ShopView = ({ locale, t, params, page, facets, basePath, showCatego
 
       <section className={cn(CARD, 'flex min-w-0 flex-col gap-6 p-4 sm:p-6')} aria-live="polite">
         <div className="flex flex-col gap-4">
+          <div className="lg:hidden">
+            <ShopSearch key={params.q} params={params} />
+          </div>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="text-sm text-muted-foreground tabular-nums">
               {params.q ? `${fill(copy.searchResults, { q: params.q })} · ` : ''}
               {fill(copy.results, { count: formatNumber(locale, page.total) })}
             </p>
-            <ShopSort params={params} />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="lg:hidden">
+                <FilterSheet
+                  params={params}
+                  facets={facets}
+                  basePath={basePath}
+                  showCategories={showCategories}
+                  categoryLevel={categoryLevel}
+                  category={category}
+                  campaign={campaign}
+                />
+              </div>
+              <ShopSort params={params} />
+            </div>
           </div>
           <ShopChipsBar chips={chips} clearHref={clearHref} copy={copy} />
         </div>
