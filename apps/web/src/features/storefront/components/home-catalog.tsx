@@ -45,12 +45,12 @@ const newestProducts = (locale: Locale, pageSize: number): Promise<PublicProduct
 
 /** The heading with its "see all" link; a section with nowhere to send the shopper passes no href. */
 export const SectionHeading = ({ id, title, href, action }: { id: string; title: string; href: string | null; action: string }): ReactNode => (
-  <div className="flex items-baseline justify-between gap-4">
+  <div className="flex items-center justify-between gap-4">
     <h2 id={id} className="type-h2">
       {title}
     </h2>
     {href ? (
-      <Link href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:text-link-hover hover:underline">
+      <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link hover:text-link-hover hover:underline">
         {action}
         <ArrowRightIcon aria-hidden className="size-4 rtl:rotate-180" />
       </Link>

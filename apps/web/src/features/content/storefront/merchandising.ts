@@ -17,13 +17,20 @@ const SOURCE_QUERY: Readonly<Record<ProductRailSectionData['source'], RailQueryB
   picked: (section) => ({ ids: section.productIds }),
 };
 
-/** A rail only ever offers what can be bought; a picked rail asks for exactly its products. */
-export const railQuery = (section: ProductRailSectionData, locale: Locale): Record<string, QueryValue> => ({
-  locale,
-  inStock: true,
-  pageSize: section.source === 'picked' ? section.productIds.length : section.count,
-  ...SOURCE_QUERY[section.source](section),
-});
+/** A category rail without its category, or a picked rail without products, would show the whole catalogue: those have no query. */
+const isUnfilterable = (section: ProductRailSectionData): boolean =>
+  (section.source === 'category' && !section.categorySlug) || (section.source === 'picked' && section.productIds.length === 0);
+
+/** A rail only ever offers what can be bought; a picked rail asks for exactly its products. Null when there is nothing to ask for. */
+export const railQuery = (section: ProductRailSectionData, locale: Locale): Record<string, QueryValue> | null =>
+  isUnfilterable(section)
+    ? null
+    : {
+        locale,
+        inStock: true,
+        pageSize: section.source === 'picked' ? section.productIds.length : section.count,
+        ...SOURCE_QUERY[section.source](section),
+      };
 
 type SeeAllBuilder = (section: ProductRailSectionData) => string | null;
 

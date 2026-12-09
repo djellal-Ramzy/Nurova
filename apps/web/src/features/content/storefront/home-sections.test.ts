@@ -97,6 +97,11 @@ describe('merchandising rows', () => {
     expect(railQuery(rail({ source: 'picked', productIds: ['a', 'b'] }), 'ar')).toEqual({ locale: 'ar', inStock: true, pageSize: 2, ids: ['a', 'b'] });
   });
 
+  it('railQuery is null for a category rail without a slug and a picked rail without products', () => {
+    expect(railQuery(rail({ source: 'category', categorySlug: null }), 'ar')).toBeNull();
+    expect(railQuery(rail({ source: 'picked', productIds: [] }), 'ar')).toBeNull();
+  });
+
   it('see-all link per source and switch', () => {
     expect(seeAllHref(rail({ source: 'best_sellers' }), 'en')).toBe('/en/shop');
     expect(seeAllHref(rail({ source: 'on_sale' }), 'en')).toBe('/en/shop?onSale=1');

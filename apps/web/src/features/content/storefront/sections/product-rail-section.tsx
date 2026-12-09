@@ -5,7 +5,9 @@ import { railQuery, seeAllHref } from '../merchandising';
 import type { SectionProps } from './section-types';
 
 const RailRow = async ({ section, locale, t, headingId }: SectionProps<'product_rail'>): Promise<ReactNode> => {
-  const cards = await productsFor(railQuery(section, locale));
+  const query = railQuery(section, locale);
+  if (query === null) return null;
+  const cards = await productsFor(query);
   return <ProductRow cards={cards} locale={locale} t={t} title={section.title} headingId={headingId} href={seeAllHref(section, locale)} action={t.home.viewAll} />;
 };
 
