@@ -59,6 +59,7 @@ export const ShopSort = ({ params }: ShopFiltersProps): ReactNode => {
       value={params.sort}
       options={SHOP_SORTS.map((sort) => ({ value: sort, label: copy.sorts[sort] }))}
       onChange={(sort) => go({ sort: sort || DEFAULT_SHOP_PARAMS.sort })}
+      triggerClassName="h-11 min-h-11"
     />
   );
 };
