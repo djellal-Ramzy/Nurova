@@ -9,7 +9,7 @@ import { shopChips, clearAllHref, type ShopChipCopy } from './shop-chips';
 import { emptyKind, listingTotal, pageWindow, previousPage } from './page-window';
 import { EMPTY_FACETS, EMPTY_PAGE, fetchShopListing } from './catalog-api';
 import { chosenCount, stagedPrice, toggleStaged } from './staged';
-import { stagedCountAction } from './staged-count-action';
+import { stagedFacetsAction } from './staged-facets-action';
 
 vi.mock('./catalog-api', async (original) => ({ ...(await original<typeof import('./catalog-api')>()), fetchShopListing: vi.fn() }));
 
@@ -234,18 +234,19 @@ describe('phone filter sheet', () => {
     expect(stagedPrice('12.', 'abc')).toEqual({ priceMin: '', priceMax: '' });
   });
 
-  test('staged count rejects bad input', async () => expect(await stagedCountAction({ locale: 'xx' })).toBe(0));
+  test('staged facets reject bad input with empty facets', async () => expect(await stagedFacetsAction({ locale: 'xx' })).toEqual(EMPTY_FACETS));
 
-  test('staged count reads the staged address total, scoped like the page', async () => {
-    vi.mocked(fetchShopListing).mockResolvedValueOnce({ page: EMPTY_PAGE, facets: { ...EMPTY_FACETS, total: STAGED_TOTAL } });
+  test('staged facets are the whole facets of the staged address (counts and total), scoped like the page', async () => {
+    const stagedFacets = { ...EMPTY_FACETS, total: STAGED_TOTAL, inStock: STAGED_TOTAL };
+    vi.mocked(fetchShopListing).mockResolvedValueOnce({ page: EMPTY_PAGE, facets: stagedFacets });
     const params: ShopParams = { ...DEFAULT_SHOP_PARAMS, onSale: true, options: ['size:m'] };
-    expect(await stagedCountAction({ locale: 'fr', params, campaign: 'eid' })).toBe(STAGED_TOTAL);
+    expect(await stagedFacetsAction({ locale: 'fr', params, campaign: 'eid' })).toEqual(stagedFacets);
     expect(fetchShopListing).toHaveBeenLastCalledWith(toCatalogQuery(params, 'fr', undefined, 'eid'), toFacetsQuery(params, 'fr', undefined, 'eid'));
   });
 
-  test('staged count drops what the address would not accept', async () => {
+  test('staged facets drop what the address would not accept', async () => {
     vi.mocked(fetchShopListing).mockResolvedValueOnce({ page: EMPTY_PAGE, facets: { ...EMPTY_FACETS, total: 1 } });
-    await stagedCountAction({ locale: 'ar', params: { ...DEFAULT_SHOP_PARAMS, priceMin: 'abc', filters: ['bad filter'] }, category: 'robes' });
+    await stagedFacetsAction({ locale: 'ar', params: { ...DEFAULT_SHOP_PARAMS, priceMin: 'abc', filters: ['bad filter'] }, category: 'robes' });
     expect(fetchShopListing).toHaveBeenLastCalledWith(toCatalogQuery(DEFAULT_SHOP_PARAMS, 'ar', 'robes'), toFacetsQuery(DEFAULT_SHOP_PARAMS, 'ar', 'robes'));
   });
 });

@@ -1,8 +1,9 @@
 'use server';
 
+import type { PublicFacets } from '@nuvora/contracts';
 import { CONTENT_LOCALES, SLUG_MAX_LENGTH } from '@nuvora/validation';
 import { z } from 'zod';
-import { fetchShopListing } from './catalog-api';
+import { EMPTY_FACETS, fetchShopListing } from './catalog-api';
 import { parseShopParams, toCatalogQuery, toFacetsQuery, type RawSearchParams } from './shop-params';
 
 /** Bounds as loose as the catalogue API's own; the address rules below do the fine checking. */
@@ -43,17 +44,18 @@ const toRawSearchParams = (params: StagedParams): RawSearchParams => ({
 });
 
 /**
- * How many products the phone sheet's staged choice would show. A server
- * action is a public endpoint, so the input is checked here (0 when it is not
- * valid) and then re-read through the address rules. It reads the same cached
- * listing as the page, so "Show N" lands on a page from the same cache entry.
- * The catalogue is public: no session is needed.
+ * The filter counts for the phone sheet's staged choice: every option's
+ * count and the total behind "Show N". A server action is a public endpoint,
+ * so the input is checked here (empty facets when it is not valid) and then
+ * re-read through the address rules. It reads the same cached listing as the
+ * page, so "Show N" lands on a page from the same cache entry. The
+ * catalogue is public: no session is needed.
  */
-export const stagedCountAction = async (input: unknown): Promise<number> => {
+export const stagedFacetsAction = async (input: unknown): Promise<PublicFacets> => {
   const parsed = stagedInputSchema.safeParse(input);
-  if (!parsed.success) return 0;
+  if (!parsed.success) return EMPTY_FACETS;
   const { locale, category, campaign } = parsed.data;
   const params = parseShopParams(toRawSearchParams(parsed.data.params));
   const { facets } = await fetchShopListing(toCatalogQuery(params, locale, category, campaign), toFacetsQuery(params, locale, category, campaign));
-  return facets.total;
+  return facets;
 };
