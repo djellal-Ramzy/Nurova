@@ -7,6 +7,7 @@ import type { CampaignRule } from '../discounts/discount-rules.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
 import { pick, pickRow } from './localize.js';
+import { payablePriceSql } from './payable-price.js';
 import { saleOf } from './sale-of.js';
 
 /** A product customers may see: active, published (not in the future), not deleted. */
@@ -31,15 +32,15 @@ const SOLD_UNITS_JOIN = Prisma.sql`
 
 const ORDER_BY: Readonly<Record<PublicProductSort, Prisma.Sql>> = {
   newest: Prisma.sql`s.published_at DESC`,
-  price_asc: Prisma.sql`s.price_min ASC`,
-  price_desc: Prisma.sql`s.price_max DESC`,
+  price_asc: Prisma.sql`s.pay_min ASC`,
+  price_desc: Prisma.sql`s.pay_min DESC`,
   best_selling: Prisma.sql`coalesce(sold.units, 0) DESC, s.published_at DESC`,
 };
 
 export type CardQuery = {
   /** Conditions on the product row "p". */
   where: Prisma.Sql[];
-  /** Conditions on the aggregates "s" (price_min, price_max, available). */
+  /** Conditions on the aggregates "s" (price_min, price_max, pay_min: the price on the card after live campaigns, available). */
   having: Prisma.Sql[];
   sort: PublicProductSort;
   /** When set, results come in this order of product ids instead of `sort`. */
@@ -60,6 +61,10 @@ type CardRow = {
 };
 
 type IdentifiedCard = { productId: string; card: PublicProductCard };
+
+/** The product has a text the storefront can show in `locale`: that language or the Arabic fallback (as `pickRow`). */
+export const readableIn = (locale: ContentLocaleKey): Prisma.Sql => Prisma.sql`EXISTS (
+  SELECT 1 FROM product_translations rt WHERE rt.product_id = p.id AND rt.locale IN (${locale}, 'ar'))`;
 
 const and = (conditions: readonly Prisma.Sql[]): Prisma.Sql => (conditions.length === 0 ? Prisma.sql`TRUE` : Prisma.join(conditions, ' AND '));
 
@@ -93,11 +98,13 @@ export class ProductCardsService {
   }
 
   private async run(locale: ContentLocaleKey, query: CardQuery): Promise<{ cards: IdentifiedCard[]; total: number }> {
+    const campaigns = await this.discounts.liveCampaigns(new Date());
     const rows = await this.prisma.$queryRaw<CardRow[]>`
       WITH s AS (
         SELECT p.id, p.published_at,
                min(v.price) AS price_min,
                max(v.price) AS price_max,
+               ${payablePriceSql(campaigns, Prisma.sql`min(v.price)`)} AS pay_min,
                max(v.compare_at_price) FILTER (WHERE v.compare_at_price > v.price) AS compare_at,
                (array_agg(v.compare_at_price ORDER BY v.price, v.position, v.id))[1] AS cheapest_compare_at,
                coalesce((SELECT array_agg(c.path) FROM product_categories pc JOIN categories c ON c.id = pc.category_id
@@ -107,7 +114,7 @@ export class ProductCardsService {
           JOIN product_variants v ON v.product_id = p.id AND v.deleted_at IS NULL AND v.is_active
           LEFT JOIN inventory_items i ON i.variant_id = v.id
                 AND i.location_id = (SELECT id FROM inventory_locations WHERE code = 'MAIN')
-         WHERE ${VISIBLE_PRODUCT} AND ${and(query.where)}
+         WHERE ${VISIBLE_PRODUCT} AND ${readableIn(locale)} AND ${and(query.where)}
          GROUP BY p.id)
       SELECT s.id, s.price_min::text AS "priceMin", s.price_max::text AS "priceMax",
              s.compare_at::text AS "compareAt", s.cheapest_compare_at::text AS "cheapestCompareAt",
@@ -117,15 +124,14 @@ export class ProductCardsService {
        WHERE ${and(query.having)}
        ORDER BY ${query.idOrder ? Prisma.sql`array_position(${[...query.idOrder]}::uuid[], s.id)` : ORDER_BY[query.sort]}, s.id
        LIMIT ${query.limit} OFFSET ${query.offset}`;
-    return { cards: await this.build(locale, rows), total: rows[0]?.total ?? 0 };
+    return { cards: await this.build(locale, rows, campaigns), total: rows[0]?.total ?? 0 };
   }
 
-  private async build(locale: ContentLocaleKey, rows: readonly CardRow[]): Promise<IdentifiedCard[]> {
+  private async build(locale: ContentLocaleKey, rows: readonly CardRow[], campaigns: readonly CampaignRule[]): Promise<IdentifiedCard[]> {
     const ids = rows.map((row) => row.id);
-    const [translations, media, campaigns] = await Promise.all([
+    const [translations, media] = await Promise.all([
       this.prisma.productTranslation.findMany({ where: { productId: { in: ids } }, select: { productId: true, locale: true, title: true, slug: true } }),
       this.prisma.productMedia.findMany({ where: { productId: { in: ids }, kind: 'image' }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }),
-      this.discounts.liveCampaigns(new Date()),
     ]);
     return rows.flatMap((row): IdentifiedCard[] => {
       const chosen = pickRow(

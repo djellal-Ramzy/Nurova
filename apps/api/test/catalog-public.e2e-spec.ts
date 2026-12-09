@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { AdminProduct, PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
+import type { AdminProduct, PublicCampaign, PublicCategoryNode, PublicCategoryPage, PublicProductCard, PublicProductDetail, PublicProductsPage } from '@nuvora/contracts';
 import request from 'supertest';
 import { DiscountLookupService } from '../src/modules/discounts/discount-lookup.service.js';
 import { FIXTURE_W1 } from './support/analytics-fixture.js';
@@ -12,6 +12,7 @@ const STOCK = 5;
 const LOW_THRESHOLD = 2;
 const LOW_STOCK = 1;
 const MS_PER_DAY = 86_400_000;
+const TWO_DAYS_MS = 2 * MS_PER_DAY;
 const PHONE_SUFFIX_DIGITS = 4;
 
 /** Keys that must never appear in a public body. */
@@ -226,7 +227,7 @@ describe('Public catalogue (e2e)', () => {
     const FORTY_PERCENT = 40;
     const QUARTER = 25;
 
-    type CampaignSeed = Partial<{ appliesTo: string; categoryIds: string[]; productIds: string[]; startsAt: Date; endsAt: Date; isActive: boolean; titleFr: string; titleEn: string }>;
+    type CampaignSeed = Partial<{ valueType: string; value: string; appliesTo: string; categoryIds: string[]; productIds: string[]; startsAt: Date; endsAt: Date; isActive: boolean; titleFr: string; titleEn: string }>;
 
     beforeEach(() => {
       ctx.app.get(DiscountLookupService).forget();
@@ -241,8 +242,8 @@ describe('Public catalogue (e2e)', () => {
           titleEn: seed.titleEn,
           slug,
           method: 'automatic',
-          valueType: 'percentage',
-          value: TWENTY,
+          valueType: seed.valueType ?? 'percentage',
+          value: seed.value ?? TWENTY,
           appliesTo: seed.appliesTo ?? 'store',
           showCountdown: true,
           isActive: seed.isActive ?? true,
@@ -306,9 +307,9 @@ describe('Public catalogue (e2e)', () => {
 
     it('campaign page 404 when ended, stopped or unknown', async () => {
       await campaign('vivant');
-      await campaign('fini', { startsAt: new Date(Date.now() - 2 * MS_PER_DAY), endsAt: new Date(Date.now() - MS_PER_DAY) });
+      await campaign('fini', { startsAt: new Date(Date.now() - TWO_DAYS_MS), endsAt: new Date(Date.now() - MS_PER_DAY) });
       await campaign('arrete', { isActive: false });
-      await campaign('bientot', { startsAt: new Date(Date.now() + MS_PER_DAY), endsAt: new Date(Date.now() + 2 * MS_PER_DAY) });
+      await campaign('bientot', { startsAt: new Date(Date.now() + MS_PER_DAY), endsAt: new Date(Date.now() + TWO_DAYS_MS) });
 
       const live = await http().get('/api/catalog/campaigns/vivant').expect(HttpStatus.OK);
       expect(live.body).toMatchObject({ slug: 'vivant', title: 'عرض vivant', bannerUrl: null, showCountdown: true });
@@ -322,6 +323,79 @@ describe('Public catalogue (e2e)', () => {
       expect(await title('en')).toBe('Aïd');
       expect(await title('fr')).toBe('Aïd');
       expect(await title('ar')).toBe('عرض aid');
+    });
+
+    /** Each test starts from an empty database, so only its own products and campaigns are seen. */
+    describe('payable price', () => {
+      const TEN = '10.00';
+      const FIVE_HUNDRED = '500.00';
+      const TWO_THOUSAND = '2000.00';
+      const SIXTY = '60.00';
+      const SMALL = '270.00';
+      const MID = '2000.00';
+      const BEST_OF_BOTH = '3700.00';
+      const BEST_OF_BOTH_PRICE = 3700;
+      const SMALL_SALE_CEILING = 250;
+
+      const findCard = async (slug: string): Promise<PublicProductCard | undefined> =>
+        (await list()).items.find((card) => card.slug === slug);
+
+      const slugsWhere = async (query: Record<string, unknown>): Promise<string[]> => slugs(await list(query));
+
+      const cardsOf = async (wanted: readonly string[]): Promise<PublicProductCard[]> => {
+        const { items } = await list();
+        return wanted.flatMap((slug) => items.filter((card) => card.slug === slug));
+      };
+
+      const shownPrices = async (wanted: readonly string[]): Promise<number[]> =>
+        (await cardsOf(wanted)).map((card) => Number(card.sale?.price ?? card.priceMin));
+
+      it('payable price uses the best of overlapping campaigns', async () => {
+        const clothes = await category('vetements', 'ملابس');
+        await product('manteau', 'معطف', { categoryId: clothes.id, price: DEAR });
+        await campaign('dix', { value: TEN });
+        await campaign('cinq-cents', { valueType: 'fixed_amount', value: FIVE_HUNDRED, appliesTo: 'categories', categoryIds: [clothes.id] });
+
+        expect((await findCard('manteau'))?.sale?.price).toBe(BEST_OF_BOTH);
+        expect(await slugsWhere({ priceMax: BEST_OF_BOTH_PRICE })).toContain('manteau');
+        expect(await slugsWhere({ priceMax: BEST_OF_BOTH_PRICE - 1 })).not.toContain('manteau');
+      });
+
+      it('payable price floors at zero', async () => {
+        const gift = await product('cadeau', 'هدية', { price: CHEAP });
+        await campaign('offert', { valueType: 'fixed_amount', value: TWO_THOUSAND, appliesTo: 'products', productIds: [gift.id] });
+        expect(await slugsWhere({ priceMax: 0 })).toContain('cadeau');
+      });
+
+      it('price filter keeps a sale product under its list price', async () => {
+        await product('bracelet', 'سوار', { price: SMALL });
+        await campaign('vingt');
+        expect(await slugsWhere({ priceMax: SMALL_SALE_CEILING })).toContain('bracelet');
+      });
+
+      it('price sorts follow the card price', async () => {
+        // 4200 at 60% off → 1680: between the 1500 and the 2000 products.
+        const coat = await product('manteau', 'معطف', { price: DEAR });
+        await product('robe', 'فستان', { price: MID });
+        await product('jupe', 'تنورة', { price: CHEAP });
+        await campaign('soixante', { value: SIXTY, appliesTo: 'products', productIds: [coat.id] });
+
+        const ascending = await shownPrices(await slugsWhere({ sort: 'price_asc' }));
+        expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+        const descending = await shownPrices(await slugsWhere({ sort: 'price_desc' }));
+        expect(descending).toEqual([...descending].sort((a, b) => b - a));
+      });
+
+      it('a product without an Arabic or requested-language translation is neither listed nor counted', async () => {
+        const uniqueWord = 'Zorblax';
+        const french = await product('zorblax-ar', 'زوربلاكس', { fr: { title: uniqueWord, slug: 'zorblax' } });
+        await ctx.prisma.productTranslation.deleteMany({ where: { productId: french.id, locale: 'ar' } });
+
+        const page = await list({ locale: 'en', q: uniqueWord });
+        expect(page.total).toBe(0);
+        expect(page.items).toHaveLength(0);
+        expect(slugs(await list({ locale: 'fr', q: uniqueWord }))).toEqual(['zorblax']);
+      });
     });
   });
 
@@ -375,8 +449,9 @@ describe('Public catalogue (e2e)', () => {
       const b = await product('b', 'ب');
       const c = await product('c', 'ج');
       const page = await list({ ids: [c.id, a.id, b.id] });
-      expect(slugs(page)).toEqual(['c', 'a', 'b']);
-      expect(page.total).toBe(3);
+      const given = ['c', 'a', 'b'];
+      expect(slugs(page)).toEqual(given);
+      expect(page.total).toBe(given.length);
     });
 
     it('ids drops unpublished', async () => {
