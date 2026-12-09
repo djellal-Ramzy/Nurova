@@ -172,10 +172,15 @@ export class PublicFacetsService {
   private async variantGroups(locale: ContentLocaleKey, filters: CatalogFilters): Promise<PublicFacets['variantOptions']> {
     const chosen = [...filters.options.keys()];
     const [open, ...closed] = await Promise.all([this.optionRows(locale, filters), ...chosen.map((key) => this.optionRows(locale, filters, key))]);
-    return [open, ...closed]
+    const groups = [open, ...closed]
       .flatMap((rows) => this.groupsOf(filters, rows))
       .toSorted((a, b) => byPosition(a, b, (group) => group.name))
       .map(({ position: _position, ...group }) => group);
+    // A chosen option no product of its base set carries still gets a group, so the choice can be cleared.
+    const uncarried = [...filters.options]
+      .filter(([key]) => !groups.some((group) => group.name === key))
+      .map(([key, values]) => ({ name: key, label: key, values: values.map((value) => ({ code: value, label: value, swatchHex: null, count: 0 })) }));
+    return [...groups, ...uncarried];
   }
 
   /** Name and value rows of the option `key` (of every unchosen option without it). */

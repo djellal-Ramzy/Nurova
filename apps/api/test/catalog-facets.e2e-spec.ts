@@ -272,6 +272,14 @@ describe('Catalogue facets (e2e)', () => {
     expect(optionCounts(await facets({ inStock: true }), 'size')).toEqual({ m: 1, l: 1, s: 1 });
   });
 
+  it('keeps a chosen option group that no product carries, at 0', async () => {
+    const zero = (name: string) => ({ name, label: name, values: [{ code: 'm', label: 'm', swatchHex: null, count: 0 }] });
+    const inEmptyCategory = await facets({ option: 'size:m', category: 'maison' });
+    expect(inEmptyCategory.variantOptions).toEqual([zero('size')]);
+    const unknownName = await facets({ option: 'fabric:m' });
+    expect(unknownName.variantOptions.at(-1)).toEqual(zero('fabric'));
+  });
+
   it('rejects sort on facets', async () => {
     await http().get('/api/catalog/facets').query({ sort: 'newest' }).expect(HttpStatus.BAD_REQUEST);
     await http().get('/api/catalog/facets').query({ page: 1 }).expect(HttpStatus.BAD_REQUEST);
