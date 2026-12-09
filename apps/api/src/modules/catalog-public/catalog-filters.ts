@@ -30,6 +30,8 @@ export type CatalogFilters = {
   /** Conditions on the aggregates "s" per group (price on s.pay_min, inStock on s.available). */
   having: ReadonlyMap<FilterGroupKey, Prisma.Sql>;
   campaigns: readonly CampaignRule[];
+  /** The category scope, when one is chosen and active. */
+  category: { id: string; path: string } | null;
   empty: boolean;
 };
 
@@ -67,7 +69,7 @@ const attributeCondition = (code: string, values: readonly string[]): Prisma.Sql
           OR (ad.kind = 'boolean' AND pav.boolean_value::text = ANY(${[...values]}::text[]))))`;
 
 /** The variant "v" carries one of `values` for the option named `key`. */
-const variantCarries = (key: string, values: readonly string[]): Prisma.Sql => Prisma.sql`EXISTS (
+export const variantCarries = (key: string, values: readonly string[]): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM variant_option_values vov
     JOIN product_option_values pov ON pov.id = vov.option_value_id
     JOIN product_options po ON po.id = pov.option_id
@@ -147,6 +149,7 @@ export class CatalogFiltersService {
       inStock: query.inStock ?? false,
       having,
       campaigns,
+      category,
       empty: unknownCategory || unknownCampaign,
     };
   }

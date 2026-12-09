@@ -135,3 +135,26 @@ export type PublicCategoryPage = {
   /** The category's filterable attributes (its ancestors' included). */
   filters: PublicFilter[];
 };
+
+/** One choice of a filter group and how many products choosing it would leave. */
+export type PublicFacetCount = { code: string; label: string; count: number };
+
+/**
+ * Filter counts for the shop: each group is counted with every other
+ * group's filters applied (not its own), so a chosen value keeps its
+ * siblings countable.
+ */
+export type PublicFacets = {
+  /** Products matching every filter (the product list's total). */
+  total: number;
+  /** The price customers pay, over every filter except the price range; null when nothing matches. */
+  price: { min: string; max: string } | null;
+  /** Children of the current category (roots without one); zero counts kept. */
+  categories: { slug: string; name: string; count: number }[];
+  /** Option codes, or "true" (label "") for a yes/no attribute. */
+  attributes: { code: string; label: string; kind: AttributeKind; unit: string | null; options: PublicFacetCount[] }[];
+  /** `name` and `values[].code` are the trimmed lowercase keys the `option` filter takes. */
+  variantOptions: { name: string; label: string; values: (PublicFacetCount & { swatchHex: string | null })[] }[];
+  inStock: number;
+  onSale: number;
+};

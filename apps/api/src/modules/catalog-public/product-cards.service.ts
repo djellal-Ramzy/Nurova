@@ -69,6 +69,37 @@ export const readableIn = (locale: ContentLocaleKey): Prisma.Sql => Prisma.sql`E
 const and = (conditions: readonly Prisma.Sql[]): Prisma.Sql => (conditions.length === 0 ? Prisma.sql`TRUE` : Prisma.join(conditions, ' AND '));
 
 /**
+ * Visible, readable products as rows "s" (id, published_at, price_min,
+ * price_max, pay_min: the card price after live campaigns, compare_at,
+ * cheapest_compare_at, category_paths, available), filtered by `where` on
+ * the product row "p" and `having` on "s". The product list and the
+ * filter counts both select from it, so their totals cannot drift.
+ */
+export const filteredProductsSql = (
+  locale: ContentLocaleKey,
+  campaigns: readonly CampaignRule[],
+  where: readonly Prisma.Sql[],
+  having: readonly Prisma.Sql[],
+): Prisma.Sql => Prisma.sql`
+  SELECT s.* FROM (
+    SELECT p.id, p.published_at,
+           min(v.price) AS price_min,
+           max(v.price) AS price_max,
+           ${payablePriceSql(campaigns, Prisma.sql`min(v.price)`)} AS pay_min,
+           max(v.compare_at_price) FILTER (WHERE v.compare_at_price > v.price) AS compare_at,
+           (array_agg(v.compare_at_price ORDER BY v.price, v.position, v.id))[1] AS cheapest_compare_at,
+           coalesce((SELECT array_agg(c.path) FROM product_categories pc JOIN categories c ON c.id = pc.category_id
+                      WHERE pc.product_id = p.id), '{}') AS category_paths,
+           bool_or(${VARIANT_AVAILABLE}) AS available
+      FROM products p
+      JOIN product_variants v ON v.product_id = p.id AND v.deleted_at IS NULL AND v.is_active
+      LEFT JOIN inventory_items i ON i.variant_id = v.id
+            AND i.location_id = (SELECT id FROM inventory_locations WHERE code = 'MAIN')
+     WHERE ${VISIBLE_PRODUCT} AND ${readableIn(locale)} AND ${and(where)}
+     GROUP BY p.id) s
+   WHERE ${and(having)}`;
+
+/**
  * Product cards for the storefront: prices over active variants, an
  * availability flag (never a count), the featured image, texts in the
  * requested language with the Arabic fallback.
@@ -100,28 +131,12 @@ export class ProductCardsService {
   private async run(locale: ContentLocaleKey, query: CardQuery): Promise<{ cards: IdentifiedCard[]; total: number }> {
     const campaigns = await this.discounts.liveCampaigns(new Date());
     const rows = await this.prisma.$queryRaw<CardRow[]>`
-      WITH s AS (
-        SELECT p.id, p.published_at,
-               min(v.price) AS price_min,
-               max(v.price) AS price_max,
-               ${payablePriceSql(campaigns, Prisma.sql`min(v.price)`)} AS pay_min,
-               max(v.compare_at_price) FILTER (WHERE v.compare_at_price > v.price) AS compare_at,
-               (array_agg(v.compare_at_price ORDER BY v.price, v.position, v.id))[1] AS cheapest_compare_at,
-               coalesce((SELECT array_agg(c.path) FROM product_categories pc JOIN categories c ON c.id = pc.category_id
-                          WHERE pc.product_id = p.id), '{}') AS category_paths,
-               bool_or(${VARIANT_AVAILABLE}) AS available
-          FROM products p
-          JOIN product_variants v ON v.product_id = p.id AND v.deleted_at IS NULL AND v.is_active
-          LEFT JOIN inventory_items i ON i.variant_id = v.id
-                AND i.location_id = (SELECT id FROM inventory_locations WHERE code = 'MAIN')
-         WHERE ${VISIBLE_PRODUCT} AND ${readableIn(locale)} AND ${and(query.where)}
-         GROUP BY p.id)
+      WITH s AS (${filteredProductsSql(locale, campaigns, query.where, query.having)})
       SELECT s.id, s.price_min::text AS "priceMin", s.price_max::text AS "priceMax",
              s.compare_at::text AS "compareAt", s.cheapest_compare_at::text AS "cheapestCompareAt",
              s.category_paths AS "categoryPaths", s.available, count(*) OVER ()::int AS total
         FROM s
         ${query.sort === 'best_selling' ? SOLD_UNITS_JOIN : Prisma.empty}
-       WHERE ${and(query.having)}
        ORDER BY ${query.idOrder ? Prisma.sql`array_position(${[...query.idOrder]}::uuid[], s.id)` : ORDER_BY[query.sort]}, s.id
        LIMIT ${query.limit} OFFSET ${query.offset}`;
     return { cards: await this.build(locale, rows, campaigns), total: rows[0]?.total ?? 0 };
