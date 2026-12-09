@@ -44,17 +44,20 @@ const newestProducts = (locale: Locale, pageSize: number): Promise<PublicProduct
   orEmpty(async () => (await fetchProducts({ locale, sort: 'newest', page: 1, pageSize })).items);
 
 /** The heading with its "see all" link; a section with nowhere to send the shopper passes no href. */
+/** The "see all" link of a section: a 44px-tall hit area with an arrow that follows the reading direction. */
+export const SeeAllLink = ({ href, action }: { href: string; action: string }): ReactNode => (
+  <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link hover:text-link-hover hover:underline">
+    {action}
+    <ArrowRightIcon aria-hidden className="size-4 rtl:rotate-180" />
+  </Link>
+);
+
 export const SectionHeading = ({ id, title, href, action }: { id: string; title: string; href: string | null; action: string }): ReactNode => (
   <div className="flex items-center justify-between gap-4">
     <h2 id={id} className="type-h2">
       {title}
     </h2>
-    {href ? (
-      <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link hover:text-link-hover hover:underline">
-        {action}
-        <ArrowRightIcon aria-hidden className="size-4 rtl:rotate-180" />
-      </Link>
-    ) : null}
+    {href ? <SeeAllLink href={href} action={action} /> : null}
   </div>
 );
 
@@ -203,21 +206,30 @@ type ProductRowProps = {
   action: string;
 };
 
-/** A titled card with its products: a sideways row from four products, a plain grid below that. */
-export const ProductRow = ({ cards, locale, t, title, headingId, href, action }: ProductRowProps): ReactNode => {
+/** The products themselves: a sideways row from four products, a plain grid below that. */
+export const ProductList = ({ cards, locale, t }: Pick<ProductRowProps, 'cards' | 'locale' | 't'>): ReactNode => {
   const layout = rowLayout(cards.length);
   if (layout === 'hidden') return null;
 
   return (
+    <RevealGroup as="ul" stagger={PRODUCT_STAGGER} className={layout === 'row' ? ROW_CLASS : GRID_CLASS}>
+      {cards.map((card) => (
+        <RevealItem as="li" key={card.slug} className={layout === 'row' ? ROW_ITEM_CLASS : 'flex'}>
+          <ProductCard card={card} locale={locale} t={t} sizes={CARD_SIZES} className="w-full" />
+        </RevealItem>
+      ))}
+    </RevealGroup>
+  );
+};
+
+/** A titled card with its products. */
+export const ProductRow = ({ cards, locale, t, title, headingId, href, action }: ProductRowProps): ReactNode => {
+  if (rowLayout(cards.length) === 'hidden') return null;
+
+  return (
     <Reveal as="section" aria-labelledby={headingId} className="flex flex-col gap-5 rounded-xl bg-card p-5 shadow-sm sm:p-7">
       <SectionHeading id={headingId} title={title} href={href} action={action} />
-      <RevealGroup as="ul" stagger={PRODUCT_STAGGER} className={layout === 'row' ? ROW_CLASS : GRID_CLASS}>
-        {cards.map((card) => (
-          <RevealItem as="li" key={card.slug} className={layout === 'row' ? ROW_ITEM_CLASS : 'flex'}>
-            <ProductCard card={card} locale={locale} t={t} sizes={CARD_SIZES} className="w-full" />
-          </RevealItem>
-        ))}
-      </RevealGroup>
+      <ProductList cards={cards} locale={locale} t={t} />
     </Reveal>
   );
 };

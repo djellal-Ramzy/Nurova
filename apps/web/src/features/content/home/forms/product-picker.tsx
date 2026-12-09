@@ -65,7 +65,6 @@ export const ProductPicker = ({ value, onChange, error, readOnly = false }: Prod
     onChange([...value, option.id]);
   };
 
-
   return (
     <div className="flex flex-col gap-4">
       <Field className="gap-1">

@@ -127,9 +127,13 @@ with `sale` filled, and the same `Cache-Control`.
 
 ### 7.3 Back office
 
-- `GET /content/campaign-options` (permission `content.write`): campaigns
-  not deleted, `{ id, name, slug, status, startsAt, endsAt }`, newest first —
-  so homepage editors pick a campaign without `discounts.read`.
+- `GET /content/sections/campaign-options` (permission `content.read`):
+  campaigns not deleted, `{ id, name, slug, status, startsAt, endsAt }`,
+  newest first — so homepage editors pick a campaign without
+  `discounts.read`.
+- `GET /content/sections/product-options` (permission `content.read`):
+  products a row can pick, `?q=` to search by title or `?ids=` to fetch
+  the saved ones in order; pictures are thumbnails.
 - Section create / update reuse the existing endpoints and audit actions.
 
 ## 8. Storefront (`features/content/storefront`)

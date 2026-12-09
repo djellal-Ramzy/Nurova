@@ -17,7 +17,7 @@ import { fill } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import type { CreateSectionInput } from '../api';
 import { ContentNav } from '../content-nav';
-import { useCategoryOptions, useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
+import { useCampaignOptions, useCategoryOptions, useDeleteSection, useImportSections, useReorderSections, useSections, useUpdateSection } from '../query';
 import { withCatalogTiles } from './default-sections';
 import { SectionSheet, type SheetTarget } from './forms/section-sheet';
 import { KindGallery } from './kind-gallery';
@@ -61,6 +61,7 @@ const SectionList = ({ sections, canWrite, onEdit, onDelete }: SectionListProps)
   // The drag end handler must read the order the drag produced, not the one it started with.
   const dragOrder = useRef<string[]>([]);
   const [announcement, setAnnouncement] = useState('');
+  const { data: campaigns = [] } = useCampaignOptions();
   const reorder = useReorderSections();
   const update = useUpdateSection();
   const [now] = useState(() => new Date());
@@ -79,7 +80,7 @@ const SectionList = ({ sections, canWrite, onEdit, onDelete }: SectionListProps)
     save(next);
     if (moved) {
       setAnnouncement(
-        fill(copy.moved, { name: sectionHeadline(moved) || copy.untitled, position: to + 1, total: next.length }),
+        fill(copy.moved, { name: sectionHeadline(moved, campaigns) || copy.untitled, position: to + 1, total: next.length }),
       );
     }
   };

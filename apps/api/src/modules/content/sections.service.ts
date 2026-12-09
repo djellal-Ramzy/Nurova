@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { statusOf } from '../discounts/discounts-admin.service.js';
 import { MediaStorage } from '../media/media-storage.js';
+import { mediaUrlsOf } from '../media/media-urls.js';
 import type { CreateSectionDto, UpdateSectionDto } from './sections.dto.js';
 
 const TRANSACTION_TIMEOUT_MS = 10_000;
@@ -19,7 +20,7 @@ const PRODUCT_OPTION_SELECT = {
   id: true,
   status: true,
   translations: { select: { locale: true, title: true, slug: true } },
-  media: { where: { kind: 'image' }, orderBy: { position: 'asc' }, take: 1, select: { url: true } },
+  media: { where: { kind: 'image' }, orderBy: { position: 'asc' }, take: 1, select: { kind: true, storage: true, storageKey: true, url: true } },
 } satisfies Prisma.ProductSelect;
 
 type Tx = Prisma.TransactionClient;
@@ -30,11 +31,14 @@ export type SectionActor = { actorId: string; ipAddress: string | null };
 
 type Checked = { kind: SectionKind; config: SectionConfig; publicIds: string[] };
 
-/** The Arabic title when there is one; a product without any translation is not offered. */
-const toProductOption = (row: ProductOptionRow): ContentProductOption[] => {
-  const chosen = row.translations.find((entry) => entry.locale === 'ar') ?? row.translations[0];
-  return chosen ? [{ id: row.id, title: chosen.title, slug: chosen.slug, status: row.status, imageUrl: row.media[0]?.url ?? null }] : [];
-};
+/** The Arabic title when there is one; a product without any translation is not offered. Pictures are the small size the picker shows. */
+const toProductOption =
+  (storage: MediaStorage) =>
+  (row: ProductOptionRow): ContentProductOption[] => {
+    const chosen = row.translations.find((entry) => entry.locale === 'ar') ?? row.translations[0];
+    const image = row.media[0];
+    return chosen ? [{ id: row.id, title: chosen.title, slug: chosen.slug, status: row.status, imageUrl: image ? mediaUrlsOf(storage, image).thumbnail : null }] : [];
+  };
 
 /** Preview addresses of the images a stored config references, for the admin forms. */
 const imageUrlsOf = (row: SectionRow, storage: MediaStorage): Record<string, string> => {
@@ -121,14 +125,14 @@ export class SectionsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PRODUCT_OPTIONS_LIMIT,
     });
-    return rows.flatMap(toProductOption);
+    return rows.flatMap(toProductOption(this.storage));
   }
 
   /** Exactly these products, in the given order; ids that are unknown or no longer pickable are dropped. */
   async productsByIds(ids: readonly string[]): Promise<ContentProductOption[]> {
     const unique = [...new Set(ids)];
     const rows = await this.prisma.product.findMany({ where: { ...PICKABLE_PRODUCT, id: { in: unique } }, select: PRODUCT_OPTION_SELECT });
-    const byId = new Map(rows.flatMap(toProductOption).map((option) => [option.id, option]));
+    const byId = new Map(rows.flatMap(toProductOption(this.storage)).map((option) => [option.id, option]));
     return unique.flatMap((id) => byId.get(id) ?? []);
   }
 

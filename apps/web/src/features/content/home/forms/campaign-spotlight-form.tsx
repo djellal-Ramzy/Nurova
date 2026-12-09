@@ -15,7 +15,7 @@ import { LocalizedField } from './localized-field';
 import { errorsUnder, fieldSetter, type SectionFormProps } from './section-draft';
 
 /** Campaigns the storefront will not show: still pickable (to prepare ahead or fix later), but marked. */
-const NOT_RUNNING: ReadonlySet<ContentCampaignOption['status']> = new Set(['ended', 'stopped', 'used_up']);
+const NOT_RUNNING: ReadonlySet<ContentCampaignOption['status']> = new Set(['ended', 'stopped']);
 
 const periodText = (option: ContentCampaignOption, locale: Parameters<typeof formatDate>[0], copy: { campaignFrom: string; campaignUntil: string }): string =>
   option.startsAt
@@ -33,12 +33,13 @@ const CampaignField = ({ value, onChange, error, readOnly = false }: CampaignFie
   const { data: options = [] } = useCampaignOptions();
   const items = options.map((option) => ({ value: option.id, label: option.name }));
   const selected = options.find((option) => option.id === value);
+  const notRunning = selected !== undefined && NOT_RUNNING.has(selected.status);
 
   return (
     <Field data-invalid={error ? true : undefined} className="gap-1">
       <FieldLabel htmlFor={id}>{copy.campaign}</FieldLabel>
       <Select items={items} value={value || null} disabled={readOnly} onValueChange={(next) => onChange(next ? String(next) : '')}>
-        <SelectTrigger id={id} className="h-11 w-full" aria-invalid={error ? true : undefined} aria-describedby={`${id}-help`}>
+        <SelectTrigger id={id} className="h-11 w-full" aria-invalid={error ? true : undefined} aria-describedby={notRunning ? `${id}-help ${id}-status` : `${id}-help`}>
           <SelectValue placeholder={copy.campaignChoose} />
         </SelectTrigger>
         <SelectContent>
@@ -57,7 +58,11 @@ const CampaignField = ({ value, onChange, error, readOnly = false }: CampaignFie
           </SelectGroup>
         </SelectContent>
       </Select>
-      {selected && NOT_RUNNING.has(selected.status) ? <p className="text-xs text-destructive">{`${statuses[selected.status]}: ${copy.campaignNotRunning}`}</p> : null}
+      {selected && notRunning ? (
+        <p id={`${id}-status`} className="text-xs text-destructive">
+          {`${statuses[selected.status]}: ${copy.campaignNotRunning}`}
+        </p>
+      ) : null}
       <FieldDescription id={`${id}-help`}>{copy.campaignHelp}</FieldDescription>
       {error ? <FieldError>{error}</FieldError> : null}
     </Field>

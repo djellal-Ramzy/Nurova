@@ -38,7 +38,8 @@ const all = (value: string | string[] | undefined): string[] => {
   return value ? [value] : [];
 };
 
-const isSort = (value: string): value is PublicProductSort => PUBLIC_PRODUCT_SORTS.some((sort) => sort === value);
+/** Best selling is not in the shop menu yet, so an address asking for it gets the default order. */
+const isSort = (value: string): value is PublicProductSort => value !== 'best_selling' && PUBLIC_PRODUCT_SORTS.some((sort) => sort === value);
 
 export const parseShopParams = (raw: RawSearchParams): ShopParams => {
   const sort = first(raw.sort);

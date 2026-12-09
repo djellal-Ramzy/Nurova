@@ -18,6 +18,10 @@ describe('shop filters and the URL', () => {
     expect(parseShopParams({ sort: 'cheapest', page: '-3' })).toMatchObject({ sort: 'newest', page: 1 });
   });
 
+  test('a sort the shop menu does not offer falls back to the default', () => {
+    expect(parseShopParams({ sort: 'best_selling' }).sort).toBe('newest');
+  });
+
   test('writes them back, leaving defaults out', () => {
     const params: ShopParams = { q: 'robe', sort: 'newest', priceMin: '', priceMax: '5000', inStock: true, onSale: false, page: 1, filters: ['material:cotton', 'material:linen'] };
     expect(shopSearch(params)).toBe('?q=robe&priceMax=5000&inStock=1&filter=material%3Acotton&filter=material%3Alinen');

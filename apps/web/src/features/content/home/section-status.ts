@@ -1,4 +1,4 @@
-import type { AdminSection } from '@nuvora/contracts';
+import type { AdminSection, ContentCampaignOption } from '@nuvora/contracts';
 
 export type SectionStatus = 'live' | 'hidden' | 'scheduled' | 'ended';
 
@@ -21,9 +21,20 @@ export const sectionStatus = (section: AdminSection, now: Date): SectionStatus =
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-/** The section's Arabic title, used to tell rows apart; empty when the config has none. */
-export const sectionHeadline = (section: AdminSection): string => {
+/** The campaign a spotlight shows, named once the campaign options have loaded; empty otherwise. */
+const campaignName = (section: AdminSection, campaigns: readonly ContentCampaignOption[]): string => {
+  const { config } = section;
+  if (section.kind !== 'campaign_spotlight' || !isRecord(config)) return '';
+  return campaigns.find((campaign) => campaign.id === config.campaignId)?.name ?? '';
+};
+
+/**
+ * The section's Arabic title, used to tell rows apart. A spotlight without a title of its own
+ * is named after its campaign; empty when there is nothing to show yet.
+ */
+export const sectionHeadline = (section: AdminSection, campaigns: readonly ContentCampaignOption[] = []): string => {
   const title = isRecord(section.config) ? section.config.title : undefined;
   const arabic = isRecord(title) ? title.ar : undefined;
-  return typeof arabic === 'string' ? arabic : '';
+  if (typeof arabic === 'string' && arabic) return arabic;
+  return campaignName(section, campaigns);
 };

@@ -1,4 +1,4 @@
-import type { AdminSection, ContentCategoryOption } from '@nuvora/contracts';
+import type { AdminSection, ContentCampaignOption, ContentCategoryOption } from '@nuvora/contracts';
 import { parseSectionConfig } from '@nuvora/validation';
 import { describe, expect, test } from 'vitest';
 import { ar } from '@/i18n/dictionaries/ar';
@@ -100,5 +100,26 @@ describe('sectionHeadline', () => {
 
   test('is empty when the config has no title', () => {
     expect(sectionHeadline(section({ config: null }))).toBe('');
+  });
+
+  describe('a campaign spotlight', () => {
+    const CAMPAIGN_ID = '0190c0de-0000-7000-8000-000000000001';
+    const SPOTLIGHT_COUNT = 5;
+    const campaign: ContentCampaignOption = { id: CAMPAIGN_ID, name: "Soldes d'hiver", slug: 'winter', status: 'live', startsAt: null, endsAt: END };
+    const spotlight = (title?: Record<string, string>): AdminSection =>
+      section({ kind: 'campaign_spotlight', config: { campaignId: CAMPAIGN_ID, count: SPOTLIGHT_COUNT, ...(title ? { title } : {}) } });
+
+    test('falls back to the campaign name when it has no title of its own', () => {
+      expect(sectionHeadline(spotlight(), [campaign])).toBe("Soldes d'hiver");
+    });
+
+    test('prefers its own Arabic title over the campaign name', () => {
+      expect(sectionHeadline(spotlight({ ar: 'عروض الشتاء' }), [campaign])).toBe('عروض الشتاء');
+    });
+
+    test('is empty while the campaigns are not loaded or the campaign is unknown', () => {
+      expect(sectionHeadline(spotlight())).toBe('');
+      expect(sectionHeadline(spotlight(), [{ ...campaign, id: 'other' }])).toBe('');
+    });
   });
 });

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { fill, formatDateTime } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
+import { useCampaignOptions } from '../query';
 import { sectionHeadline, sectionStatus, type SectionStatus } from './section-status';
 
 const STATUS_TONES: Readonly<Record<SectionStatus, StatusTone>> = {
@@ -79,7 +80,8 @@ export const SectionRow = ({
   const controls = useDragControls();
   const status = sectionStatus(section, now);
   const kind: SectionKind = section.kind;
-  const headline = sectionHeadline(section) || copy.home.untitled;
+  const { data: campaigns = [] } = useCampaignOptions();
+  const headline = sectionHeadline(section, campaigns) || copy.home.untitled;
   const schedule = useScheduleLine(section);
 
   return (
