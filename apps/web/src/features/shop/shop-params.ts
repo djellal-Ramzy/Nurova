@@ -39,6 +39,9 @@ const FILTER = /^[a-z][a-z0-9_]{0,49}:[a-z0-9_]{1,50}$/;
 // https://regex101.com/?flavor=javascript&regex=%5E%5B%5E%3A%5D%7B1%2C50%7D%3A.%7B1%2C50%7D%24&flags=gm&testString=size%3Am%0AColor%3ANoir%0Asize%0A%3Am
 const OPTION = /^[^:]{1,50}:.{1,50}$/;
 
+/** A price as the address accepts it (see PRICE). */
+export const isPriceText = (value: string): boolean => PRICE.test(value);
+
 const first = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? '')).trim();
 const all = (value: string | string[] | undefined): string[] => {
   if (Array.isArray(value)) return value;

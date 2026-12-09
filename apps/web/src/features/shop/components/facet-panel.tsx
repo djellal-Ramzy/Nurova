@@ -13,6 +13,7 @@ import { formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
 import { cn } from '@/lib/utils';
 import { shopSearch, type ShopParams } from '../shop-params';
+import { stagedPrice } from '../staged';
 import { categoryLinkClass, categoryPath } from './shop-links';
 
 /** The level above a category page: the parent category, or the whole shop. */
@@ -99,7 +100,11 @@ export const FacetPanel = ({ params, facets, basePath, showCategories, categoryL
   return (
     <div className="flex flex-col gap-8" aria-busy={pending}>
       {showCategories ? <CategoryGroup params={params} facets={facets} locale={locale} level={categoryLevel} /> : null}
-      <PriceGroup key={`${params.priceMin}-${params.priceMax}`} params={params} facets={facets} locale={locale} onApply={apply} />
+      {onChange ? (
+        <StagedPriceGroup params={params} facets={facets} locale={locale} onApply={apply} />
+      ) : (
+        <PriceGroup key={`${params.priceMin}-${params.priceMax}`} params={params} facets={facets} locale={locale} onApply={apply} />
+      )}
       {[...variantGroups, ...attributeGroups].map((group) => (
         <fieldset key={group.key} className="flex flex-col">
           <legend className={GROUP_TITLE}>{group.title}</legend>
@@ -177,13 +182,43 @@ const CategoryGroup = ({ params, facets, locale, level }: CategoryGroupProps): R
 
 type PriceGroupProps = { params: ShopParams; facets: PublicFacets; locale: Locale; onApply: (patch: Partial<ShopParams>) => void };
 
-/** Two fields with the real lowest and highest price as placeholders. Keyed by the chosen range, so removing its chip empties them. */
+type PriceFieldsProps = { facets: PublicFacets; locale: Locale; priceMin: string; priceMax: string; onMin: (text: string) => void; onMax: (text: string) => void };
+
+/** The two amount fields, with the real lowest and highest price as placeholders. */
+const PriceFields = ({ facets, locale, priceMin, priceMax, onMin, onMax }: PriceFieldsProps): ReactNode => {
+  const { t } = useI18n();
+  const copy = t.shop;
+  const placeholder = (amount: string | undefined, fallback: string): string => (amount ? formatNumber(locale, Number(amount)) : fallback);
+  return (
+    <div className="flex items-center gap-2">
+      <Input
+        inputMode="decimal"
+        dir="ltr"
+        aria-label={copy.priceMin}
+        placeholder={placeholder(facets.price?.min, copy.priceMin)}
+        value={priceMin}
+        onChange={(event) => onMin(event.target.value)}
+        className="min-h-11"
+      />
+      <Input
+        inputMode="decimal"
+        dir="ltr"
+        aria-label={copy.priceMax}
+        placeholder={placeholder(facets.price?.max, copy.priceMax)}
+        value={priceMax}
+        onChange={(event) => onMax(event.target.value)}
+        className="min-h-11"
+      />
+    </div>
+  );
+};
+
+/** Desktop: the range is sent with Apply. Keyed by the chosen range, so removing its chip empties the fields. */
 const PriceGroup = ({ params, facets, locale, onApply }: PriceGroupProps): ReactNode => {
   const { t } = useI18n();
   const copy = t.shop;
   const [priceMin, setPriceMin] = useState(params.priceMin);
   const [priceMax, setPriceMax] = useState(params.priceMax);
-  const placeholder = (amount: string | undefined, fallback: string): string => (amount ? formatNumber(locale, Number(amount)) : fallback);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -194,30 +229,51 @@ const PriceGroup = ({ params, facets, locale, onApply }: PriceGroupProps): React
     <form onSubmit={submit}>
       <fieldset className="flex flex-col gap-2">
         <legend className={GROUP_TITLE}>{copy.price}</legend>
-        <div className="flex items-center gap-2">
-          <Input
-            inputMode="decimal"
-            dir="ltr"
-            aria-label={copy.priceMin}
-            placeholder={placeholder(facets.price?.min, copy.priceMin)}
-            value={priceMin}
-            onChange={(event) => setPriceMin(event.target.value)}
-            className="min-h-11"
-          />
-          <Input
-            inputMode="decimal"
-            dir="ltr"
-            aria-label={copy.priceMax}
-            placeholder={placeholder(facets.price?.max, copy.priceMax)}
-            value={priceMax}
-            onChange={(event) => setPriceMax(event.target.value)}
-            className="min-h-11"
-          />
-        </div>
+        <PriceFields facets={facets} locale={locale} priceMin={priceMin} priceMax={priceMax} onMin={setPriceMin} onMax={setPriceMax} />
         <Button type="submit" variant="secondary" className="min-h-11 self-start">
           {copy.apply}
         </Button>
       </fieldset>
     </form>
+  );
+};
+
+type PriceTexts = { priceMin: string; priceMax: string };
+
+/**
+ * Phone sheet: every keystroke stages the range (a half-typed amount stages no
+ * bound), so "Show N products" and its count always include what is typed.
+ * The fields keep what was typed; they reset only when the staged range changes
+ * from outside (the sheet's Clear).
+ */
+const StagedPriceGroup = ({ params, facets, locale, onApply }: PriceGroupProps): ReactNode => {
+  const { t } = useI18n();
+  const [fields, setFields] = useState<PriceTexts>({ priceMin: params.priceMin, priceMax: params.priceMax });
+  const [staged, setStaged] = useState<PriceTexts>({ priceMin: params.priceMin, priceMax: params.priceMax });
+  // Adjusting state while rendering (React's pattern for a changed prop): Clear empties the fields.
+  if (staged.priceMin !== params.priceMin || staged.priceMax !== params.priceMax) {
+    setStaged({ priceMin: params.priceMin, priceMax: params.priceMax });
+    setFields({ priceMin: params.priceMin, priceMax: params.priceMax });
+  }
+
+  const change = (next: PriceTexts): void => {
+    const patch = stagedPrice(next.priceMin, next.priceMax);
+    setFields(next);
+    setStaged(patch);
+    onApply(patch);
+  };
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className={GROUP_TITLE}>{t.shop.price}</legend>
+      <PriceFields
+        facets={facets}
+        locale={locale}
+        priceMin={fields.priceMin}
+        priceMax={fields.priceMax}
+        onMin={(priceMin) => change({ ...fields, priceMin })}
+        onMax={(priceMax) => change({ ...fields, priceMax })}
+      />
+    </fieldset>
   );
 };

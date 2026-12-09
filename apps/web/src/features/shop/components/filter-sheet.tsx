@@ -1,11 +1,11 @@
 'use client';
 
 import type { PublicFacets } from '@nuvora/contracts';
-import { SlidersHorizontalIcon } from 'lucide-react';
+import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { fill, formatNumber } from '@/i18n/format';
 import { useI18n } from '@/i18n/i18n-provider';
@@ -46,7 +46,7 @@ export const FilterSheet = (props: FilterSheetProps): ReactNode => {
         {fill(t.shop.filtersCount, { count: formatNumber(locale, chosenCount(props.params)) })}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-xl p-0">
+        <SheetContent side="bottom" showCloseButton={false} className="max-h-[85dvh] gap-0 rounded-t-xl p-0">
           {/* Mounted only while open: every opening starts from the page's own filters. */}
           {open ? <FilterSheetBody {...props} onClose={() => setOpen(false)} /> : null}
         </SheetContent>
@@ -105,8 +105,12 @@ const FilterSheetBody = ({ params, facets, basePath, showCategories, categoryLev
 
   return (
     <>
-      <SheetHeader className="border-b">
+      <SheetHeader className="flex-row items-center justify-between gap-2 border-b py-2 pe-2">
         <SheetTitle>{copy.filters}</SheetTitle>
+        {/* The kit's own close button is 32 px and labelled in English only. */}
+        <SheetClose render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label={copy.closeFilters} />}>
+          <XIcon aria-hidden />
+        </SheetClose>
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4" onClickCapture={closeOnLink}>
         <FacetPanel params={staged} facets={facets} basePath={basePath} showCategories={showCategories} categoryLevel={categoryLevel} onChange={setStaged} />

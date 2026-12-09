@@ -55,6 +55,7 @@ export const shopFr = {
   filtersCount: 'Filtres ({count})',
   showProducts: 'Voir {count} produits',
   clearStaged: 'Effacer',
+  closeFilters: 'Fermer les filtres',
 } satisfies ShopCopy;
 
 export const productFr = {

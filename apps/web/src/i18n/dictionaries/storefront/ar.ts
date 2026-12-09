@@ -55,6 +55,7 @@ export const shopAr = {
   filtersCount: 'الفلاتر ({count})',
   showProducts: 'عرض {count} منتج',
   clearStaged: 'مسح',
+  closeFilters: 'إغلاق الفلاتر',
 } satisfies ShopCopy;
 
 export const productAr = {

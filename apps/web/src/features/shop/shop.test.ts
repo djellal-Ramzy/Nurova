@@ -8,7 +8,7 @@ import { DEFAULT_SHOP_PARAMS, parseShopParams, shopSearch, toCatalogQuery, toFac
 import { shopChips, clearAllHref, type ShopChipCopy } from './shop-chips';
 import { pageWindow } from './page-window';
 import { EMPTY_FACETS, EMPTY_PAGE, fetchShopListing } from './catalog-api';
-import { chosenCount, toggleStaged } from './staged';
+import { chosenCount, stagedPrice, toggleStaged } from './staged';
 import { stagedCountAction } from './staged-count-action';
 
 vi.mock('./catalog-api', async (original) => ({ ...(await original<typeof import('./catalog-api')>()), fetchShopListing: vi.fn() }));
@@ -210,6 +210,12 @@ describe('phone filter sheet', () => {
     expect(chosenCount({ ...DEFAULT_SHOP_PARAMS, q: 'robe', inStock: true, filters: ['material:cotton', 'material:linen'], sort: 'newest', page: 2 })).toBe(4);
   });
 
+  test('typed prices stage as they are, trimmed, and an unfinished or bad one stages nothing', () => {
+    expect(stagedPrice(' 100 ', '900')).toEqual({ priceMin: '100', priceMax: '900' });
+    expect(stagedPrice('', '1500.5')).toEqual({ priceMin: '', priceMax: '1500.5' });
+    expect(stagedPrice('12.', 'abc')).toEqual({ priceMin: '', priceMax: '' });
+  });
+
   test('staged count rejects bad input', async () => expect(await stagedCountAction({ locale: 'xx' })).toBe(0));
 
   test('staged count reads the staged address total, scoped like the page', async () => {
@@ -236,5 +242,6 @@ describe('phone sheet copy', () => {
     expect(texts.filtersCount).toContain('{count}');
     expect(texts.showProducts).toContain('{count}');
     expect(typeof texts.clearStaged === 'string' && texts.clearStaged.trim() !== '').toBe(true);
+    expect(typeof texts.closeFilters === 'string' && texts.closeFilters.trim() !== '').toBe(true);
   });
 });

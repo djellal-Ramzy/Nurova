@@ -54,6 +54,7 @@ export const shopEn = {
   filtersCount: 'Filters ({count})',
   showProducts: 'Show {count} products',
   clearStaged: 'Clear',
+  closeFilters: 'Close filters',
 };
 
 export type ShopCopy = typeof shopEn;
