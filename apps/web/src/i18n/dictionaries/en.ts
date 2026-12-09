@@ -178,6 +178,7 @@ export const en = {
     categoriesTitle: 'Shop by category',
     newArrivalsTitle: 'New arrivals',
     viewAll: 'View all',
+    allOffers: 'All offers',
     collectionsTitle: 'Shop the collections',
     collections: {
       all: 'The whole catalogue',

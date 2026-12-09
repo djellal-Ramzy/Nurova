@@ -4,10 +4,10 @@ import { localizePath, type Locale } from '@/i18n/config';
 type HeroSection = Extract<PublicSection, { kind: 'hero' }>;
 
 /** Sections that list the catalogue; they have nothing to show before the store opens. */
-const CATALOG_KINDS: ReadonlySet<PublicSection['kind']> = new Set(['collections', 'categories', 'new_arrivals']);
+const CATALOG_KINDS: ReadonlySet<PublicSection['kind']> = new Set(['collections', 'categories', 'new_arrivals', 'campaign_spotlight', 'product_rail']);
 const SHOP_PATH = '/shop';
 /** Sections drawn on their own card; only these can ride over the hero band (a bare heading there would be unreadable). */
-const CARD_KINDS: ReadonlySet<PublicSection['kind']> = new Set(['collections', 'categories', 'new_arrivals', 'steps', 'help_cta', 'banner']);
+const CARD_KINDS: ReadonlySet<PublicSection['kind']> = new Set(['collections', 'categories', 'new_arrivals', 'campaign_spotlight', 'product_rail', 'steps', 'help_cta', 'banner']);
 /** The built-in "how it works" link targets the steps section by this id. */
 const STEPS_ANCHOR = 'how-it-works';
 

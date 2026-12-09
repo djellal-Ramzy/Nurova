@@ -1,5 +1,6 @@
 import type { PublicSection } from '@nuvora/contracts';
 import { describe, expect, it } from 'vitest';
+import { railQuery, rowLayout, seeAllHref, type ProductRailSectionData } from './merchandising';
 import { ctaVisible, groupSections, hrefFor, needsHiddenHeading, sectionAnchor, visibleSections } from './home-layout';
 
 const cta = { label: 'Go', href: '/shop' };
@@ -62,5 +63,58 @@ describe('home layout', () => {
       { type: 'hero', section: hero, overlapped: false },
       { type: 'run', sections: [promises], overHero: false },
     ]);
+  });
+});
+
+const RAIL_COUNT = 8;
+const GRID_MAX = 3;
+const ROW_MIN = 4;
+const rail = (overrides: Partial<ProductRailSectionData>): ProductRailSectionData => ({
+  id: 'r',
+  kind: 'product_rail',
+  title: 'Rail',
+  source: 'best_sellers',
+  count: RAIL_COUNT,
+  seeAll: true,
+  categorySlug: null,
+  productIds: [],
+  ...overrides,
+});
+const spotlight: PublicSection = {
+  id: 'sp',
+  kind: 'campaign_spotlight',
+  title: 'Sale',
+  count: RAIL_COUNT,
+  campaign: { slug: 'eid', title: 'Eid', bannerUrl: null, startsAt: '2026-01-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z', showCountdown: true },
+};
+
+describe('merchandising rows', () => {
+  it('railQuery per source', () => {
+    const base = { locale: 'ar', inStock: true, pageSize: RAIL_COUNT };
+    expect(railQuery(rail({ source: 'best_sellers' }), 'ar')).toEqual({ ...base, sort: 'best_selling' });
+    expect(railQuery(rail({ source: 'on_sale' }), 'ar')).toEqual({ ...base, onSale: true });
+    expect(railQuery(rail({ source: 'category', categorySlug: 'phones' }), 'ar')).toEqual({ ...base, category: 'phones' });
+    expect(railQuery(rail({ source: 'picked', productIds: ['a', 'b'] }), 'ar')).toEqual({ locale: 'ar', inStock: true, pageSize: 2, ids: ['a', 'b'] });
+  });
+
+  it('see-all link per source and switch', () => {
+    expect(seeAllHref(rail({ source: 'best_sellers' }), 'en')).toBe('/en/shop');
+    expect(seeAllHref(rail({ source: 'on_sale' }), 'en')).toBe('/en/shop?onSale=1');
+    expect(seeAllHref(rail({ source: 'category', categorySlug: 'phones' }), 'fr')).toBe('/fr/shop/c/phones');
+    expect(seeAllHref(rail({ source: 'picked', productIds: ['a'] }), 'en')).toBeNull();
+    expect(seeAllHref(rail({ seeAll: false }), 'en')).toBeNull();
+  });
+
+  it('row layout by product count', () => {
+    expect(rowLayout(0)).toBe('hidden');
+    expect(rowLayout(1)).toBe('grid');
+    expect(rowLayout(GRID_MAX)).toBe('grid');
+    expect(rowLayout(ROW_MIN)).toBe('row');
+  });
+
+  it('closed store hides the new kinds', () => {
+    const open = [rail({}), spotlight, steps];
+    expect(visibleSections(open, false).map((section) => section.kind)).toEqual(['steps']);
+    expect(visibleSections(open, true)).toHaveLength(open.length);
   });
 });

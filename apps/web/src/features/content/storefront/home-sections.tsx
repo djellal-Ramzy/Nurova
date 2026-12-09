@@ -6,10 +6,12 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import { cn } from '@/lib/utils';
 import { groupSections, needsHiddenHeading, sectionAnchor, visibleSections, type HomeBlock } from './home-layout';
 import { BannerSection } from './sections/banner-section';
+import { CampaignSpotlightSection } from './sections/campaign-spotlight-section';
 import { CollectionsSection } from './sections/collections-section';
 import { HeroSection } from './sections/hero-section';
 import { HelpSection } from './sections/help-section';
 import { PromisesSection } from './sections/promises-section';
+import { ProductRailSection } from './sections/product-rail-section';
 import type { SectionProps } from './sections/section-types';
 import { StepsSection } from './sections/steps-section';
 
@@ -33,8 +35,8 @@ const RENDERERS: Renderers = {
   promises: PromisesSection,
   help_cta: HelpSection,
   banner: BannerSection,
-  campaign_spotlight: () => null,
-  product_rail: () => null,
+  campaign_spotlight: CampaignSpotlightSection,
+  product_rail: ProductRailSection,
 };
 
 type PageContext = { locale: Locale; t: Dictionary; storeOpen: boolean };

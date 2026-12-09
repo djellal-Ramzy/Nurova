@@ -74,6 +74,7 @@ export const fr = {
     categoriesTitle: 'Acheter par catégorie',
     newArrivalsTitle: 'Nouveautés',
     viewAll: 'Tout voir',
+    allOffers: 'Toutes les offres',
     collectionsTitle: 'Parcourir les collections',
     collections: {
       all: 'Tout le catalogue',

@@ -74,6 +74,7 @@ export const ar = {
     categoriesTitle: 'تسوّق حسب الفئة',
     newArrivalsTitle: 'وصل حديثًا',
     viewAll: 'عرض الكل',
+    allOffers: 'كل العروض',
     collectionsTitle: 'تسوّق المجموعات',
     collections: {
       all: 'كل المتجر',

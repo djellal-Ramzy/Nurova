@@ -3,7 +3,7 @@ import type { ContentLocale } from '@nuvora/validation';
 import { cacheLife } from 'next/cache';
 import { API_PREFIX, siteConfig } from '@/config/site';
 
-type QueryValue = string | number | boolean | readonly string[] | undefined;
+export type QueryValue = string | number | boolean | readonly string[] | undefined;
 
 const NOT_FOUND = 404;
 
