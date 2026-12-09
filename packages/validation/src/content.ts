@@ -62,8 +62,6 @@ const TEXT_LIMITS = {
 const COLLECTION_ITEMS = { min: 1, max: 4 } as const;
 const REPEATABLE_ITEMS = { min: 2, max: 6 } as const;
 export const NEW_ARRIVALS_COUNT = { min: 4, max: 12, fallback: 8 } as const;
-/** How many cards a campaign spotlight or a product row shows. */
-export const CARD_ROW_COUNT = { min: 4, max: 12, fallback: 8 } as const;
 export const PRODUCT_RAIL_SOURCES = ['best_sellers', 'on_sale', 'category', 'picked'] as const;
 export type ProductRailSource = (typeof PRODUCT_RAIL_SOURCES)[number];
 export const RAIL_PRODUCT_IDS = { min: 1, max: 24 } as const;
@@ -116,6 +114,9 @@ type RailShape = { source: ProductRailSource; categoryId?: string | undefined; p
 
 /** Each rail source needs its own fields and refuses the others'. */
 const requireRailFieldsForSource = (rail: RailShape, context: z.RefinementCtx): void => {
+  if (rail.source !== 'category' && rail.categoryId) {
+    context.addIssue({ code: 'custom', path: ['categoryId'], message: 'Only a category row has a category' });
+  }
   if (rail.source === 'category' && !rail.categoryId) {
     context.addIssue({ code: 'custom', path: ['categoryId'], message: 'A category row needs a category' });
   }
@@ -132,7 +133,7 @@ const requireRailFieldsForSource = (rail: RailShape, context: z.RefinementCtx): 
   }
 };
 
-const ctaSchema =z.object({ label: localizedText(TEXT_LIMITS.label), href: hrefSchema });
+const ctaSchema = z.object({ label: localizedText(TEXT_LIMITS.label), href: hrefSchema });
 const titleText = localizedText(TEXT_LIMITS.title);
 
 export const sectionConfigSchemas = {
@@ -207,7 +208,7 @@ export const sectionConfigSchemas = {
   campaign_spotlight: z.object({
     campaignId: z.uuid(),
     title: titleText.optional(),
-    count: z.number().int().min(CARD_ROW_COUNT.min).max(CARD_ROW_COUNT.max).default(CARD_ROW_COUNT.fallback),
+    count: z.number().int().min(NEW_ARRIVALS_COUNT.min).max(NEW_ARRIVALS_COUNT.max).default(NEW_ARRIVALS_COUNT.fallback),
   }),
   product_rail: z
     .object({
@@ -215,7 +216,7 @@ export const sectionConfigSchemas = {
       source: z.enum(PRODUCT_RAIL_SOURCES),
       categoryId: z.uuid().optional(),
       productIds: z.array(z.uuid()).min(RAIL_PRODUCT_IDS.min).max(RAIL_PRODUCT_IDS.max).optional(),
-      count: z.number().int().min(CARD_ROW_COUNT.min).max(CARD_ROW_COUNT.max).default(CARD_ROW_COUNT.fallback),
+      count: z.number().int().min(NEW_ARRIVALS_COUNT.min).max(NEW_ARRIVALS_COUNT.max).default(NEW_ARRIVALS_COUNT.fallback),
       seeAll: z.boolean().default(true),
     })
     .superRefine(requireRailFieldsForSource),

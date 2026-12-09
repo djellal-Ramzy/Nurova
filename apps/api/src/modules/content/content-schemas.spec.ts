@@ -126,6 +126,7 @@ describe('parseSectionConfig', () => {
     it('fields must match the source', () => {
       expect(issuePaths({ source: 'category' })).toContain('categoryId');
       expect(issuePaths({ source: 'category', categoryId })).toEqual([]);
+      expect(issuePaths({ source: 'on_sale', categoryId })).toContain('categoryId');
       expect(issuePaths({ source: 'best_sellers', productIds: ids(1) })).toContain('productIds');
       expect(issuePaths({ source: 'picked', productIds: [] })).toContain('productIds');
       expect(issuePaths({ source: 'picked', productIds: [productId(1), productId(1)] })).toContain('productIds');

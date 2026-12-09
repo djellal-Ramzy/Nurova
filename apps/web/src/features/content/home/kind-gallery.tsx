@@ -27,7 +27,7 @@ const CardRowSketch = (): ReactNode => (
   </span>
 );
 
-const SCHEMATICS:Readonly<Record<SectionKind, () => ReactNode>> = {
+const SCHEMATICS: Readonly<Record<SectionKind, () => ReactNode>> = {
   hero: () => (
     <span className="flex h-full flex-col justify-center gap-1.5 rounded-sm bg-hero-ink p-3">
       <Bar className="w-3/4 bg-white/60" />

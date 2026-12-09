@@ -1,7 +1,6 @@
 import {
   BANNER_LAYOUTS,
   BANNER_TONES,
-  CARD_ROW_COUNT,
   NEW_ARRIVALS_COUNT,
   PRODUCT_RAIL_SOURCES,
   PROMISE_ICONS,
@@ -96,13 +95,13 @@ const EMPTY: { [K in SectionKind]: () => SectionDraft<K> } = {
     tone: FIRST_TONE,
     layout: FIRST_LAYOUT,
   }),
-  campaign_spotlight: () => ({ campaignId: '', title: emptyText(), count: CARD_ROW_COUNT.fallback }),
+  campaign_spotlight: () => ({ campaignId: '', title: emptyText(), count: NEW_ARRIVALS_COUNT.fallback }),
   product_rail: () => ({
     title: emptyText(),
     source: FIRST_RAIL_SOURCE,
     categoryId: '',
     productIds: [],
-    count: CARD_ROW_COUNT.fallback,
+    count: NEW_ARRIVALS_COUNT.fallback,
     seeAll: true,
   }),
 };
