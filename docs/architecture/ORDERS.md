@@ -85,6 +85,18 @@ happens exactly once) and ignores backwards ones. Staff transitions carry
 Same phone and same items within 10 minutes return the first order.
 `Idempotency-Key` replays an identical response; a different body is `422`.
 
+## Discounts on an order
+
+Pricing gives the lines their campaign price (`OrderItem.unitPrice`, with
+`listPrice` and the saving in `discountAmount`) and at most one basket
+discount (`discountTotal`). Each is recorded as an `OrderDiscount` row
+with a label in the order's locale and a snapshot of its rules: line rows
+(`target = line`) for campaigns, outside `discountTotal`; one `order` or
+`shipping` row for the basket discount, with its `CouponRedemption`.
+`codAmount = subtotal − discountTotal + shippingFee`. Cancelling gives a
+code's use back; staff edits recompute from the snapshot. Details:
+DISCOUNTS.md.
+
 ## Confirmation
 
 - **Call queue** (`orders.confirm`): one agent holds an order for a few

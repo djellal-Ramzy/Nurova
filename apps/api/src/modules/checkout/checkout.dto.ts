@@ -33,6 +33,8 @@ const MAX_TOKEN = 200;
 const MAX_HONEYPOT = 200;
 const MAX_WILAYA_ID = 999;
 const MAX_COMMUNE_ID = 99_999;
+/** Room for a typed code with spaces around it; the pattern is checked after normalising. */
+const MAX_COUPON_INPUT = 64;
 
 // A positive amount in DZD with up to two decimals. Matches "3100", "3100.5" and "3100.00"; rejects "-1", "3,100" and "1.005".
 // https://regex101.com/?flavor=javascript&regex=%5E%5Cd%7B1%2C10%7D(%3F%3A%5C.%5Cd%7B1%2C2%7D)%3F%24&testString=3100%0A3100.5%0A3100.00%0A-1%0A3%2C100%0A1.005
@@ -146,6 +148,12 @@ export class CheckoutQuoteDto {
   @ValidateNested()
   @Type(() => ShippingChoiceDto)
   shipping!: ShippingChoiceDto;
+
+  @ApiPropertyOptional({ maxLength: MAX_COUPON_INPUT, description: 'Discount code as typed (case and spaces ignored)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_COUPON_INPUT)
+  couponCode?: string;
 }
 
 export class CheckoutConsentDto implements CheckoutConsent {
@@ -189,6 +197,12 @@ export class PlaceOrderDto {
   @IsString()
   @MaxLength(MAX_NOTE)
   note?: string;
+
+  @ApiPropertyOptional({ maxLength: MAX_COUPON_INPUT, description: 'Discount code as typed (case and spaces ignored)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_COUPON_INPUT)
+  couponCode?: string;
 
   @ApiProperty({ example: '3100.00' })
   @IsString()

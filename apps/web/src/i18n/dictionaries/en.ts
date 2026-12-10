@@ -5,12 +5,14 @@ import { confirmationSettingsEn } from './confirmation-settings/en';
 import { ordersAdminEn } from './orders-admin/en';
 import { callQueueEn } from './call-queue/en';
 import { riskAdminEn } from './risk-admin/en';
+import { discountsEn } from './discounts/en';
 import { returnsAdminEn } from './returns-admin/en';
 import { dashboardEn } from './dashboard/en';
 import { reportsAdminEn } from './reports/en';
 import { customersAdminEn } from './customers/en';
 import { checkoutEn } from './checkout/en';
 import { orderPageEn } from './order-page/en';
+import { contentEn } from './content/en';
 import type { PermissionGroup, PermissionKey } from '@nuvora/contracts';
 import type { PlannedModuleArea, PlannedModuleKey } from '@/config/capabilities';
 
@@ -88,10 +90,6 @@ const plannedModules = {
     name: 'Payments',
     summary: 'Payments and cash-on-delivery payout reconciliation.',
   },
-  discounts: {
-    name: 'Discounts and coupons',
-    summary: 'Promotions, coupon codes and their redemptions.',
-  },
   marketing: {
     name: 'Marketing and tracking',
     summary: 'Tracking integrations, attribution, ad spend and landing pages.',
@@ -99,10 +97,6 @@ const plannedModules = {
   reviews: {
     name: 'Reviews',
     summary: 'Moderation of product reviews.',
-  },
-  content: {
-    name: 'Store content',
-    summary: 'Pages and homepage sections.',
   },
   notifications: {
     name: 'Notifications',
@@ -184,7 +178,12 @@ export const en = {
     categoriesTitle: 'Shop by category',
     newArrivalsTitle: 'New arrivals',
     viewAll: 'View all',
-    heroProducts: 'Recently added to the shop',
+    allOffers: 'All offers',
+    collectionsTitle: 'Shop the collections',
+    collections: {
+      all: 'The whole catalogue',
+      allNote: 'Every product, priced in dinars',
+    },
     preOpening: 'The catalogue is being prepared. Online ordering opens soon.',
     stepsTitle: 'From product to doorstep in four steps',
     steps: [
@@ -719,6 +718,14 @@ export const en = {
       out_of_stock: 'Not enough stock for this quantity.',
       line_limit: 'You can buy at most 20 of one item.',
       csrf: 'Your session needs refreshing. Reload the page.',
+      unknown_page: 'This page does not exist.',
+      page_not_found: 'This page is not published.',
+      invalid_section: 'Some fields of this section are missing or invalid.',
+      invalid_schedule: 'The end must come after the start.',
+      singleton_kind: 'The homepage can have only one section of this kind.',
+      already_configured: 'The homepage already has sections. Reload the page.',
+      order_mismatch: 'The sections changed meanwhile. Reload the page.',
+      section_not_found: 'This section no longer exists. Reload the page.',
     },
   },
 
@@ -729,10 +736,12 @@ export const en = {
     orders: ordersAdminEn,
     callQueue: callQueueEn,
     risk: riskAdminEn,
+    discounts: discountsEn,
     returns: returnsAdminEn,
     dashboard: dashboardEn,
     reports: reportsAdminEn,
     customers: customersAdminEn,
+    content: contentEn,
     customerAccounts: {
       title: 'Customer accounts',
       lead: 'Storefront accounts. Guests who order without an account are not listed here.',
@@ -1026,6 +1035,8 @@ export const en = {
         products: 'Products and variants',
         categories: 'Categories',
         attributes: 'Attributes and specifications',
+        content: 'Store content',
+        discounts: 'Discounts and offers',
       },
       open: 'Open',
       detailLead:

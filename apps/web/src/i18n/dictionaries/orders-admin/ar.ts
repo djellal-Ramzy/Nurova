@@ -186,6 +186,8 @@ export const ordersAdminAr: typeof ordersAdminEn = {
     save: 'حفظ التعديلات',
     saved: 'تم تحديث الطلب',
     atLeastOne: 'أبقِ منتجًا واحدًا على الأقل.',
+    discountRemoval: 'هذا التعديل يزيل تخفيض الطلب لأن الحد الأدنى لم يعد مستوفى. المجموع الجديد: {total}.',
+    removeDiscountAndSave: 'إزالة التخفيض والحفظ',
   },
   errors: {
     use_returns: 'سجّل مرتجعًا بدلًا من ذلك: تُفحص السلع ويُوافَق عليها قبل عودتها إلى المخزون.',

@@ -53,11 +53,6 @@ export const PLANNED_ADMIN_MODULES = {
     models: ['Payment', 'PaymentTransaction', 'Payout', 'PayoutLine'],
     permissions: ['payouts.read', 'payouts.reconcile'],
   },
-  discounts: {
-    area: 'growth',
-    models: ['Discount', 'Coupon', 'CouponRedemption', 'OrderDiscount'],
-    permissions: ['discounts.read', 'discounts.write'],
-  },
   marketing: {
     area: 'growth',
     models: ['TrackingIntegration', 'OrderAttribution', 'MarketingEvent', 'AdSpend', 'LandingPage'],
@@ -67,11 +62,6 @@ export const PLANNED_ADMIN_MODULES = {
     area: 'growth',
     models: ['Review'],
     permissions: ['reviews.moderate'],
-  },
-  content: {
-    area: 'growth',
-    models: ['Page', 'PageTranslation', 'HomepageSection'],
-    permissions: ['content.read', 'content.write'],
   },
   notifications: {
     area: 'operations',
@@ -99,4 +89,4 @@ export const isPlannedModuleKey = (value: string): value is PlannedModuleKey =>
   value in PLANNED_ADMIN_MODULES;
 
 /** Back-office areas that are fully wired to the API. */
-export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products', 'categories', 'attributes'] as const;
+export const LIVE_ADMIN_MODULES = ['users', 'roles', 'account', 'products', 'categories', 'attributes', 'content', 'discounts'] as const;

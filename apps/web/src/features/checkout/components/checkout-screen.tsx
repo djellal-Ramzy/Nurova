@@ -25,9 +25,11 @@ import { getCommunes, getDeliveryOptions, getWilayas, placeOrder, requestQuote }
 import {
   checkoutFailureOf,
   createCheckoutSchema,
+  discountLostMessage,
   EMPTY_CHECKOUT,
   fieldMessage,
   isFormField,
+  orderBodyOf,
   outOfStockMessage,
   QUOTE_MIN_AGE_MS,
   shippingChoiceOf,
@@ -38,6 +40,7 @@ import {
   type CheckoutValues,
   type SummaryItem,
 } from '../model';
+import { CouponField } from './coupon-field';
 import { DeliveryFields, SELECT_CLASS } from './delivery-fields';
 import { OrderSummary } from './order-summary';
 
@@ -98,6 +101,8 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
   const [optionsResult, setOptionsResult] = useState<Keyed<DeliveryOptionsResponse | null> | null>(null);
   const [quoteResult, setQuoteResult] = useState<Keyed<QuoteState | null> | null>(null);
   const [quoteRound, setQuoteRound] = useState(0);
+  /** The discount code sent with every quote and with the order; "" for none. */
+  const [couponCode, setCouponCode] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
   /** One key per attempt: kept for a retry of the same order after a lost answer, renewed after any answer or any change. */
@@ -118,7 +123,7 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
   const options = destinationKey && optionsResult?.key === destinationKey ? optionsResult.value : null;
   const optionsLoading = destinationKey !== null && optionsResult?.key !== destinationKey;
   const choice = shippingChoiceOf(options, values);
-  const quoteKey = choice && items.length > 0 ? `${JSON.stringify(choice)}|${destinationKey ?? ''}|${quoteRound}` : null;
+  const quoteKey = choice && items.length > 0 ? `${JSON.stringify(choice)}|${destinationKey ?? ''}|${couponCode}|${quoteRound}` : null;
   const quoteState = quoteKey && quoteResult?.key === quoteKey ? quoteResult.value : null;
   const quoteLoading = quoteKey !== null && quoteResult?.key !== quoteKey;
 
@@ -188,7 +193,7 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
     let live = true;
     const load = async (): Promise<void> => {
       try {
-        const quote = await requestQuote({ source, locale, destination: { wilayaId: Number(values.wilayaId), communeId: Number(values.communeId) }, shipping: choice });
+        const quote = await requestQuote({ source, locale, destination: { wilayaId: Number(values.wilayaId), communeId: Number(values.communeId) }, shipping: choice, ...(couponCode ? { couponCode } : {}) });
         if (live) setQuoteResult({ key: quoteKey, value: { quote, receivedAt: Date.now() } });
       } catch (error: unknown) {
         if (!live) return;
@@ -201,7 +206,7 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
     return () => {
       live = false;
     };
-    // quoteKey stands for the choice, destination and round (`choice` is a new object on every render).
+    // quoteKey stands for the choice, destination, code and round (`choice` is a new object on every render).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteKey, source, locale]);
 
@@ -214,7 +219,8 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
   const handleRefusal = (error: unknown): void => {
     const known = checkoutFailureOf(error);
     if (known.kind === 'price_changed' || (known.kind === 'code' && known.code === 'quote_expired')) {
-      setFailure(known.kind === 'price_changed' ? copy.errors.priceChanged : copy.errors.codes.quote_expired);
+      // A fresh quote follows; a lost discount says which rule took it away.
+      setFailure(known.kind === 'price_changed' ? discountLostMessage(copy, known.reason) : copy.errors.codes.quote_expired);
       setQuoteRound((round) => round + 1);
       return;
     }
@@ -241,15 +247,17 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
       const age = Date.now() - quoteState.receivedAt;
       if (age < QUOTE_MIN_AGE_MS) await wait(QUOTE_MIN_AGE_MS - age);
       const body: PlaceOrderRequest = {
-        source,
-        locale,
-        customer: { fullName: parsed.fullName, phone: parsed.phone, ...(parsed.phoneAlt ? { phoneAlt: parsed.phoneAlt } : {}) },
-        destination: { wilayaId: Number(parsed.wilayaId), communeId: Number(parsed.communeId), ...(parsed.addressLine ? { addressLine: parsed.addressLine } : {}) },
-        shipping: choice,
-        ...(parsed.note ? { note: parsed.note } : {}),
-        expectedTotal: quoteState.quote.total,
-        quoteToken: quoteState.quote.quoteToken,
-        website: parsed.website,
+        ...orderBodyOf({
+          source,
+          locale,
+          customer: { fullName: parsed.fullName, phone: parsed.phone, ...(parsed.phoneAlt ? { phoneAlt: parsed.phoneAlt } : {}) },
+          destination: { wilayaId: Number(parsed.wilayaId), communeId: Number(parsed.communeId), ...(parsed.addressLine ? { addressLine: parsed.addressLine } : {}) },
+          shipping: choice,
+          note: parsed.note,
+          website: parsed.website,
+          quote: quoteState.quote,
+          couponCode,
+        }),
         // Where the visitor came from (noted by the proxy) and their ads consent, if they gave an answer.
         ...checkoutAttribution(document.cookie),
       };
@@ -368,7 +376,13 @@ export const CheckoutScreen = ({ buyNow, buyNowItem }: CheckoutScreenProps): Rea
         </div>
       </div>
 
-      <OrderSummary items={items} quantities={quantities} quote={quoteState?.quote ?? null} updating={quoteLoading}>
+      <OrderSummary
+        items={items}
+        quantities={quantities}
+        quote={quoteState?.quote ?? null}
+        updating={quoteLoading}
+        coupon={<CouponField applied={couponCode} result={quoteState?.quote.coupon ?? null} onApply={setCouponCode} onRemove={() => setCouponCode('')} />}
+      >
         {failure ? <FormMessage tone="error">{failure}</FormMessage> : null}
         <Button type="submit" size="lg" disabled={placing || quoteLoading || unavailable}>
           {placing ? <Spinner data-icon="inline-start" /> : null}

@@ -1,7 +1,7 @@
 import { ORDER_ACTIONS, type AdminOrderDetail } from '@nuvora/contracts';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/services/api/api-error';
-import { actionButtons, DEFAULT_LIST_STATE, ORDERS_PAGE_SIZE, editDraftOf, editRequestOf, isFiltered, isStaleOrder, needsComment, paramsFromState, queryOf, stateFromParams, type OrderListState } from './model';
+import { actionButtons, DEFAULT_LIST_STATE, ORDERS_PAGE_SIZE, discountRemovalOf, editDraftOf, editRequestOf, isFiltered, isStaleOrder, needsComment, paramsFromState, queryOf, stateFromParams, type OrderListState } from './model';
 
 const CONFLICT = 409;
 const BAD_REQUEST = 400;
@@ -81,5 +81,15 @@ describe('edit request', () => {
   it('an address change keeps the commune', () => {
     const current = order();
     expect(editRequestOf(current, { ...editDraftOf(current), addressLine: 'Rue B' }).destination).toEqual({ wilayaId: WILAYA_ID, communeId: COMMUNE_ID, addressLine: 'Rue B' });
+  });
+});
+
+describe('discount removal on edit', () => {
+  const CONFLICT_STATUS = 409;
+  it('reads the new total from a discount_removal conflict, nothing from other errors', () => {
+    const removal = new ApiError({ status: CONFLICT_STATUS, messages: [], code: null, violations: [], extras: { code: 'discount_removal', discountRemoved: true, totals: { subtotal: '1500.00', discountTotal: '0.00', shippingFee: '600.00', total: '2100.00' } } });
+    expect(discountRemovalOf(removal)).toEqual({ total: '2100.00' });
+    expect(discountRemovalOf(new ApiError({ status: CONFLICT_STATUS, messages: [], code: null, violations: [], extras: { code: 'stale_order' } }))).toBeNull();
+    expect(discountRemovalOf(new Error('network'))).toBeNull();
   });
 });

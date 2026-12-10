@@ -59,6 +59,8 @@ export const LIVE_NAV: readonly AdminNavItem[] = [
   { key: 'products', path: '/products', icon: PackageIcon, label: (c) => c.nav.products, permissions: ['products.read'] },
   { key: 'categories', path: '/categories', icon: FolderTreeIcon, label: (c) => c.nav.categories, permissions: ['products.read'] },
   { key: 'attributes', path: '/attributes', icon: SlidersHorizontalIcon, label: (c) => c.nav.attributes, permissions: ['products.read'] },
+  { key: 'discounts', path: '/discounts', icon: TicketPercentIcon, label: (c) => c.discounts.nav, permissions: ['discounts.read'] },
+  { key: 'content', path: '/content', icon: FileTextIcon, label: (c) => c.content.nav, permissions: ['content.read'] },
   {
     key: 'customerAccounts',
     path: '/customer-accounts',
@@ -90,10 +92,8 @@ export const MODULES_NAV: AdminNavItem = {
 export const MODULE_ICONS: Readonly<Record<PlannedModuleKey, LucideIcon>> = {
   shipping: TruckIcon,
   payments: CreditCardIcon,
-  discounts: TicketPercentIcon,
   marketing: MegaphoneIcon,
   reviews: StarIcon,
-  content: FileTextIcon,
   notifications: BellIcon,
   settings: SettingsIcon,
   audit: ScrollTextIcon,

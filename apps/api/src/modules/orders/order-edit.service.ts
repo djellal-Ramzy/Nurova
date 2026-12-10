@@ -5,6 +5,8 @@ import { normalizeAlgerianPhone } from '@nuvora/validation';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { isSellable } from '../cart/cart-view.service.js';
+import type { BasketAmountRule } from '../discounts/discount-rules.js';
+import { recomputeDiscount, releaseUses } from '../discounts/discount-usage.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { PricingService, type LineRequest, type OrderQuote } from '../pricing/pricing.service.js';
 import { RiskService } from '../risk/risk.service.js';
@@ -28,7 +30,16 @@ const stale = (): ConflictException => new ConflictException({ message: 'The ord
 const isCode = (error: unknown, code: string): boolean => error instanceof HttpException && (error.getResponse() as { code?: string }).code === code;
 const money = (value: Prisma.Decimal.Value): string => new Prisma.Decimal(value).toFixed(MONEY_DECIMALS);
 
-type CurrentOrder = Prisma.OrderGetPayload<{ include: { items: true } }>;
+/** The order with its basket discount row (campaign line rows are not recomputed). */
+const CURRENT_INCLUDE = {
+  items: { orderBy: { id: 'asc' } },
+  discounts: { where: { target: { not: 'line' } }, orderBy: { id: 'asc' } },
+} satisfies Prisma.OrderInclude;
+
+type CurrentOrder = Prisma.OrderGetPayload<{ include: typeof CURRENT_INCLUDE }>;
+
+/** What the edit does to the order's basket discount (spec §6.7). */
+type DiscountChange = { kind: 'none' } | { kind: 'kept'; id: string; amount: string } | { kind: 'removed'; id: string };
 
 /** The order after the edit, everything computed server-side. */
 type Plan = {
@@ -39,9 +50,13 @@ type Plan = {
   /** Unit price per variant on the edited order. */
   unitPrices: Map<string, string>;
   shippingFee: string;
+  discount: DiscountChange;
   shippingChanged: boolean;
   contactChanged: boolean;
 };
+
+const subtotalOf = (lines: readonly LineRequest[], unitPrices: ReadonlyMap<string, string>): Prisma.Decimal =>
+  lines.reduce((sum, line) => sum.plus(new Prisma.Decimal(unitPrices.get(line.variantId) ?? '0').times(line.quantity)), new Prisma.Decimal(0));
 
 const linesOf = (order: CurrentOrder): LineRequest[] => order.items.flatMap((item) => (item.variantId ? [{ variantId: item.variantId, quantity: item.quantity }] : []));
 
@@ -75,12 +90,15 @@ export class OrderEditService {
   ) {}
 
   async edit(orderId: string, request: EditOrderRequest, staff: Staff): Promise<void> {
-    const current = await this.prisma.order.findUnique({ where: { id: orderId }, include: { items: { orderBy: { id: 'asc' } } } });
+    const current = await this.prisma.order.findUnique({ where: { id: orderId }, include: CURRENT_INCLUDE });
     if (!current) throw new NotFoundException({ message: 'Order not found', code: 'order_not_found' });
     if (current.version !== request.expectedVersion) throw stale();
     this.checkEditable(current.status as OrderStatus);
     // Pricing and delivery are read before the transaction (no provider call happens in it).
     const plan = await this.planOf(current, request);
+    if (plan.discount.kind === 'removed' && request.confirmDiscountRemoval !== true) {
+      throw new ConflictException({ message: 'This change removes the order discount: its minimum is no longer reached', code: 'discount_removal', discountRemoved: true, totals: this.totalsOf(plan) });
+    }
     const assessment = plan.contactChanged ? await this.assessRisk(current, plan) : null;
 
     await this.prisma.$transaction(
@@ -91,6 +109,7 @@ export class OrderEditService {
         await this.checkNoLiveShipment(tx, orderId);
         await this.applyLines(tx, current, plan);
         await this.adjustReservations(tx, orderId, linesOf(current), plan.lines);
+        await this.applyDiscount(tx, orderId, plan.discount);
         const totals = this.totalsOf(plan);
         const hold = assessment?.hold && current.status === 'awaiting_confirmation' && current.confirmationStatus !== 'manual_review' ? assessment.hold : null;
         await tx.order.update({
@@ -134,7 +153,7 @@ export class OrderEditService {
             entityType: 'order',
             entityId: orderId,
             before: { version: current.version, total: money(current.total), shippingFee: money(current.shippingFee), lines: linesOf(current) },
-            after: { version: current.version + 1, total: totals.total, shippingFee: totals.shippingFee, lines: plan.lines, changed: this.changedParts(request), reprice: request.reprice === true },
+            after: { version: current.version + 1, total: totals.total, shippingFee: totals.shippingFee, discountTotal: totals.discountTotal, discountRemoved: plan.discount.kind === 'removed', lines: plan.lines, changed: this.changedParts(request), reprice: request.reprice === true },
           },
           tx,
         );
@@ -164,17 +183,19 @@ export class OrderEditService {
       ...(order.shippingAccountId ? { connectionId: order.shippingAccountId } : {}),
       ...(order.stopDeskId ? { stopDeskId: order.stopDeskId } : {}),
     };
-    const quote = await this.pricing.quote(lines, choice, { wilayaId: destinationInput.wilayaId, communeId: destinationInput.communeId });
+    const quote = await this.pricing.quote(lines, choice, { wilayaId: destinationInput.wilayaId, communeId: destinationInput.communeId }, { basketDiscounts: false });
     const kept = new Map(order.items.flatMap((item) => (item.variantId ? [[item.variantId, money(item.unitPrice)] as const] : [])));
     const unitPrices = new Map(quote.lines.map((line) => [line.variantId, request.reprice ? line.unitPrice : (kept.get(line.variantId) ?? line.unitPrice)]));
     const shippingChanged = Boolean(request.destination || request.shipping);
+    const shippingFee = shippingChanged || request.reprice ? quote.shippingFee : money(order.shippingFee);
     return {
       contact,
       destination: { wilayaId: destinationInput.wilayaId, communeId: destinationInput.communeId || null, addressLine, ...geography },
       lines,
       quote,
       unitPrices,
-      shippingFee: shippingChanged || request.reprice ? quote.shippingFee : money(order.shippingFee),
+      shippingFee,
+      discount: this.discountChange(order, subtotalOf(lines, unitPrices), new Prisma.Decimal(shippingFee)),
       shippingChanged,
       contactChanged: contact.phoneE164 !== order.shippingPhoneE164 || contact.phoneAlt !== order.shippingPhoneAlt || contact.fullName !== order.shippingFullName || addressLine !== order.addressLine,
     };
@@ -223,8 +244,8 @@ export class OrderEditService {
   }
 
   private totalsOf(plan: Plan): { subtotal: string; discountTotal: string; shippingFee: string; total: string } {
-    const subtotal = plan.lines.reduce((sum, line) => sum.plus(new Prisma.Decimal(plan.unitPrices.get(line.variantId) ?? '0').times(line.quantity)), new Prisma.Decimal(0));
-    const discountTotal = new Prisma.Decimal(plan.quote.discountTotal);
+    const subtotal = subtotalOf(plan.lines, plan.unitPrices);
+    const discountTotal = new Prisma.Decimal(plan.discount.kind === 'kept' ? plan.discount.amount : 0);
     return { subtotal: money(subtotal), discountTotal: money(discountTotal), shippingFee: plan.shippingFee, total: money(subtotal.minus(discountTotal).plus(plan.shippingFee)) };
   }
 
@@ -269,6 +290,23 @@ export class OrderEditService {
         throw error;
       }
     }, Promise.resolve());
+  }
+
+  /** The basket discount recomputed from the order's snapshot: kept at its new amount, or removed under its minimum. */
+  private discountChange(order: CurrentOrder, subtotal: Prisma.Decimal, shippingFee: Prisma.Decimal): DiscountChange {
+    const row = order.discounts[0];
+    if (!row) return { kind: 'none' };
+    const snapshot = { valueType: row.valueType as BasketAmountRule['valueType'], value: row.value, maxDiscountAmount: row.maxDiscountAmount, minSubtotal: row.minSubtotal };
+    const amount = recomputeDiscount(snapshot, subtotal, shippingFee);
+    return amount === 'removed' ? { kind: 'removed', id: row.id } : { kind: 'kept', id: row.id, amount: money(amount) };
+  }
+
+  /** A removed discount gives its use back like a cancellation and never returns on a later edit (its row is gone). */
+  private async applyDiscount(tx: Tx, orderId: string, change: DiscountChange): Promise<void> {
+    if (change.kind === 'kept') await tx.orderDiscount.update({ where: { id: change.id }, data: { amount: change.amount } });
+    if (change.kind !== 'removed') return;
+    await tx.orderDiscount.delete({ where: { id: change.id } });
+    await releaseUses(tx, orderId);
   }
 
   private changedParts(request: EditOrderRequest): string[] {

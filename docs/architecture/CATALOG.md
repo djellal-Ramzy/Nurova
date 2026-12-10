@@ -51,6 +51,17 @@ Migrations 0014–0020 add the phase's columns and tables; each has a
 - **Public = active, published (not in the future), not deleted.** Public
   bodies never carry cost prices, stock counts or status; availability is a
   flag (`available`, `lowStock`).
+- **Payable price.** A card's price (`pay_min`) is the cheapest variant's
+  price after the best live campaign for that variant (percentage or fixed,
+  floored at 0, same rounding as `campaignUnitPrice`), or the variant price
+  without one. `priceMin` / `priceMax` filter on it (`pay_min` inside the
+  range) and both price sorts use it, so filter, sort and card agree; a parity
+  test keeps the SQL equal to `saleOf(...).price`.
+- **Variant option filter.** Repeated `option=<name>:<value>` (size, colour)
+  keeps products with one active variant carrying a chosen value of every
+  chosen option (and buyable now with `inStock`); names and values match
+  trimmed and lowercase. Values of one option or attribute are OR'ed, groups
+  AND'ed.
 - **Cart**: at most 20 per line; refused when the variant is not for sale or
   the stock is short (the count is never revealed). Reads re-check every line
   (`unavailable`, `quantity_reduced`) and price live.
@@ -76,9 +87,24 @@ Storefront (public, `Cache-Control: public, max-age=60`):
 
 | Route | Gives |
 | --- | --- |
-| `GET /catalog/products` | cards; `q`, `category`, `priceMin`, `priceMax`, `inStock`, repeated `filter=code:value`, `sort`, `page`, `locale` |
+| `GET /catalog/products` | cards; `q`, `category`, `campaign`, `priceMin`, `priceMax`, `inStock`, `onSale`, repeated `filter=code:value`, repeated `option=name:value`, `sort`, `ids`, `page`, `locale` |
+| `GET /catalog/facets` | filter counts (`PublicFacets`) for the product list's filters, without `sort`, `page`, `pageSize`, `ids` (below) |
+| `GET /catalog/products?sort=best_selling` | units sold over the last 30 days, ignoring cancelled, failed-delivery, returning and returned orders; ties newest first |
+| `GET /catalog/products?ids=a&ids=b` | up to 24 repeated ids; without `sort` the given order is kept (homepage picked rows) |
 | `GET /catalog/products/:slug?locale=` | the product page (any language's slug; `canonicalSlug`, `alternates`, `indexable`) |
 | `GET /catalog/categories`, `GET /catalog/categories/:slug` | active tree; one category with breadcrumbs and filters |
+
+`GET /catalog/facets` answers `{ total, price: { min, max } | null,
+categories: { slug, name, count }[], attributes: { code, label, kind, unit,
+options }[], variantOptions: { name, label, values: { code, label, swatchHex,
+count }[] }[], inStock, onSale }`. `total` matches every filter; each group is
+counted with every other group's filters but not its own (choosing `M` keeps
+`L` countable); `price` is the payable range over every filter except price.
+Categories are the current category's children (roots on `/shop`), zero
+counts kept; other groups with nothing above 0 and nothing chosen are left
+out. Attribute groups: the category lineage's attributes on a category page,
+every filterable option or yes/no attribute elsewhere. Variant option `name`
+and value `code` are the lowercase keys `option` takes.
 
 Cart (public, its own cookie; changes need `x-csrf-token` = `nv_cart_csrf`):
 `GET /cart`, `POST /cart/items`, `PATCH|DELETE /cart/items/:id`,
@@ -93,4 +119,6 @@ cart). With a customer token every cart route uses the account cart.
   `/admin/categories`, `/admin/attributes`.
 - Storefront: `/shop`, `/shop/c/[slug]`, `/p/[slug]`, `/cart`; the header
   cart shows the item count. Catalogue pages render on the server from the
-  public API (cached a minute); filters live in the address.
+  public API (cached a minute); filters live in the address. `/shop`,
+  `/shop/c/[slug]` and `/offers/[slug]` share the shop view (FRONTEND.md,
+  "Shop page").

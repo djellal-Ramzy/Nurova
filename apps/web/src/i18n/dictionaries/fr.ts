@@ -5,12 +5,14 @@ import { confirmationSettingsFr } from './confirmation-settings/fr';
 import { ordersAdminFr } from './orders-admin/fr';
 import { callQueueFr } from './call-queue/fr';
 import { riskAdminFr } from './risk-admin/fr';
+import { discountsFr } from './discounts/fr';
 import { returnsAdminFr } from './returns-admin/fr';
 import { dashboardFr } from './dashboard/fr';
 import { reportsAdminFr } from './reports/fr';
 import { customersAdminFr } from './customers/fr';
 import { checkoutFr } from './checkout/fr';
 import { orderPageFr } from './order-page/fr';
+import { contentFr } from './content/fr';
 import type { Dictionary } from './en';
 
 export const fr = {
@@ -72,7 +74,12 @@ export const fr = {
     categoriesTitle: 'Acheter par catégorie',
     newArrivalsTitle: 'Nouveautés',
     viewAll: 'Tout voir',
-    heroProducts: 'Récemment ajoutés à la boutique',
+    allOffers: 'Toutes les offres',
+    collectionsTitle: 'Parcourir les collections',
+    collections: {
+      all: 'Tout le catalogue',
+      allNote: 'Chaque produit, prix en dinars',
+    },
     preOpening: 'Le catalogue est en préparation. La commande en ligne ouvre bientôt.',
     stepsTitle: 'Du produit à votre porte en quatre étapes',
     steps: [
@@ -606,6 +613,14 @@ export const fr = {
       out_of_stock: 'Stock insuffisant pour cette quantité.',
       line_limit: 'Vous pouvez acheter au plus 20 unités d’un même article.',
       csrf: 'Votre session doit être actualisée. Rechargez la page.',
+      unknown_page: 'Cette page n’existe pas.',
+      page_not_found: 'Cette page n’est pas publiée.',
+      invalid_section: 'Certains champs de cette section sont manquants ou invalides.',
+      invalid_schedule: 'La fin doit venir après le début.',
+      singleton_kind: 'La page d’accueil ne peut avoir qu’une section de ce type.',
+      already_configured: 'La page d’accueil a déjà des sections. Rechargez la page.',
+      order_mismatch: 'Les sections ont changé entre-temps. Rechargez la page.',
+      section_not_found: 'Cette section n’existe plus. Rechargez la page.',
     },
   },
 
@@ -616,10 +631,12 @@ export const fr = {
     orders: ordersAdminFr,
     callQueue: callQueueFr,
     risk: riskAdminFr,
+    discounts: discountsFr,
     returns: returnsAdminFr,
     dashboard: dashboardFr,
     reports: reportsAdminFr,
     customers: customersAdminFr,
+    content: contentFr,
     customerAccounts: {
       title: 'Comptes clients',
       lead: 'Comptes de la boutique. Les invités qui commandent sans compte n’apparaissent pas ici.',
@@ -975,6 +992,8 @@ export const fr = {
         products: 'Produits et variantes',
         categories: 'Catégories',
         attributes: 'Attributs et caractéristiques',
+        content: 'Contenu de la boutique',
+        discounts: 'Remises et offres',
       },
       open: 'Ouvrir',
       detailLead:
@@ -1001,10 +1020,6 @@ export const fr = {
           name: 'Paiements',
           summary: 'Paiements et rapprochement des reversements de paiement à la livraison.',
         },
-        discounts: {
-          name: 'Remises et coupons',
-          summary: 'Promotions, codes de réduction et leurs utilisations.',
-        },
         marketing: {
           name: 'Marketing et suivi',
           summary: 'Intégrations de suivi, attribution, dépenses publicitaires et pages d’atterrissage.',
@@ -1012,10 +1027,6 @@ export const fr = {
         reviews: {
           name: 'Avis',
           summary: 'Modération des avis sur les produits.',
-        },
-        content: {
-          name: 'Contenu de la boutique',
-          summary: "Pages et sections de la page d'accueil.",
         },
         notifications: {
           name: 'Notifications',

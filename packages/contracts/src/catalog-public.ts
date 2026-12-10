@@ -1,3 +1,4 @@
+import type { PublicSale } from './discounts.js';
 import type { AttributeKind, ContentLocaleKey } from './catalog-admin.js';
 import type { MediaKindKey, MediaUrls } from './products-admin.js';
 
@@ -7,7 +8,7 @@ import type { MediaKindKey, MediaUrls } from './products-admin.js';
  * requested language, falling back to Arabic; `contentLocale` says which.
  */
 
-export const PUBLIC_PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc'] as const;
+export const PUBLIC_PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'best_selling'] as const;
 export type PublicProductSort = (typeof PUBLIC_PRODUCT_SORTS)[number];
 
 export type PublicMedia = {
@@ -30,6 +31,8 @@ export type PublicProductCard = {
   compareAtPrice: string | null;
   available: boolean;
   image: PublicMedia | null;
+  /** A live campaign or compare-at price on the cheapest variant. */
+  sale: PublicSale | null;
 };
 
 export type PublicProductsPage = {
@@ -98,6 +101,7 @@ export type PublicProductDetail = {
   /** Primary category first, each with its ancestors before it (breadcrumbs). */
   breadcrumbs: PublicCategoryLink[];
   related: PublicProductCard[];
+  sale: PublicSale | null;
 };
 
 export type PublicCategoryNode = {
@@ -130,4 +134,27 @@ export type PublicCategoryPage = {
   children: PublicCategoryLink[];
   /** The category's filterable attributes (its ancestors' included). */
   filters: PublicFilter[];
+};
+
+/** One choice of a filter group and how many products choosing it would leave. */
+export type PublicFacetCount = { code: string; label: string; count: number };
+
+/**
+ * Filter counts for the shop: each group is counted with every other
+ * group's filters applied (not its own), so a chosen value keeps its
+ * siblings countable.
+ */
+export type PublicFacets = {
+  /** Products matching every filter (the product list's total). */
+  total: number;
+  /** The price customers pay, over every filter except the price range; null when nothing matches. */
+  price: { min: string; max: string } | null;
+  /** Children of the current category (roots without one); zero counts kept. */
+  categories: { slug: string; name: string; count: number }[];
+  /** Option codes, or "true" (label "") for a yes/no attribute. */
+  attributes: { code: string; label: string; kind: AttributeKind; unit: string | null; options: PublicFacetCount[] }[];
+  /** `name` and `values[].code` are the trimmed lowercase keys the `option` filter takes. */
+  variantOptions: { name: string; label: string; values: (PublicFacetCount & { swatchHex: string | null })[] }[];
+  inStock: number;
+  onSale: number;
 };

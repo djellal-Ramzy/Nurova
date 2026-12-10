@@ -133,6 +133,12 @@ export type EditOrderRequest = {
   items?: { variantId: string; quantity: number }[];
   /** Price every line at today's prices (tiers included) instead of keeping the order's. */
   reprice?: boolean;
+  /**
+   * The edit takes the subtotal under the discount's minimum: without this,
+   * the edit answers 409 discount_removal (discountRemoved, the new totals)
+   * and changes nothing; with it, the discount is removed for good.
+   */
+  confirmDiscountRemoval?: boolean;
 };
 
 /** Export: the same filters as the list, at most ORDER_EXPORT_MAX_ROWS rows, as CSV. */

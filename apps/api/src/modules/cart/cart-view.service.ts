@@ -6,11 +6,18 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { MediaStorage } from '../media/media-storage.js';
 import { mediaUrlsOf } from '../media/media-urls.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PricingService, pricingVariantOf } from '../pricing/pricing.service.js';
 import { pick, pickRow } from '../catalog-public/localize.js';
 
 const PRICE_DECIMALS = 2;
 const ZERO = new Prisma.Decimal(0);
+
+/** What a campaign line strikes through: the variant price, or its compare-at price when higher (spec §5). */
+const struckPrice = (line: CartLine): string | null => {
+  if (line.unitPrice === null) return line.compareAtPrice;
+  if (line.compareAtPrice === null) return line.unitPrice;
+  return Prisma.Decimal.max(line.unitPrice, line.compareAtPrice).toFixed(PRICE_DECIMALS);
+};
 
 const LINE_INCLUDE = {
   variant: {
@@ -22,6 +29,7 @@ const LINE_INCLUDE = {
           translations: { select: { locale: true, title: true, slug: true } },
           media: { where: { kind: 'image' }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], take: 1 },
           quantityTiers: { select: { minQty: true, unitPrice: true, label: true, isActive: true } },
+          categories: { select: { category: { select: { path: true } } } },
         },
       },
     },
@@ -64,11 +72,17 @@ export class CartViewService {
     const entries = rows.flatMap((row) => this.line(row, levels.get(row.variantId)?.available ?? 0, locale, now).map((line) => ({ line, variant: row.variant })));
     const buyable = entries.filter((entry) => entry.line.issue !== 'unavailable');
     // Shared with checkout, so the cart total is what the order will cost before delivery.
-    const priced = await this.pricing.price(buyable.map((entry) => ({ quantity: entry.line.quantity, variant: entry.variant })));
+    const priced = await this.pricing.price(
+      buyable.map((entry) => ({ quantity: entry.line.quantity, variant: pricingVariantOf(entry.variant) })),
+      locale,
+      now,
+    );
     const prices = new Map(buyable.map((entry, index) => [entry.line.id, priced.lines[index]]));
     const lines = entries.map(({ line }) => {
       const price = prices.get(line.id);
-      return price ? { ...line, unitPrice: price.unitPrice, lineTotal: price.lineTotal } : line;
+      if (!price) return line;
+      const campaign = price.campaign ? { label: price.campaign.label, endsAt: price.campaign.endsAt, showCountdown: price.campaign.showCountdown, slug: price.campaign.slug } : null;
+      return { ...line, unitPrice: price.unitPrice, lineTotal: price.lineTotal, campaign, compareAtPrice: campaign ? struckPrice(line) : line.compareAtPrice };
     });
     return {
       lines,
@@ -109,6 +123,7 @@ export class CartViewService {
         quantity: unavailable ? row.quantity : quantity,
         lineTotal: (unavailable ? ZERO : variant.price.times(quantity)).toFixed(PRICE_DECIMALS),
         issue,
+        campaign: null,
       },
     ];
   }

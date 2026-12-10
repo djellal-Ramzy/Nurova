@@ -91,8 +91,12 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | My account | `GET /auth/me`, `PATCH /auth/change-password`, `GET/DELETE /sessions`, `POST /auth/logout-all` | connected |
 | Modules | none | static status of every planned module (`config/capabilities.ts`) |
 | Storefront content pages | none needed | static, prerendered per locale |
-| Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md) |
-| Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, sends attribution touches and consent (if answered) |
+| Shop, search, product, cart | `/catalog/*`, `/cart` | connected (CATALOG.md); sale badges, "On sale" filter |
+| Homepage sections (storefront) | `GET /content/home`, `GET /catalog/products?sort=best_selling`, `?ids=` | connected: `campaign_spotlight` (only while its campaign is live) and `product_rail` (best sellers, on sale, category, picked); rows show in-stock products only; 0 hidden, 1-3 grid, 4+ row; see "Homepage merchandising" below |
+| Homepage sections (back office) | `/content/sections`, `GET content/sections/campaign-options`, `GET content/sections/product-options?q=|ids=` | connected: spotlight and rail forms, product picker, live preview count (`content.read` for the options, writes as before) |
+| Offers | `GET /catalog/campaigns/:slug`, `/catalog/products?campaign=` | connected: `/offers/<slug>` (DISCOUNTS.md) |
+| Discounts (back office) | `/discounts/*` | connected: discounts and campaigns tabs (DISCOUNTS.md) |
+| Checkout | `/checkout/delivery-options`, `/checkout/quote`, `POST /checkout/orders` | connected: cash on delivery, quote token, `Idempotency-Key`, discount code, sends attribution touches and consent (if answered) |
 | Order page, tracking | `GET /order-access/:number`, `POST /track`, phone code endpoints | connected |
 | Account orders | `/customer/me/orders`, `/customer/me/orders/:number` | connected |
 | Orders (back office) | `/orders`, `/orders/:id`, transitions, edit, notes, export | connected; "Record a return" instead of "mark returned" |
@@ -100,6 +104,48 @@ Cookies are shared by host, not port, so `localhost:3000` reads the API's
 | Call queue | `/orders/confirmation-queue/next`, `/orders/:id/confirmation-queue/release`, `/orders/:id/calls`, `/orders/:id/notes` | connected |
 | Risk | `/risk/*` | connected |
 | Settings → Shipping providers, Confirmation | `/shipping/*`, `/settings/*` | connected |
+
+## Homepage merchandising
+
+Two homepage section kinds sit beside the fixed blocks (spec:
+`docs/superpowers/specs/2026-12-09-homepage-merchandising-design.md`).
+
+- `campaign_spotlight`: a campaign banner with countdown. The API resolves it
+  only while the campaign is live; saving checks the campaign is choosable
+  (automatic, store/categories/products scope, has a slug and an end date, not
+  deleted). Stopped or ended campaigns drop out of `/content/home` within the
+  cache life.
+- `product_rail`: source `best_sellers`, `on_sale`, `category` or `picked`.
+  A rail whose category is hidden is left out. The storefront shows in-stock
+  products only: none hides the row, 1-3 render as a grid, 4 or more as a
+  scrolling row (`features/content/storefront/merchandising.ts`).
+- Back office forms: `campaign-spotlight-form`, `product-rail-form`,
+  `product-picker`, and a preview count (server action, zod-validated).
+
+## Shop page
+
+`/shop`, `/shop/c/[slug]` and `/offers/[slug]` (scoped by `campaign`) render
+`ShopView` on the server from the address (spec:
+`docs/superpowers/specs/2026-12-09-shop-page-design.md`).
+
+- Address: `ShopParams` (`features/shop/shop-params.ts`): `q`, `sort`
+  (default `best_selling`, left out of the URL), price range, `inStock`,
+  `onSale`, `page`, repeated `filter` and `option`. Malformed values are
+  dropped.
+- One cached fetch per address: `fetchShopListing` reads products and
+  `/catalog/facets` together (`'use cache'`, minutes), so the grid and its
+  counts never come from different minutes. The panel needs no client fetch.
+- Desktop (`lg` and up): `FacetPanel` side card with counts (categories stay
+  links carrying the other filters; zero-count choices greyed), chips with
+  "Clear all" above the grid, result count and sort on one line, numbered
+  pages (window of 5, first and last).
+- Phone (below `lg`): the side card is hidden; the search box sits above the
+  result line, which holds "Filters (n)" and the sort. The button opens
+  `FilterSheet` (bottom sheet) with `FacetPanel` in staged mode (`onChange`):
+  choices stay local until "Show N products"; closing drops them. N comes from
+  `stagedCountAction` (server action: zod-checked, then re-read through
+  `parseShopParams`), debounced 300 ms, and reads the same cached listing the
+  page will use. Group counts in the sheet stay the current page's.
 
 ## Gaps
 
@@ -115,7 +161,7 @@ API exists, screen missing:
 
 Not in the API yet (tables and reserved permissions only):
 payments / COD payouts (task F2, waits for a carrier statement sample),
-discounts, marketing, reviews, content, notifications admin, the audit log.
+marketing, reviews, notifications admin, the audit log.
 
 Storefront: no cookie-consent banner yet. Checkout sends ads consent only
 from the `nv_consent` cookie ({"ads": true|false}) that such a banner would

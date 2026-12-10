@@ -22,6 +22,7 @@ const view = (overrides: Partial<OrderPublicView> = {}): OrderPublicView => ({
   currency: 'DZD',
   subtotal: '2500.00',
   discountTotal: '0.00',
+  discounts: [],
   shippingFee: '600.00',
   total: '3100.00',
   codAmount: '3100.00',

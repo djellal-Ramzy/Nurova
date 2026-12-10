@@ -5,6 +5,7 @@ import { MinusIcon, PlusIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { Countdown } from '@/components/shared/countdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -65,9 +66,13 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
     router.push(localizePath(locale, buyNowPath({ productSlug: product.canonicalSlug, variantId: variant.id, quantity })));
   };
 
-  const price = variant ? Number(variant.price) : null;
-  const compareAt = variant?.compareAtPrice ? Number(variant.compareAtPrice) : null;
-  const discount = price !== null && compareAt !== null && compareAt > price ? Math.round(((compareAt - price) / compareAt) * PERCENT) : null;
+  // The API prices a campaign on the cheapest variant; other variants show their own price, checked again in the cart.
+  const cheapest = Math.min(...product.variants.map((entry) => Number(entry.price)));
+  const sale = product.sale && variant && Number(variant.price) === cheapest ? product.sale : null;
+  const price = sale ? Number(sale.price) : variant ? Number(variant.price) : null;
+  const compareAt = sale ? Number(sale.listPrice) : variant?.compareAtPrice ? Number(variant.compareAtPrice) : null;
+  const discount = sale ? sale.percent : price !== null && compareAt !== null && compareAt > price ? Math.round(((compareAt - price) / compareAt) * PERCENT) : null;
+  const endsAt = product.sale?.showCountdown ? product.sale.endsAt : null;
   const canBuy = Boolean(variant?.available);
   const status = (): { text: string; tone: string } => {
     if (!variant) return { text: copy.unavailable, tone: 'text-muted-foreground' };
@@ -92,8 +97,9 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
       </Button>
     ) : null;
 
+  // grid-cols-1 (minmax(0, 1fr)) lets the column shrink with narrow cards instead of growing to its content.
   return (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
       <ProductGallery media={product.media} title={product.title} focusId={variant?.imageId ?? null} />
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
@@ -105,6 +111,7 @@ export const ProductExperience = ({ product, initialVariantId }: ProductExperien
             {compareAt !== null && discount !== null ? <s className="text-muted-foreground">{formatPrice(locale, compareAt)}</s> : null}
             {discount !== null ? <Badge className="rounded-sm bg-deal text-white">{fill(copy.discount, { percent: formatNumber(locale, discount) })}</Badge> : null}
           </p>
+          {endsAt ? <Countdown endsAt={endsAt} locale={locale} copy={t.shop} className="self-start rounded-md bg-deal/10 px-2.5 py-1 text-sm font-semibold text-deal" /> : null}
           {product.shortDescription ? <p className="text-muted-foreground text-pretty" lang={product.contentLocale} dir={contentDir}>{product.shortDescription}</p> : null}
         </div>
 

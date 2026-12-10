@@ -30,7 +30,7 @@ export class CheckoutController {
   @Public()
   @HttpCode(HttpStatus.OK)
   async quote(@Req() request: Request, @Body() input: CheckoutQuoteDto): Promise<CheckoutQuote> {
-    return this.checkout.quote(input, await this.owner(request));
+    return this.checkout.quote(input, await this.owner(request), request.ip ?? null);
   }
 
   @Post('orders')

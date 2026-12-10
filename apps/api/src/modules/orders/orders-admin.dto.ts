@@ -228,4 +228,9 @@ export class EditOrderDto implements EditOrderRequest {
   @IsOptional()
   @IsBoolean()
   reprice?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Confirms that the edit removes the order discount (its minimum is no longer reached).' })
+  @IsOptional()
+  @IsBoolean()
+  confirmDiscountRemoval?: boolean;
 }

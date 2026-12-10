@@ -192,6 +192,9 @@
   --color-nav-deep: var(--nav-deep);
   --color-squid-ink: var(--squid-ink);
   --color-on-squid-ink: var(--on-squid-ink);
+  /* Sampled from the 3D hero artwork so the photo bleeds into the band without a seam. */
+  --color-hero-ink: #12233a;
+  --color-hero-ink-deep: #0d1b29;
   --color-action: var(--action);
   --color-action-hover: var(--action-hover);
   --color-buy: var(--buy);

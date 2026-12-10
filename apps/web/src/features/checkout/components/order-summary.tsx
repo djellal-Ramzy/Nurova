@@ -13,13 +13,15 @@ type OrderSummaryProps = {
   quantities: Readonly<Record<string, number>>;
   quote: CheckoutQuote | null;
   updating: boolean;
+  /** The discount code field, shown between the lines and the totals. */
+  coupon?: ReactNode;
   children?: ReactNode;
 };
 
 const contentDir = (contentLocale: string): 'rtl' | 'ltr' => (contentLocale === 'ar' ? 'rtl' : 'ltr');
 
 /** The lines and the server's totals; nothing here is computed in the browser. */
-export const OrderSummary = ({ items, quantities, quote, updating, children }: OrderSummaryProps): ReactNode => {
+export const OrderSummary = ({ items, quantities, quote, updating, coupon, children }: OrderSummaryProps): ReactNode => {
   const { locale, t } = useI18n();
   const copy = t.checkout.summary;
   const lineOf = (variantId: string) => quote?.lines.find((line) => line.variantId === variantId) ?? null;
@@ -39,21 +41,36 @@ export const OrderSummary = ({ items, quantities, quote, updating, children }: O
                 {item.detail ? <span className="block text-muted-foreground" lang={item.contentLocale} dir={contentDir(item.contentLocale)}>{item.detail}</span> : null}
                 <span className="block text-muted-foreground tabular-nums">{fill(copy.quantity, { count: formatNumber(locale, line?.quantity ?? quantities[item.variantId] ?? 1) })}</span>
                 {line?.tier ? <span className="block text-xs text-success">{fill(copy.tier, { count: formatNumber(locale, line.tier.minQty) })}</span> : null}
+                {line?.campaign ? (
+                  <span className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                    <span className="font-medium text-success" dir="auto">{line.campaign.label}</span>
+                    <s className="text-muted-foreground tabular-nums" aria-label={fill(copy.wasPrice, { price: formatPrice(locale, Number(line.basePrice)) })}>
+                      {formatPrice(locale, Number(line.basePrice))}
+                    </s>
+                  </span>
+                ) : null}
               </span>
               <span className="shrink-0 tabular-nums">{line ? formatPrice(locale, Number(line.lineTotal)) : '—'}</span>
             </li>
           );
         })}
       </ul>
+      {coupon ? <div className="border-t pt-4">{coupon}</div> : null}
       <dl className="flex flex-col gap-2 border-t pt-4 text-sm">
         <div className="flex justify-between gap-2">
           <dt>{copy.subtotal}</dt>
           <dd className="tabular-nums">{quote ? formatPrice(locale, Number(quote.subtotal)) : '—'}</dd>
         </div>
-        {discount > 0 ? (
-          <div className="flex justify-between gap-2 text-success">
-            <dt>{copy.discount}</dt>
-            <dd className="tabular-nums">−{formatPrice(locale, discount)}</dd>
+        {quote && discount > 0 ? (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex justify-between gap-2 text-success">
+              <dt className="min-w-0">
+                <span dir="auto">{quote.discount?.label ?? copy.discount}</span>
+                {quote.discount?.code ? <span className="text-xs text-muted-foreground"> · {fill(copy.discountCode, { code: quote.discount.code })}</span> : null}
+              </dt>
+              <dd className="tabular-nums">−{formatPrice(locale, discount)}</dd>
+            </div>
+            {quote.discount?.conditional ? <p className="text-xs text-muted-foreground">{copy.conditional}</p> : null}
           </div>
         ) : null}
         <div className="flex justify-between gap-2">

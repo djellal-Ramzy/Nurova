@@ -1,4 +1,5 @@
 import type { ContentLocaleKey } from './catalog-admin.js';
+import type { CheckoutCoupon, CheckoutDiscount, LineCampaign } from './discounts.js';
 import type { DeliveryMode } from './shipping.js';
 
 /**
@@ -21,6 +22,8 @@ export type CheckoutQuoteRequest = {
   locale: ContentLocaleKey;
   destination: { wilayaId: number; communeId: number };
   shipping: CheckoutShippingChoice;
+  /** The discount code the customer typed; the answer says what became of it in `coupon`. */
+  couponCode?: string;
 };
 
 /** What the customer may see of the delivery: no carrier cost, no internal ids beyond the connection and desk chosen. */
@@ -41,6 +44,8 @@ export type CheckoutQuoteLine = {
   unitPrice: string;
   lineTotal: string;
   tier: { minQty: number; label: string | null } | null;
+  /** The seasonal campaign that set unitPrice, if any (basePrice is then the struck-through price). */
+  campaign: LineCampaign | null;
 };
 
 export type CheckoutQuote = {
@@ -51,6 +56,10 @@ export type CheckoutQuote = {
   total: string;
   currency: 'DZD';
   delivery: CheckoutDelivery;
+  /** The one basket discount (code or automatic), already in discountTotal. */
+  discount: CheckoutDiscount | null;
+  /** What became of the code the customer typed, when one was sent. */
+  coupon: CheckoutCoupon | null;
   /** Signed proof of when the quote was shown; placing the order needs it (anti-bot minimum delay, 2 h validity). */
   quoteToken: string;
 };
@@ -62,7 +71,9 @@ export type PlaceOrderRequest = {
   destination: { wilayaId: number; communeId: number; addressLine?: string };
   shipping: CheckoutShippingChoice;
   note?: string;
-  /** The total shown to the customer; a different server total answers 409 price_changed. */
+  /** The discount code of the quote the customer saw. */
+  couponCode?: string;
+  /** The total shown to the customer; a different server total answers 409 price_changed (with `reason` when a discount was lost). */
   expectedTotal: string;
   quoteToken: string;
   /** Where the visitor came from (task G1). Untrusted: the API keeps known keys only, capped. */

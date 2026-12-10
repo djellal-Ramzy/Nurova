@@ -130,6 +130,14 @@ export const errorCodeOf = (error: unknown): string | null => {
 /** The order changed since it was read: the screen asks to reload instead of retrying blindly. */
 export const isStaleOrder = (error: unknown): boolean => errorCodeOf(error) === 'stale_order';
 
+/** The edit would drop the order discount (its minimum is no longer reached): the new total to show before staff confirm. */
+export const discountRemovalOf = (error: unknown): { total: string } | null => {
+  if (!(error instanceof ApiError) || errorCodeOf(error) !== 'discount_removal') return null;
+  const totals = error.extras.totals;
+  const total = typeof totals === 'object' && totals !== null && 'total' in totals ? totals.total : null;
+  return typeof total === 'string' ? { total } : null;
+};
+
 /** The edit form's state. */
 export type EditDraft = { fullName: string; phone: string; phoneAlt: string; addressLine: string; quantities: Record<string, number>; reprice: boolean };
 

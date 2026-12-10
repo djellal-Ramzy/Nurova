@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ContentLocaleKey, PublicCategoryLink, PublicCategoryNode, PublicCategoryPage } from '@nuvora/contracts';
+import type { ContentLocaleKey, PublicCategoryLink, PublicCategoryNode, PublicCategoryPage, PublicFilter } from '@nuvora/contracts';
 import type { Prisma } from '@nuvora/database';
 import { PrismaService } from '../../database/prisma.service.js';
 import { toAttributeKind } from '../catalog-admin/attributes/attribute-view.js';
@@ -16,6 +16,23 @@ const CATEGORY_SELECT = {
 } satisfies Prisma.CategorySelect;
 
 type CategoryRow = Prisma.CategoryGetPayload<{ select: typeof CATEGORY_SELECT }>;
+
+/** An attribute with its options in display order, as a filter is built from it. */
+export const FILTER_INCLUDE = { options: { orderBy: [{ position: 'asc' }, { code: 'asc' }] } } satisfies Prisma.AttributeDefinitionInclude;
+
+type FilterAttribute = Prisma.AttributeDefinitionGetPayload<{ include: typeof FILTER_INCLUDE }>;
+
+/** An attribute as the storefront filters on it, texts in `locale` (Arabic, then the code, as fallback). */
+export const filterOf = (attribute: FilterAttribute, locale: ContentLocaleKey): PublicFilter => ({
+  code: attribute.code,
+  label: pick(locale, { ar: attribute.labelAr, fr: attribute.labelFr, en: attribute.labelEn }) ?? attribute.code,
+  kind: toAttributeKind(attribute.kind),
+  unit: attribute.unit,
+  options: attribute.options.map((option) => ({
+    code: option.code,
+    label: pick(locale, { ar: option.labelAr, fr: option.labelFr, en: option.labelEn }) ?? option.code,
+  })),
+});
 
 const lineageOf = (path: string): string[] => path.split(PATH_SEPARATOR).filter(Boolean);
 
@@ -68,29 +85,13 @@ export class PublicCategoriesService {
   async page(slug: string, locale: ContentLocaleKey): Promise<PublicCategoryPage> {
     const found = await this.findActive(slug, locale);
     if (!found) throw new NotFoundException('Category not found');
-    const [category, children, links] = await Promise.all([
+    const [category, children, filters] = await Promise.all([
       this.prisma.category.findUniqueOrThrow({ where: { id: found.id }, select: CATEGORY_SELECT }),
       this.prisma.category.findMany({ where: { parentId: found.id, isActive: true }, select: CATEGORY_SELECT, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }),
-      this.prisma.categoryAttribute.findMany({
-        where: { categoryId: { in: lineageOf(found.path) }, attribute: { filterable: true, isActive: true } },
-        include: { attribute: { include: { options: { orderBy: [{ position: 'asc' }, { code: 'asc' }] } } } },
-      }),
+      this.lineageFilters(found, locale),
     ]);
     const chosen = pickRow(locale, category.translations);
     if (!chosen) throw new NotFoundException('Category not found');
-    const lineage = lineageOf(found.path);
-    const filters = [...new Map(links.map((link) => [link.attributeId, link])).values()]
-      .toSorted((a, b) => lineage.indexOf(a.categoryId) - lineage.indexOf(b.categoryId) || a.position - b.position)
-      .map(({ attribute }) => ({
-        code: attribute.code,
-        label: pick(locale, { ar: attribute.labelAr, fr: attribute.labelFr, en: attribute.labelEn }) ?? attribute.code,
-        kind: toAttributeKind(attribute.kind),
-        unit: attribute.unit,
-        options: attribute.options.map((option) => ({
-          code: option.code,
-          label: pick(locale, { ar: option.labelAr, fr: option.labelFr, en: option.labelEn }) ?? option.code,
-        })),
-      }));
     return {
       slug,
       canonicalSlug: chosen.row.slug,
@@ -108,6 +109,18 @@ export class PublicCategoriesService {
       }),
       filters,
     };
+  }
+
+  /** The filterable attributes linked to the category or an ancestor: the root's first, each category's in its order. */
+  async lineageFilters(category: { id: string; path: string }, locale: ContentLocaleKey): Promise<PublicFilter[]> {
+    const lineage = lineageOf(category.path);
+    const links = await this.prisma.categoryAttribute.findMany({
+      where: { categoryId: { in: lineage }, attribute: { filterable: true, isActive: true } },
+      include: { attribute: { include: FILTER_INCLUDE } },
+    });
+    return [...new Map(links.map((link) => [link.attributeId, link])).values()]
+      .toSorted((a, b) => lineage.indexOf(a.categoryId) - lineage.indexOf(b.categoryId) || a.position - b.position)
+      .map(({ attribute }) => filterOf(attribute, locale));
   }
 
   /** The category's ancestors from the root, then itself. */

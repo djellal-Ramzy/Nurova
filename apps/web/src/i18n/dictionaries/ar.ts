@@ -5,12 +5,14 @@ import { confirmationSettingsAr } from './confirmation-settings/ar';
 import { ordersAdminAr } from './orders-admin/ar';
 import { callQueueAr } from './call-queue/ar';
 import { riskAdminAr } from './risk-admin/ar';
+import { discountsAr } from './discounts/ar';
 import { returnsAdminAr } from './returns-admin/ar';
 import { dashboardAr } from './dashboard/ar';
 import { reportsAdminAr } from './reports/ar';
 import { customersAdminAr } from './customers/ar';
 import { checkoutAr } from './checkout/ar';
 import { orderPageAr } from './order-page/ar';
+import { contentAr } from './content/ar';
 import type { Dictionary } from './en';
 
 export const ar = {
@@ -72,7 +74,12 @@ export const ar = {
     categoriesTitle: 'تسوّق حسب الفئة',
     newArrivalsTitle: 'وصل حديثًا',
     viewAll: 'عرض الكل',
-    heroProducts: 'أُضيفت مؤخرًا إلى المتجر',
+    allOffers: 'كل العروض',
+    collectionsTitle: 'تسوّق المجموعات',
+    collections: {
+      all: 'كل المتجر',
+      allNote: 'كل المنتجات بأسعار بالدينار',
+    },
     preOpening: 'التشكيلة قيد التحضير. الطلب عبر الإنترنت يفتح قريبًا.',
     stepsTitle: 'من المنتج إلى باب بيتك في أربع خطوات',
     steps: [
@@ -597,6 +604,14 @@ export const ar = {
       out_of_stock: 'المخزون غير كافٍ لهذه الكمية.',
       line_limit: 'يمكنك شراء 20 قطعة كحد أقصى من المنتج نفسه.',
       csrf: 'تحتاج جلستك إلى تحديث. أعد تحميل الصفحة.',
+      unknown_page: 'هذه الصفحة غير موجودة.',
+      page_not_found: 'هذه الصفحة غير منشورة.',
+      invalid_section: 'بعض حقول هذا القسم ناقصة أو غير صالحة.',
+      invalid_schedule: 'يجب أن تأتي النهاية بعد البداية.',
+      singleton_kind: 'لا يمكن أن تحتوي الصفحة الرئيسية إلا على قسم واحد من هذا النوع.',
+      already_configured: 'الصفحة الرئيسية تحتوي أقساماً بالفعل. أعد تحميل الصفحة.',
+      order_mismatch: 'تغيّرت الأقسام في هذه الأثناء. أعد تحميل الصفحة.',
+      section_not_found: 'هذا القسم لم يعد موجوداً. أعد تحميل الصفحة.',
     },
   },
 
@@ -607,10 +622,12 @@ export const ar = {
     orders: ordersAdminAr,
     callQueue: callQueueAr,
     risk: riskAdminAr,
+    discounts: discountsAr,
     returns: returnsAdminAr,
     dashboard: dashboardAr,
     reports: reportsAdminAr,
     customers: customersAdminAr,
+    content: contentAr,
     customerAccounts: {
       title: 'حسابات العملاء',
       lead: 'حسابات المتجر. الضيوف الذين يطلبون بدون حساب لا يظهرون هنا.',
@@ -962,6 +979,8 @@ export const ar = {
         products: 'المنتجات والنسخ',
         categories: 'الفئات',
         attributes: 'الخصائص والمواصفات',
+        content: 'محتوى المتجر',
+        discounts: 'التخفيضات والعروض',
       },
       open: 'فتح',
       detailLead:
@@ -988,10 +1007,6 @@ export const ar = {
           name: 'المدفوعات',
           summary: 'المدفوعات ومطابقة تحويلات الدفع عند الاستلام.',
         },
-        discounts: {
-          name: 'التخفيضات والقسائم',
-          summary: 'العروض ورموز القسائم واستعمالاتها.',
-        },
         marketing: {
           name: 'التسويق والتتبّع',
           summary: 'أدوات التتبّع والإسناد والإنفاق الإعلاني وصفحات الهبوط.',
@@ -999,10 +1014,6 @@ export const ar = {
         reviews: {
           name: 'التقييمات',
           summary: 'مراجعة تقييمات المنتجات.',
-        },
-        content: {
-          name: 'محتوى المتجر',
-          summary: 'الصفحات وأقسام الصفحة الرئيسية.',
         },
         notifications: {
           name: 'الإشعارات',

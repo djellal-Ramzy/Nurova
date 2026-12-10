@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { AdminProduct, MediaSignature } from '@nuvora/contracts';
+import type { AdminProduct, CategoryNode, MediaSignature } from '@nuvora/contracts';
 import request from 'supertest';
 import { MediaCleanupService } from '../src/modules/media/media-cleanup.service.js';
 import { DisabledMediaStorage, MEDIA_LIMITS } from '../src/modules/media/media-storage.js';
@@ -165,5 +165,31 @@ describe('Catalogue media (e2e)', () => {
       const refused = await request(disabled.app.getHttpServer()).post('/api/media/signatures').set('Authorization', authorization).send({ kind: 'image' }).expect(HttpStatus.SERVICE_UNAVAILABLE);
       expect(refused.body.code).toBe('media_storage_disabled');
     });
+  });
+  it('sets, replaces and clears a category picture from a verified upload', async () => {
+    const category = (await http().post('/api/categories').set('Authorization', writer).send({ translations: { ar: { name: 'ملابس', slug: 'clothes' } } }).expect(HttpStatus.CREATED))
+      .body as CategoryNode;
+    const signCategory = async (): Promise<MediaSignature> =>
+      (await http().post('/api/categories/media/signatures').set('Authorization', writer).send({}).expect(HttpStatus.CREATED)).body as MediaSignature;
+    const imagePath = `/api/categories/${category.id}/image`;
+    const setImage = (publicId: string) => http().put(imagePath).set('Authorization', writer).send({ publicId });
+
+    const first = await signCategory();
+    expect(first.publicId.startsWith(`${media.folder}/category-`)).toBe(true);
+    expect((await setImage(first.publicId).expect(HttpStatus.BAD_REQUEST)).body.code).toBe('upload_missing');
+    media.upload(first.publicId);
+    const withImage = (await setImage(first.publicId).expect(HttpStatus.OK)).body as CategoryNode;
+    expect(withImage.imageUrl).toBe(media.deliveryUrl('image', first.publicId));
+    expect((await setImage(first.publicId).expect(HttpStatus.CONFLICT)).body.code).toBe('already_attached');
+    expect((await setImage(`${media.folder}/never-signed`).expect(HttpStatus.BAD_REQUEST)).body.code).toBe('unknown_upload');
+
+    const second = await signCategory();
+    media.upload(second.publicId, { format: 'gif' });
+    expect((await setImage(second.publicId).expect(HttpStatus.BAD_REQUEST)).body.code).toBe('format_not_allowed');
+
+    const cleared = (await http().delete(imagePath).set('Authorization', writer).expect(HttpStatus.OK)).body as CategoryNode;
+    expect(cleared.imageUrl).toBeNull();
+    const reader = bearer(await login(ctx.app, await createUser(ctx.prisma, { roleKey: 'marketing_manager', email: 'reader@nuvora.test' })));
+    await http().post('/api/categories/media/signatures').set('Authorization', reader).send({}).expect(HttpStatus.FORBIDDEN);
   });
 });

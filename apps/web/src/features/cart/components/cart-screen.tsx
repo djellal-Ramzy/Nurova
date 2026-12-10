@@ -123,7 +123,17 @@ const CartLineRow = ({ line, busy, onQuantity, onRemove }: CartLineRowProps): Re
           {line.title}
         </Link>
         {line.options.length > 0 ? <p className="text-sm text-muted-foreground">{line.options.map((option) => `${option.name}: ${option.value}`).join(' · ')}</p> : null}
-        {line.unitPrice ? <p className="text-sm tabular-nums">{formatPrice(locale, Number(line.unitPrice))}</p> : null}
+        {line.unitPrice ? (
+          <p className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+            <span>{formatPrice(locale, Number(line.unitPrice))}</span>
+            {line.compareAtPrice && Number(line.compareAtPrice) > Number(line.unitPrice) ? (
+              <s className="text-muted-foreground" aria-label={fill(t.checkout.summary.wasPrice, { price: formatPrice(locale, Number(line.compareAtPrice)) })}>
+                {formatPrice(locale, Number(line.compareAtPrice))}
+              </s>
+            ) : null}
+            {line.campaign ? <span className="text-xs font-medium text-success" dir="auto">{line.campaign.label}</span> : null}
+          </p>
+        ) : null}
         {line.issue ? <Badge variant={unavailable ? 'destructive' : 'secondary'} className="self-start">{unavailable ? copy.unavailable : copy.reduced}</Badge> : null}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {unavailable ? null : (
